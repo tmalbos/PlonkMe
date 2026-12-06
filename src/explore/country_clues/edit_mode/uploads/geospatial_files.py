@@ -213,6 +213,12 @@ def _process_geo(
         raise HTTPException(422, msg)
     kind = kinds.pop()
 
+    if named and (kind != "polygons" or not {"name", "color"} <= set(gdf.columns)):
+        msg = (
+            "A map-only clue needs polygons with a text property (e.g. name) that names each area."
+        )
+        raise HTTPException(422, msg)
+
     if kind == "polygons":
         parts, src = shapely.get_parts(shapely.make_valid(parts), return_index=True)
         shades = shades[src]

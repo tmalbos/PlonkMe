@@ -509,7 +509,14 @@ def _apply(canvas: _Canvas, local, cc: str, it: Item) -> None:
         if not pts:
             return
         stroke = _stroke(pts, it.width)
-        geom = shapely.intersection(stroke, shapely.clip_by_rect(_land(local, cc), *stroke.bounds))
+        if it.op == "erase":
+            geom = (
+                stroke  # erasing is never clipped: painted parts can sit slightly outside the land
+            )
+        else:
+            geom = shapely.intersection(
+                stroke, shapely.clip_by_rect(_land(local, cc), *stroke.bounds)
+            )
     if geom.is_empty:
         return
     if it.op == "erase":

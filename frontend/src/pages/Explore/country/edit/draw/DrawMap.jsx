@@ -341,8 +341,8 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
   useEffect(() => {
     const onKey = (e) => {
       if (!canType.current || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === " ") return;
-      const t = e.target;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      const el = e.target;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
       document.querySelector(`input[aria-label="${t("country.edit.draw.categoryNameAria")}"]`)?.focus();
     };
     document.addEventListener("keydown", onKey);
