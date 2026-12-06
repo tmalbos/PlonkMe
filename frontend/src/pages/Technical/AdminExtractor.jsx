@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ErrorBox from "../../components/ErrorBox.jsx";
 import StatusIcon from "../../components/StatusIcon.jsx";
 import { api, errorText } from "../../lib/api.js";
+import { useI18n } from "../../lib/i18n.jsx";
 import ExportDialog from "./ExportDialog.jsx";
 import ExtractPanel, { MODES } from "./ExtractPanel.jsx";
 import { download } from "./export.js";
@@ -32,6 +33,7 @@ const sameShortcut = (e, spec) => {
 };
 
 export default function AdminExtractor() {
+  const { t } = useI18n();
   const [ds, setDs] = useState(memo.ds);
   const [mode, setMode] = useState(memo.mode); // "admin" or one of the kinds in ExtractPanel
   const [view, setView] = useState(null); // { res, busy } of the preview of a non-admin kind
@@ -157,7 +159,7 @@ export default function AdminExtractor() {
   // Imported polygons: step false puts them in the unnamed gaps (on upload), step true expands them with Voronoi (button).
   const runSource = async (step) => {
     const r = await api("/technical/pbf/apply-source", { method: "POST", body: { token: ds.token, country, levels, expand: step } });
-    if (!step && !r.levels.length) setErr("No polygon of that file falls inside the unnamed gaps.");
+    if (!step && !r.levels.length) setErr(t("technical.admin.noGapMatch"));
     for (const l of r.levels) {
       const key = `${ds.token}|${country}|${l}|${pct}`;
       pushUndo({ key, feats: cache.current.get(key) ?? null });
@@ -406,108 +408,108 @@ export default function AdminExtractor() {
       <div className={`tp-drop ${over ? "over" : ""}`}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files[0]); }}>
-        <h3>OSM PBF file</h3>
+        <h3>{t("technical.admin.pbfTitle")}</h3>
         <div className="tp-row">
           <input id="pbf-path" value={path} placeholder="C:\maps\argentina-latest.osm.pbf" onChange={(e) => setPath(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !loading) openPath(); }} />
           <button type="button" className="btn ghost" disabled={loading}
-            onClick={async () => { if (path.trim() && await openPath()) return; pick.current?.click(); }}>{loading ? "Opening…" : "Open"}</button>
+            onClick={async () => { if (path.trim() && await openPath()) return; pick.current?.click(); }}>{loading ? t("technical.shared.opening") : t("technical.shared.open")}</button>
           <input ref={pick} type="file" accept=".osm.pbf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; upload(f); }} />
         </div>
-        {loading && <span className="muted" role="status"><StatusIcon kind="wait" />Opening the file. A big file can take a few minutes the first time.</span>}
+        {loading && <span className="muted" role="status"><StatusIcon kind="wait" />{t("technical.fileDrop.openingStatus")}</span>}
       </div>
 
       {ds && <SplitCard ds={ds} onOpen={(p) => { setPath(p); openPath(p); }} />}
 
       {ds && <>
-        <h3>What to extract</h3>
+        <h3>{t("technical.admin.whatToExtract")}</h3>
         <div className="tabs">
           {MODES.map((m) => <button key={m.id} type="button" className={m.id === mode ? "on" : ""} aria-pressed={m.id === mode}
-            onClick={() => { setMode(m.id); setErr(""); }}>{m.label}</button>)}
+            onClick={() => { setMode(m.id); setErr(""); }}>{t(m.label)}</button>)}
         </div>
       </>}
 
       {ds && !admin && <ExtractPanel ds={ds} mode={mode} onView={setView} />}
 
       {ds && admin && <>
-        <h3>Country</h3>
-        <input type="search" aria-label="Search countries" placeholder="Search countries" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <h3>{t("technical.shared.country")}</h3>
+        <input type="search" aria-label={t("technical.admin.searchCountries")} placeholder={t("technical.admin.searchCountries")} value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="tp-tags">
           {shown.map((c) => <label className="tp-tag" key={c.id} title={c.name}>
             <input type="radio" name="pbf-country" checked={country === c.id} onChange={() => setCountry(c.id)} />
             <span className="tp-dot" style={{ background: c.code ? "var(--line)" : "transparent" }} />
             <span>{c.name}</span><span className="muted">{c.code || c.id}</span>
           </label>)}
-          {!shown.length && <p className="muted">No match.</p>}
+          {!shown.length && <p className="muted">{t("technical.admin.noMatch")}</p>}
         </div>
 
-        {country && extracting && <p className="muted" role="status"><StatusIcon kind="wait" />Building the boundaries of this country. The first time takes a while (it reads the file once); after that, everything here is instant.</p>}
+        {country && extracting && <p className="muted" role="status"><StatusIcon kind="wait" />{t("technical.admin.buildingCountry")}</p>}
 
         {country && info && <>
-          <h3>Admin levels <span className="muted">· in this country</span></h3>
+          <h3>{t("technical.admin.adminLevels")} <span className="muted">{t("technical.admin.inThisCountry")}</span></h3>
           <div className="tp-tags">
             {info.levels.map((l) => <label className="tp-tag" key={l.level} title={`admin_level=${l.level}`}>
               <input type="checkbox" checked={levels.includes(l.level)} onChange={() => toggleLevel(l.level)} />
               <span className="tp-dot" style={{ background: colorOf(l.level) }} />
-              <span>Level {l.level}</span><span className="muted">{levels.includes(l.level) && active(l.level) != null ? `${active(l.level).toLocaleString()} / ` : ""}{l.count.toLocaleString()}</span>
+              <span>{t("technical.shared.level", { n: l.level })}</span><span className="muted">{levels.includes(l.level) && active(l.level) != null ? `${active(l.level).toLocaleString()} / ` : ""}{l.count.toLocaleString()}</span>
             </label>)}
           </div>
 
           {!!levels.length && (!!unnamed.length || levels.some((l) => fills[l] != null)) && <>
-            <h3>Gaps <span className="muted">· {unnamed.length} unnamed</span></h3>
-            <p className="muted">Land a level doesn't cover appears in red as "Unnamed N". Click one on the map to rename it, or fill the gaps with another level.</p>
+            <h3>{t("technical.admin.gaps")} <span className="muted">{t("technical.admin.unnamedCount", { n: unnamed.length })}</span></h3>
+            <p className="muted">{t("technical.admin.gapsHint")}</p>
             {!!unnamed.length && <div className="tp-tags">
               {unnamed.map((p) => <button type="button" key={p.tag} className="link-btn" style={{ textAlign: "left", fontWeight: sel?.tag === p.tag ? 700 : 400 }}
-                onClick={() => jump(p)}>Level {p.admin_level} · {p.name}</button>)}
+                onClick={() => jump(p)}>{t("technical.admin.levelName", { level: p.admin_level, name: p.name })}</button>)}
             </div>}
             {!!unnamed.length && <div className="tp-row">
-              <button type="button" className="btn ghost" disabled={srcLoading} onClick={() => srcPick.current?.click()}>{srcLoading ? "Reading…" : srcFile ? "Replace fill source" : "Import fill source"}</button>
+              <button type="button" className="btn ghost" disabled={srcLoading} onClick={() => srcPick.current?.click()}>{srcLoading ? t("technical.shared.reading") : srcFile ? t("technical.admin.replaceSource") : t("technical.admin.importSource")}</button>
               <input ref={srcPick} type="file" accept=".json,.geojson,.topojson" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; importSource(f); }} />
-              {srcFile?.kind === "polygons" && <button type="button" className="btn ghost" disabled={applying || srcLoading} onClick={expandSource}>{applying ? "Expanding…" : "Expand uploaded polygons"}</button>}
+              {srcFile?.kind === "polygons" && <button type="button" className="btn ghost" disabled={applying || srcLoading} onClick={expandSource}>{applying ? t("technical.admin.expanding") : t("technical.admin.expandSource")}</button>}
             </div>}
             {levels.map((l) => <div className="tp-field" key={l}>
-              <label htmlFor={`fill-${l}`}>Level {l} gaps filled with</label>
+              <label htmlFor={`fill-${l}`}>{t("technical.admin.gapsFilledWith", { level: l })}</label>
               <select id={`fill-${l}`} value={fills[l] ?? ""} onChange={(e) => setFill(l, e.target.value)}>
-                <option value="">Unnamed polygons</option>
-                {info.levels.filter((x) => x.level !== l).map((x) => <option key={x.level} value={x.level}>Level {x.level} polygons</option>)}
+                <option value="">{t("technical.admin.unnamedPolygons")}</option>
+                {info.levels.filter((x) => x.level !== l).map((x) => <option key={x.level} value={x.level}>{t("technical.admin.levelPolygons", { level: x.level })}</option>)}
               </select>
             </div>)}
           </>}
 
           {!!overlapping.length && <>
-            <h3>Overlaps <span className="muted">· {overlapping.length} polygons</span></h3>
-            <p className="muted">Polygons of the same level that cover the same land. Click one to select it, or click again on the map to cycle through the ones stacked there.</p>
+            <h3>{t("technical.admin.overlaps")} <span className="muted">{t("technical.admin.overlapCount", { n: overlapping.length })}</span></h3>
+            <p className="muted">{t("technical.admin.overlapsHint")}</p>
             <div className="tp-tags">
               {overlapping.map((p) => <div key={`${p.admin_level}|${p.idx}`} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <button type="button" className="link-btn" style={{ textAlign: "left", flex: 1, fontWeight: sel?.admin_level === p.admin_level && sel?.idx === p.idx ? 700 : 400 }}
-                  onClick={() => jump(p)}>Level {p.admin_level} · {p.name} <span className="muted">↔ {p.overlaps.slice(0, 3).map((i) => byIdx.get(`${p.admin_level}|${i}`) ?? "?").join(", ")}{p.overlaps.length > 3 ? "…" : ""}</span></button>
-                <button type="button" className="btn ghost" style={{ padding: "3px 6px" }} aria-label="Cut the overlapping areas out of this polygon" title="Cut the overlapping areas out of this polygon" onClick={() => diffOne(p)}><DiffIcon /></button>
-                <button type="button" className="btn ghost" style={{ padding: "3px 6px" }} aria-label="Delete this polygon" title="Delete this polygon" onClick={() => removePicked([p])}><TrashIcon /></button>
+                  onClick={() => jump(p)}>{t("technical.admin.levelName", { level: p.admin_level, name: p.name })} <span className="muted">↔ {p.overlaps.slice(0, 3).map((i) => byIdx.get(`${p.admin_level}|${i}`) ?? "?").join(", ")}{p.overlaps.length > 3 ? "…" : ""}</span></button>
+                <button type="button" className="btn ghost" style={{ padding: "3px 6px" }} aria-label={t("technical.admin.cutOverlaps")} title={t("technical.admin.cutOverlaps")} onClick={() => diffOne(p)}><DiffIcon /></button>
+                <button type="button" className="btn ghost" style={{ padding: "3px 6px" }} aria-label={t("technical.admin.deletePolygon")} title={t("technical.admin.deletePolygon")} onClick={() => removePicked([p])}><TrashIcon /></button>
               </div>)}
             </div>
           </>}
 
           {sel && <div className="tp-field">
-            <label htmlFor="gap-name">Selected: Level {sel.admin_level} · {sel.name}</label>
+            <label htmlFor="gap-name">{t("technical.admin.selected", { level: sel.admin_level, name: sel.name })}</label>
             <div className="tp-row">
               <input id="gap-name" value={nameDraft} placeholder={sel.gap != null ? `Unnamed ${sel.gap}` : sel.name} onChange={(e) => setNameDraft(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") renameGap(); }} />
-              <button type="button" className="btn ghost" disabled={nameDraft.trim() === (sel.unnamed ? "" : sel.name)} onClick={renameGap}>Rename</button>
+              <button type="button" className="btn ghost" disabled={nameDraft.trim() === (sel.unnamed ? "" : sel.name)} onClick={renameGap}>{t("technical.admin.rename")}</button>
             </div>
           </div>}
 
           {!!levels.length && <div className="tp-field">
-            <label>Merge <span className="muted">{marks.length} selected</span></label>
-            <p className="muted">Click a polygon, then Shift+click more of the same level.</p>
-            <button type="button" className="btn ghost" disabled={marks.length < 2 || !levels.includes(marks[0].admin_level)} onClick={mergeMarked}>Merge selected</button>
+            <label>{t("technical.admin.merge")} <span className="muted">{t("technical.admin.selectedCount", { n: marks.length })}</span></label>
+            <p className="muted">{t("technical.admin.mergeHint")}</p>
+            <button type="button" className="btn ghost" disabled={marks.length < 2 || !levels.includes(marks[0].admin_level)} onClick={mergeMarked}>{t("technical.admin.mergeSelected")}</button>
           </div>}
 
-          <h3>Export</h3>
+          <h3>{t("technical.shared.export")}</h3>
           <div className="tp-row">
-            <button type="button" className="btn ghost" disabled={!levels.length} onClick={() => setExportOpen(true)}>TopoJSON</button>
-            <button type="button" className="btn ghost" disabled={!levels.length} onClick={exportPoints}>Points (GeoJSON)</button>
+            <button type="button" className="btn ghost" disabled={!levels.length} onClick={() => setExportOpen(true)}>{t("technical.export.topojson")}</button>
+            <button type="button" className="btn ghost" disabled={!levels.length} onClick={exportPoints}>{t("technical.export.points")}</button>
           </div>
-          <label className="tp-chk"><input type="checkbox" checked={places} onChange={(e) => setPlaces(e.target.checked)} />Also include place nodes (level unknown)</label>
+          <label className="tp-chk"><input type="checkbox" checked={places} onChange={(e) => setPlaces(e.target.checked)} />{t("technical.admin.includePlaces")}</label>
         </>}
       </>}
     </div>
@@ -515,13 +517,13 @@ export default function AdminExtractor() {
     <div className="tp-main">
       {exportOpen && info && <ExportDialog ds={ds} levels={info.levels} selected={levels} onClose={() => setExportOpen(false)} onExport={exportTopo} />}
       {err && <ErrorBox message={err} />}
-      {admin && (extracting || busy) && <p className="muted" role="status"><StatusIcon kind="wait" />{extracting ? "Building this country…" : "Loading… a new level is cut to the coast and its gaps are filled the first time."}</p>}
+      {admin && (extracting || busy) && <p className="muted" role="status"><StatusIcon kind="wait" />{extracting ? t("technical.admin.buildingThis") : t("technical.admin.loadingLevel")}</p>}
       {admin && ds && country && <PolyMap features={fc} fitKey={fc ? `${ds.token}|${country}` : null} onPick={onPick} selected={sel} marked={marks} focus={focus} />}
       {!admin && ds && <>
         <PolyMap features={other?.geojson?.features.length ? other.geojson : null} fitKey={other?.key} />
         <div className="tp-stats muted">
-          {view?.busy ? "Searching the file…" : other
-            ? (other.count ? `${other.count.toLocaleString()} shown${other.truncated ? " (preview limit; the export has all of them)" : ""}` : "Nothing matches.")
+          {view?.busy ? t("technical.admin.searching") : other
+            ? (other.count ? `${t("technical.admin.shown", { n: other.count.toLocaleString() })}${other.truncated ? t("technical.admin.shownTruncated") : ""}` : t("technical.admin.nothingMatches"))
             : ""}
         </div>
       </>}

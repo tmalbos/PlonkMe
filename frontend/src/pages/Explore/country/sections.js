@@ -7,4 +7,4 @@
 // where it returns true. A country with no available sections shows "Coming soon".
 import ClueList from "./ClueList.jsx";
 
-export default [{ id: "clues", label: "Clues", Component: ClueList }];
+export default [{ id: "clues", labelKey: "country.sections.clues", Component: ClueList }];

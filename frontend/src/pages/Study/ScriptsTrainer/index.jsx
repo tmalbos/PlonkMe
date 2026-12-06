@@ -4,13 +4,17 @@ import Flag from "../../../components/Flag.jsx";
 import { Skeleton } from "../../../components/Skeleton.jsx";
 import { api, errorText } from "../../../lib/api.js";
 import { time, tlLabel } from "../../../lib/format.js";
+import { useI18n } from "../../../lib/i18n.jsx";
 import { defaultNormalizeAnswer, loadPlaces } from "./geonames.js";
 import LANGUAGES from "./languages/index.js";
 import "./scripts.css";
 
 // Seconds. 0 = no timer (free practice, nothing is saved).
 const LIMITS = [0, 60, 180, 300, 600, 900];
-const limitLabel = (s) => (s ? tlLabel(s) : "No timer");
+const limitLabel = (t, s) => (s ? tlLabel(s) : t("study.scripts.noTimer"));
+// Language modules may carry i18n keys for their labels, or plain literals.
+const txt = (t, key, literal) => (key ? t(key) : literal);
+const reading = (t, value) => (value.startsWith("study.") ? t(value) : value);
 const fmtDate = (d) => d.replace("T", " ").slice(0, 16);
 const accuracy = (s) => (s.good + s.bad ? Math.round((s.good / (s.good + s.bad)) * 100) : 0);
 
@@ -45,18 +49,20 @@ const NotSavedIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill=
 
 // Accuracy of each timed session, oldest to newest.
 function AccuracyChart({ sessions }) {
+  const { t } = useI18n();
   const pts = [...sessions].reverse().slice(-30).map(accuracy);
   if (pts.length < 2) return null;
   const w = 560, h = 70, px = 10;
   const step = (w - 2 * px) / (pts.length - 1);
   const xy = pts.map((v, i) => [px + i * step, h - 8 - (v / 100) * (h - 16)]);
-  return <svg className="sc-chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Accuracy over your last ${pts.length} sessions, most recent ${pts.at(-1)} percent`}>
+  return <svg className="sc-chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={t("study.scripts.chart", { n: pts.length, value: pts.at(-1) })}>
     <polyline points={xy.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--sea-hi)" strokeWidth="2" strokeLinejoin="round" />
     {xy.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="3.5" fill="var(--sea-hi)"><title>{pts[i]}%</title></circle>)}
   </svg>;
 }
 
 export default function ScriptsTrainer({ onExit }) {
+  const { t } = useI18n();
   const [screen, setScreen] = useState("lang"); // lang | menu | game | ref | summary
   const [lang, setLang] = useState(null);
   const [status, setStatus] = useState("idle"); // idle | loading | ready | error
@@ -184,9 +190,9 @@ export default function ScriptsTrainer({ onExit }) {
   useEffect(() => {
     if (screen === "ref" && extraRef.current) {
       extraRef.current.innerHTML = "";
-      lang.renderExtraReference?.(extraRef.current);
+      lang.renderExtraReference?.(extraRef.current, t);
     }
-  }, [screen, lang]);
+  }, [screen, lang, t]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -194,7 +200,7 @@ export default function ScriptsTrainer({ onExit }) {
   const style = lang && { "--gfont": lang.fontFamily, "--wordsize": lang.wordSize };
 
   const cell = (p) => p
-    ? <><td className="g" lang={lang.id} dir={lang.dir}>{p[0]}</td><td>{p[1]}</td></>
+    ? <><td className="g" lang={lang.id} dir={lang.dir}>{p[0]}</td><td>{reading(t, p[1])}</td></>
     : <><td /><td /></>;
   const pairRows = (pairs) => {
     const half = Math.ceil(pairs.length / 2);
@@ -203,14 +209,14 @@ export default function ScriptsTrainer({ onExit }) {
   };
 
   if (screen === "lang") return <div className="sc">
-    <button className="btn ghost" onClick={onExit}>← Study</button>
-    <h2>Scripts trainer</h2>
-    <p className="muted">Practice reading real place names. Pick a language.</p>
+    <button className="btn ghost" onClick={onExit}>{t("study.scripts.backStudy")}</button>
+    <h2>{t("study.games.scripts.title")}</h2>
+    <p className="muted">{t("study.scripts.pickLanguage")}</p>
     <div className="sc-list">{LANGUAGES.map((l) =>
       <button key={l.id} className="sc-lang" onClick={() => pick(l)}>
-        <span><b className="sc-name">{l.name}</b><span className="muted">{l.script}</span></span>
+        <span><b className="sc-name">{txt(t, l.nameKey, l.name)}</b><span className="muted">{txt(t, l.scriptKey, l.script)}</span></span>
         <span className="sc-right">
-          <span className={`sc-tag ${l.difficulty.level}`}>{l.difficulty.label}</span>
+          <span className={`sc-tag ${l.difficulty.level}`}>{txt(t, l.difficulty.labelKey, l.difficulty.label)}</span>
           <span className="sc-native" lang={l.id} dir={l.dir} style={{ fontFamily: l.fontFamily }}>{l.native}</span>
         </span>
       </button>)}</div>
@@ -220,31 +226,31 @@ export default function ScriptsTrainer({ onExit }) {
     const bestFor = {};
     for (const h of history ?? []) bestFor[h.time_limit_sec] = Math.max(bestFor[h.time_limit_sec] ?? 0, h.good);
     return <div className="sc" style={style}>
-      <button className="btn ghost" onClick={() => setScreen("lang")}>← Scripts</button>
-      <h2>{lang.name} <span className="sc-native" lang={lang.id} dir={lang.dir} style={{ fontFamily: lang.fontFamily }}>{lang.native}</span> <span className={`sc-tag ${lang.difficulty.level}`}>{lang.difficulty.label}</span></h2>
-      <p className="muted">{lang.lead}</p>
+      <button className="btn ghost" onClick={() => setScreen("lang")}>{t("study.scripts.backScripts")}</button>
+      <h2>{txt(t, lang.nameKey, lang.name)} <span className="sc-native" lang={lang.id} dir={lang.dir} style={{ fontFamily: lang.fontFamily }}>{lang.native}</span> <span className={`sc-tag ${lang.difficulty.level}`}>{txt(t, lang.difficulty.labelKey, lang.difficulty.label)}</span></h2>
+      <p className="muted">{txt(t, lang.leadKey, lang.lead)}</p>
       <div className="sc-setup">
-        <label id="sc-limit-l">Time limit</label>
+        <label id="sc-limit-l">{t("study.scripts.timeLimit")}</label>
         <div className="tabs" role="radiogroup" aria-labelledby="sc-limit-l">
-          {LIMITS.map((s) => <button key={s} type="button" role="radio" aria-checked={limit === s} className={limit === s ? "on" : ""} onClick={() => setLimit(s)}>{limitLabel(s)}</button>)}
+          {LIMITS.map((s) => <button key={s} type="button" role="radio" aria-checked={limit === s} className={limit === s ? "on" : ""} onClick={() => setLimit(s)}>{limitLabel(t, s)}</button>)}
         </div>
-        <span className={`badge ${limit ? "on" : ""}`} title={limit ? "Timed sessions are saved to your history" : "Free practice isn't saved"}>
-          {limit ? <><SavedIcon />Saved</> : <><NotSavedIcon />Not saved</>}
+        <span className={`badge ${limit ? "on" : ""}`} title={limit ? t("study.scripts.savedHint") : t("study.scripts.freeHint")}>
+          {limit ? <><SavedIcon />{t("study.scripts.saved")}</> : <><NotSavedIcon />{t("study.scripts.notSaved")}</>}
         </span>
       </div>
       <div className="sc-list">
-        <button className="btn" onClick={start}>Start practicing</button>
-        <button className="btn ghost" onClick={() => setScreen("ref")}>Reference table</button>
+        <button className="btn" onClick={start}>{t("study.scripts.start")}</button>
+        <button className="btn ghost" onClick={() => setScreen("ref")}>{t("study.scripts.referenceTable")}</button>
       </div>
       <div className="sc-hist">
-        <h3>History</h3>
-        {!history ? <div className="skel-rows"><Skeleton h={70} r={8} /><Skeleton h={34} r={6} /><Skeleton h={34} r={6} /></div> : !history.length ? <p className="muted">No timed sessions yet.</p> : <>
+        <h3>{t("study.scripts.history")}</h3>
+        {!history ? <div className="skel-rows"><Skeleton h={70} r={8} /><Skeleton h={34} r={6} /><Skeleton h={34} r={6} /></div> : !history.length ? <p className="muted">{t("study.scripts.noSessions")}</p> : <>
           <AccuracyChart sessions={history} />
           <table>
-            <thead><tr><th>Date</th><th>Limit</th><th>Good</th><th>Bad</th><th>Skipped</th><th>Accuracy</th></tr></thead>
+            <thead><tr><th>{t("study.scripts.columns.date")}</th><th>{t("study.scripts.columns.limit")}</th><th>{t("study.scripts.columns.good")}</th><th>{t("study.scripts.columns.bad")}</th><th>{t("study.scripts.columns.skipped")}</th><th>{t("study.scripts.columns.accuracy")}</th></tr></thead>
             <tbody>{history.map((h) => <tr key={h.date}>
-              <td>{fmtDate(h.date)}</td><td>{limitLabel(h.time_limit_sec)}</td>
-              <td>{h.good}{h.good > 0 && h.good === bestFor[h.time_limit_sec] && <span title="Best for this time limit" aria-label="Best for this time limit"> ★</span>}</td>
+              <td>{fmtDate(h.date)}</td><td>{limitLabel(t, h.time_limit_sec)}</td>
+              <td>{h.good}{h.good > 0 && h.good === bestFor[h.time_limit_sec] && <span title={t("study.scripts.bestHint")} aria-label={t("study.scripts.bestHint")}> ★</span>}</td>
               <td>{h.bad}</td><td>{h.skipped}</td>
               <td><span className="acc"><span className="bar"><i style={{ width: `${accuracy(h)}%` }} /></span>{accuracy(h)}%</span></td>
             </tr>)}</tbody>
@@ -254,47 +260,47 @@ export default function ScriptsTrainer({ onExit }) {
   }
 
   if (screen === "ref") return <div className="sc" style={style}>
-    <button className="btn ghost" onClick={() => setScreen("menu")}>← Menu</button>
-    <h2>Reference</h2>
-    <p className="muted">{lang.refLead}</p>
+    <button className="btn ghost" onClick={() => setScreen("menu")}>{t("study.scripts.backMenu")}</button>
+    <h2>{t("study.scripts.reference")}</h2>
+    <p className="muted">{txt(t, lang.refLeadKey, lang.refLead)}</p>
     <table>
-      <thead><tr><th>Letter</th><th>Reads</th><th>Letter</th><th>Reads</th></tr></thead>
+      <thead><tr><th>{t("study.scripts.referenceColumns.letter")}</th><th>{t("study.scripts.referenceColumns.reads")}</th><th>{t("study.scripts.referenceColumns.letter")}</th><th>{t("study.scripts.referenceColumns.reads")}</th></tr></thead>
       <tbody>{pairRows(lang.pairs)}</tbody>
     </table>
     <div ref={extraRef} className="sc-extra" />
     {lang.extra.length > 0 && <>
-      <h3>{lang.extraTitle}</h3>
+      <h3>{txt(t, lang.extraTitleKey, lang.extraTitle)}</h3>
       <table><tbody>{pairRows(lang.extra)}</tbody></table>
     </>}
   </div>;
 
   if (screen === "summary") return <div className="sc" style={style}>
-    <h2>Time's up</h2>
-    <p className="muted">{lang.name} · {limitLabel(summary.time_limit_sec)}</p>
+    <h2>{t("study.scripts.summary.heading")}</h2>
+    <p className="muted">{txt(t, lang.nameKey, lang.name)} · {limitLabel(t, summary.time_limit_sec)}</p>
     <div className="card">
-      <div className="sc-acc"><b>{accuracy(summary)}%</b><span className="muted">accuracy</span>{summary.isBest && <span className="badge best">★ New best</span>}</div>
+      <div className="sc-acc"><b>{accuracy(summary)}%</b><span className="muted">{t("study.scripts.summary.accuracy")}</span>{summary.isBest && <span className="badge best">{t("study.scripts.summary.newBest")}</span>}</div>
       <div className="stats">
-        <div><span className="muted">Good</span><b className="score">{summary.good}</b></div>
-        <div><span className="muted">Bad</span><b className="score">{summary.bad}</b></div>
-        <div><span className="muted">Skipped</span><b className="score">{summary.skipped}</b></div>
+        <div><span className="muted">{t("study.scripts.summary.good")}</span><b className="score">{summary.good}</b></div>
+        <div><span className="muted">{t("study.scripts.summary.bad")}</span><b className="score">{summary.bad}</b></div>
+        <div><span className="muted">{t("study.scripts.summary.skipped")}</span><b className="score">{summary.skipped}</b></div>
       </div>
-      {summary.best > 0 && !summary.isBest && <p className="muted">Best at this limit: {summary.best} good</p>}
-      {saveErr && <p className="err">Could not save this session: {saveErr}</p>}
+      {summary.best > 0 && !summary.isBest && <p className="muted">{t("study.scripts.summary.best", { n: summary.best })}</p>}
+      {saveErr && <p className="err">{t("study.scripts.summary.saveError", { error: saveErr })}</p>}
     </div>
     <div className="sc-row" style={{ justifyContent: "flex-start" }}>
-      <button className="btn" onClick={start}>Play again</button>
-      <button className="btn ghost" onClick={() => setScreen("menu")}>← Menu</button>
+      <button className="btn" onClick={start}>{t("study.scripts.summary.playAgain")}</button>
+      <button className="btn ghost" onClick={() => setScreen("menu")}>{t("study.scripts.backMenu")}</button>
     </div>
   </div>;
 
   const expected = current ? norm(current.transliteration) : "";
   return <div className="sc" style={style}>
     <div className="sc-top">
-      <button className="btn ghost" onClick={leave}>← Menu</button>
+      <button className="btn ghost" onClick={leave}>{t("study.scripts.backMenu")}</button>
       {limit > 0 && status === "ready" && <span className={`sc-timer ${left <= 10 ? "low" : ""}`} role="timer">{time(left)}</span>}
-      <span className="muted" aria-live="polite">{stats.total ? `${stats.ok} of ${stats.total} correct` : ""}</span>
+      <span className="muted" aria-live="polite">{stats.total ? t("study.scripts.game.progress", { ok: stats.ok, total: stats.total }) : ""}</span>
     </div>
-    {status === "loading" && <div className="sc-loading" role="status" aria-label="Loading places">
+    {status === "loading" && <div className="sc-loading" role="status" aria-label={t("study.scripts.game.loading")}>
       <div className="sc-flags">{lang.countries.map((c, i) =>
         <span key={c} className={i < progress.index ? "done" : c === progress.code ? "cur" : ""}><Flag code={c} width={32} /></span>)}</div>
       <div className="bar"><i style={{ width: `${((progress.index + 0.5) / progress.total) * 100}%` }} /></div>
@@ -305,28 +311,28 @@ export default function ScriptsTrainer({ onExit }) {
       {/* readOnly (not disabled) after a miss: a disabled input drops focus, so Enter would stop working. */}
       <input ref={inputRef} className={`sc-answer ${result || ""}`} value={answer}
         readOnly={result === "bad"} autoComplete="off" autoCapitalize="off" spellCheck={false}
-        placeholder="Type the transliteration" aria-label="Transliteration"
+        placeholder={t("study.scripts.game.placeholder")} aria-label={t("study.scripts.game.transliteration")}
         onChange={(e) => setAnswer(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); check(); } }} />
       <div className="sc-feedback" aria-live="polite">
         {result && <span className="sc-where" title={current.countryCode}><Flag code={current.countryCode} width={28} /></span>}
-        {result === "ok" && <span className="sc-ok">✓ Correct</span>}
+        {result === "ok" && <span className="sc-ok">{t("study.scripts.game.correct")}</span>}
         {result === "bad" && diff && <>
           <div className="sc-diff">
-            <div><span className="muted">You</span><span className="sc-mono"><Marked chars={diff[0]} /></span></div>
-            <div><span className="muted">Answer</span><span className="sc-mono"><Marked chars={diff[1]} /></span></div>
+            <div><span className="muted">{t("study.scripts.game.you")}</span><span className="sc-mono"><Marked chars={diff[0]} /></span></div>
+            <div><span className="muted">{t("study.scripts.game.answer")}</span><span className="sc-mono"><Marked chars={diff[1]} /></span></div>
           </div>
           {current.transliteration !== expected && <p className="muted sc-raw">{current.transliteration}</p>}
         </>}
       </div>
       <div className="sc-row">
-        <button className="btn" onClick={check}>{result === "bad" ? "Next" : "Check"}</button>
-        <button className="btn ghost" onClick={skip}>Skip</button>
+        <button className="btn" onClick={check}>{result === "bad" ? t("study.scripts.game.next") : t("study.scripts.game.check")}</button>
+        <button className="btn ghost" onClick={skip}>{t("study.scripts.game.skip")}</button>
       </div>
-      <p className="muted sc-keys"><span><kbd>Enter</kbd> check</span><span><kbd>Esc</kbd> menu</span></p>
+      <p className="muted sc-keys"><span><kbd>Enter</kbd> {t("study.scripts.game.keysCheck")}</span><span><kbd>Esc</kbd> {t("study.scripts.game.keysMenu")}</span></p>
     </div>}
-    {confirmLeave && <ConfirmDialog title="Leave this session?" body="Timed sessions are only saved when the clock runs out."
-      confirmLabel="Leave" cancelLabel="Keep playing" danger
+    {confirmLeave && <ConfirmDialog title={t("study.scripts.confirm.title")} body={t("study.scripts.confirm.body")}
+      confirmLabel={t("study.scripts.confirm.confirm")} cancelLabel={t("study.scripts.confirm.cancel")} danger
       onConfirm={() => { setConfirmLeave(false); setScreen("menu"); }}
       onCancel={() => { setConfirmLeave(false); setTimeout(() => inputRef.current?.focus(), 0); }} />}
   </div>;

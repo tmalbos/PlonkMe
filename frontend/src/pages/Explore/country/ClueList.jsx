@@ -3,6 +3,7 @@ import ErrorBox from "../../../components/ErrorBox.jsx";
 import { SkeletonCard } from "../../../components/Skeleton.jsx";
 import { useToast } from "../../../components/Toast.jsx";
 import { api, errorText } from "../../../lib/api.js";
+import { useI18n, useNamespace } from "../../../lib/i18n.jsx";
 import { setHasClues } from "../clueCountries.js";
 import ClueCard, { SourceChip } from "./ClueCard.jsx";
 import ClueEditor from "./edit/ClueEditor.jsx";
@@ -13,6 +14,7 @@ import { catOf, groupBlocks, locMatches, sectionsOf } from "./grouping.js";
 import { usePlonkitImport } from "./import/plonkit.js";
 import { SideTools } from "./SideTools.jsx";
 import { GENERAL_TAGS, LOCATION_TAGS } from "../../../lib/meta.js";
+import { tagLabel } from "./tagLabels.js";
 import { useReorder } from "./useReorder.js";
 import { useUndoDelete } from "./useUndoDelete.js";
 import "./clues.css";
@@ -29,6 +31,8 @@ const scopeOf = (q) => (q === "nat" || q === "reg" ? q : "");
 const locOfQuery = (q, ids) => (!ids && LOCATION_TAGS.includes(q) ? q : "");
 
 export default function ClueList({ id, name, editing, collapsed, query }) {
+  const { t } = useI18n();
+  useNamespace("country");
   const toast = useToast();
   const [items, setItems] = useState(null);
   const [err, setErr] = useState("");
@@ -128,7 +132,7 @@ export default function ClueList({ id, name, editing, collapsed, query }) {
   const saved = async () => {
     const adding = form === "new";
     const before = itemsRef.current ?? [];
-    toast.push("Clue saved", { kind: "ok" });
+    toast.push(t("country.clues.saved"), { kind: "ok" });
     setForm(null);
     if (adding) await placeNew(before);
     reload();
@@ -164,7 +168,7 @@ export default function ClueList({ id, name, editing, collapsed, query }) {
   // National clues are one group. Regional clues get a group per category with more than MIN_GROUP clues;
   // all the other regional clues share one "Regional" group, shown before the category groups.
   const sections = sectionsOf(filtered);
-  const heading = (s) => <h4 className="clue-group" data-group={s.key}>{s.icon && <span aria-hidden="true">{s.icon}</span>} {s.label} <span className="count">{s.items.length}</span></h4>;
+  const heading = (s) => <h4 className="clue-group" data-group={s.key}>{s.icon && <span aria-hidden="true">{s.icon}</span>} {s.labelKey ? t(s.labelKey) : tagLabel(t, s.label)} <span className="count">{s.items.length}</span></h4>;
   const list = !sections.length ? null
     : sections.length === 1 ? blocks(sections[0].items, sections[0].key)
       : sections.map((s) => <section key={s.key}>{heading(s)}{blocks(s.items, s.key)}</section>);
@@ -195,7 +199,7 @@ export default function ClueList({ id, name, editing, collapsed, query }) {
   return <>
     {/* Normally the button lives in the side panel; this is only a fallback if that panel isn't there. */}
     {editing && !fslot && <div className="clue-bar">
-      <button type="button" className="btn" onClick={startAdd}>+ Add clue</button>
+      <button type="button" className="btn" onClick={startAdd}>{t("country.clues.add")}</button>
     </div>}
     {fslot && (editing || showFilter || sections.length > 1) && <SideTools slotEl={fslot} showFilter={showFilter} editing={editing} onAdd={startAdd}
       onImport={startImport} cat={cat} loc={loc} scope={scope} fromReport={!!ids} cats={cats} count={count}
@@ -209,8 +213,8 @@ export default function ClueList({ id, name, editing, collapsed, query }) {
     {imp?.err && <div className="modal-back" style={{ zIndex: 130 }}><div className="modal">
       <ErrorBox message={imp.err} onRetry={() => loadImport(imp.token, imp.want, imp.total, imp.sections)} />
       <div className="modal-actions">
-        <button type="button" className="btn ghost" onClick={stopImport}>Close</button>
-        <button type="button" className="btn" onClick={advance}>Skip</button>
+        <button type="button" className="btn ghost" onClick={stopImport}>{t("common.actions.close")}</button>
+        <button type="button" className="btn" onClick={advance}>{t("common.actions.skip")}</button>
       </div>
     </div></div>}
     {imp && ic && <ClueEditor key={`imp-${imp.token}-${ic.index}`} cc={id} name={name} clue={null}
@@ -220,7 +224,7 @@ export default function ClueList({ id, name, editing, collapsed, query }) {
         areaFile: ic.scope === "reg" ? imp.file : null, imageFile: ic.scope === "reg" ? null : imp.file,
         fallbackImage: ic.scope === "nat" && ic.street_view_url ? () => plonkitImage(imp.token, ic.index) : null,
         aspect: imp.aspect,
-        progress: `Plonkit ${imp.index + 1} of ${imp.total}`,
+        progress: t("country.clues.plonkitProgress", { index: imp.index + 1, total: imp.total }),
       }}
       skipTo={skipItems}
       onClose={stopImport} onSaved={importSaved} onSkip={advance} />}

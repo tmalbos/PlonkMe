@@ -15,9 +15,9 @@ export function sectionsOf(list) {
   const nat = list.filter((c) => c.scope !== "reg").sort(byScore);
   const reg = list.filter((c) => c.scope === "reg").sort(byScore);
   const big = GENERAL_TAGS.filter((t) => reg.filter((c) => catOf(c) === t).length >= MIN_GROUP);
-  if (nat.length) out.push({ key: "nat", icon: "🌍", label: "National", items: nat });
+  if (nat.length) out.push({ key: "nat", icon: "🌍", labelKey: "country.sections.national", label: "National", items: nat });
   const rest = reg.filter((c) => !big.includes(catOf(c)));
-  if (rest.length) out.push({ key: "reg", icon: "📍", label: "Regional", items: rest });
+  if (rest.length) out.push({ key: "reg", icon: "📍", labelKey: "country.sections.regional", label: "Regional", items: rest });
   for (const t of big) out.push({ key: t, icon: CATEGORY_ICONS[t], label: t, items: reg.filter((c) => catOf(c) === t) });
   return out;
 }

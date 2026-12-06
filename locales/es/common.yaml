@@ -9,6 +9,18 @@ nav:
   study: Estudio
   technical: Técnico
   settings: Ajustes
+  report: Informe de repetición
+
+back: Volver
+
+actions:
+  close: Cerrar
+  skip: Omitir
+  cancel: Cancelar
+  save: Guardar
+  add: Añadir
+  remove: Quitar
+  clear: Borrar
 
 sync:
   button: Sincronizar partidas
@@ -29,6 +41,15 @@ filters:
   game_mode: Modo de juego
   time_limit: Límite de tiempo
   all: Todos
+
+moveTypes:
+  moving: Movimiento
+  no_move: Sin movimiento
+  nmpz: NMPZ
+
+areas:
+  urban: Urbano
+  rural: Rural
 
 retry: Reintentar
 details: Detalles

@@ -1,1 +1,243 @@
 title: Técnico
+tools: Herramientas
+
+shared:
+  open: Abrir
+  opening: Abriendo…
+  reading: Leyendo…
+  building: Generando…
+  computing: Calculando…
+  export: Exportar
+  shape: Forma
+  country: País
+  level: "Nivel {n}"
+
+fileDrop:
+  openingStatus: Abriendo el archivo. La primera vez, un archivo grande puede tardar unos minutos.
+
+modes:
+  admin: Fronteras administrativas
+  roads: Carreteras
+  rivers: Ríos
+  water: Lagos y masas de agua
+  glaciers: Glaciares
+  parks: Parques nacionales
+  coast: Costa
+  custom: Otra cosa
+
+tabs:
+  polygonizer: Poligonizador
+  stain: Mancha a polígonos
+
+map:
+  aria: Mapa con los elementos
+  zoomIn: Acercar
+  zoomOut: Alejar
+
+export:
+  geojson: GeoJSON
+  topojson: TopoJSON
+  svg: SVG
+  png: Imagen (PNG)
+  points: Puntos (GeoJSON)
+
+stain:
+  screenshotTitle: Captura del mapa
+  countryPlaceholder: Elige el país de la imagen
+  empty: Carga una captura y elige el país. El mapa se encuentra solo; dibuja un recuadro en la imagen solo si elige lo que no es.
+  uploadAlt: Captura del mapa subida
+  mapPreview: Vista previa del mapa
+  mapAria: "Mapa de {name} con las manchas detectadas"
+  resetView: Restablecer vista
+  detected: Mapa detectado
+  notDetected: No se detectó ningún mapa
+  notDetectedHint: "· {ms} ms. Se omite la comparación; dibuja un recuadro alrededor del mapa para buscarlo igualmente."
+  auto: Auto (buscar en toda la imagen)
+  manualWarp: Deformación manual
+  manualWarpOn: "Deformación manual: activada"
+  legendOutline: Contorno del país, colocado
+  legendBorders: Fronteras administrativas conocidas
+  hint: Rueda para acercar · arrastra con el botón derecho para desplazar
+  hintWarp: "· arrastra el contorno para moverlo"
+  noMap: No hay ningún mapa en esta imagen, así que no hay nada que comparar. Dibuja un recuadro alrededor para intentarlo igualmente.
+  pickCountry: Elige el país con el que comparar.
+
+  verdict:
+    good: Mapa encontrado
+    check: Revisa la superposición
+    poor: No parece el mapa
+
+  tuning:
+    title: Ajuste de manchas
+    live: En vivo
+    hint: Solo se recalcula el paso de manchas; el ajuste del mapa se reutiliza.
+    deltaE: DELTA E · diferencia de color
+    expansionPx: EXPANSION_PX · se expande hacia zonas sin definir
+    maxClasses: MAX_CLASSES · manchas (la base no cuenta)
+
+  debug: Depuración
+  showEdges: Mostrar los bordes que ve el ajuste
+  colours: Colores encontrados
+  noColours: No se encontraron colores dentro del mapa.
+
+  status:
+    outline: " · contorno {pct}%"
+    borders: " · fronteras {pct}%"
+    aspect: " · {projection} · proporción {aspect}"
+    rotated: " · girado {deg}°"
+    skew: " · inclinado {deg}°"
+    drawBox: " · dibuja un recuadro alrededor del mapa para ayudar a la búsqueda"
+
+  match:
+    outline: Contorno
+    regions: Regiones
+    base: "{label} {pct}% sobre un borde (mediana {median} px, p90 {p90} px"
+    shifted: "; {chance} px si se desplaza"
+    reverse: " · {pct}% de los bordes cercanos explicados"
+
+  manualFit:
+    title: Ajuste manual
+    warpOn: Deformación activada
+    try: Prueba una deformación manual
+    hint: Mueve y escala el contorno colocado a mano. Aplica una escala y un desplazamiento X/Y extra e independientes sobre el ajuste automático, y volver a puntuar nos dice si el fallo está en la búsqueda o en la métrica.
+    scaleX: Escala X
+    scaleY: Escala Y
+    shiftX: Desplazar X
+    shiftY: Desplazar Y
+    smaller: 0,1% más pequeño
+    larger: 0,1% más grande
+    left: 0,1 px a la izquierda
+    right: 0,1 px a la derecha
+    up: 0,1 px hacia arriba
+    down: 0,1 px hacia abajo
+    reset: Restablecer deformación
+    scanTitle: "Rejilla absoluta: Escala X/Y 98–102%, Desplazamiento X/Y −2..+2, paso 0,1; 2,825,761 configuraciones, unos 13 minutos"
+    scanning: Escaneando ±2% absoluto…
+    scan: Descargar escaneo ±2% absoluto
+    scoring: Puntuando…
+    scored: Puntuado
+    scanHint: Generando la rejilla completa. Mantén esta pestaña abierta; puede tardar varios minutos.
+    rescoreHint: Solo se vuelve a puntuar el contorno; las manchas y el GeoJSON siguen usando el ajuste automático.
+
+  table:
+    metric: Métrica
+    auto: Auto
+    manual: Manual
+
+  metrics:
+    outlineEdge: Borde del contorno
+    outlineMedian: Mediana del contorno
+    bordersEdge: Borde de las fronteras
+    bordersMedian: Mediana de las fronteras
+    nw: Borde de la región NO
+    ne: Borde de la región NE
+    sw: Borde de la región SO
+    se: Borde de la región SE
+
+admin:
+  pbfTitle: Archivo PBF de OSM
+  whatToExtract: Qué extraer
+  searchCountries: Buscar países
+  noMatch: Sin resultados.
+  buildingCountry: Generando las fronteras de este país. La primera vez tarda un poco (lee el archivo una vez); después, todo aquí es instantáneo.
+  adminLevels: Niveles administrativos
+  inThisCountry: · en este país
+  gaps: Huecos
+  unnamedCount: "· {n} sin nombre"
+  gapsHint: 'La tierra que un nivel no cubre aparece en rojo como "Unnamed N". Pulsa uno en el mapa para renombrarlo, o rellena los huecos con otro nivel.'
+  levelName: "Nivel {level} · {name}"
+  replaceSource: Sustituir origen del relleno
+  importSource: Importar origen del relleno
+  expanding: Expandiendo…
+  expandSource: Expandir los polígonos subidos
+  gapsFilledWith: "Huecos del nivel {level} rellenados con"
+  unnamedPolygons: Polígonos sin nombre
+  levelPolygons: "Polígonos del nivel {level}"
+  overlaps: Solapamientos
+  overlapCount: "· {n} polígonos"
+  overlapsHint: Polígonos del mismo nivel que cubren la misma tierra. Pulsa uno para seleccionarlo, o vuelve a pulsar en el mapa para ir recorriendo los que están apilados ahí.
+  cutOverlaps: Recortar las zonas solapadas de este polígono
+  deletePolygon: Borrar este polígono
+  selected: "Seleccionado: Nivel {level} · {name}"
+  rename: Renombrar
+  merge: Combinar
+  selectedCount: "{n} seleccionados"
+  mergeHint: Pulsa un polígono y luego Mayús+clic en más del mismo nivel.
+  mergeSelected: Combinar seleccionados
+  includePlaces: Incluir también nodos de lugares (nivel desconocido)
+  buildingThis: Generando este país…
+  loadingLevel: "Cargando… la primera vez, un nivel nuevo se recorta a la costa y se rellenan sus huecos."
+  searching: Buscando en el archivo…
+  shown: "{n} mostrados"
+  shownTruncated: " (límite de vista previa; la exportación los tiene todos)"
+  nothingMatches: No hay coincidencias.
+  noGapMatch: Ningún polígono de ese archivo cae dentro de los huecos sin nombre.
+
+split:
+  needsPre: "Para dividir hace falta "
+  needsPost: ", que todavía no está configurado."
+  downloadPre: "Descarga "
+  downloadPost: " (un solo archivo pequeño), abre un terminal donde esté y ejecuta:"
+  runPre: "Ejecútalo desde la carpeta del proyecto y la app encuentra "
+  runMid: " por sí sola. Si no, pega la carpeta (o el osmium.exe) abajo. Después puedes borrar micromamba.exe."
+  osmiumPath: ruta de osmium
+  checkAgain: Comprobar de nuevo
+  title: Dividir en un archivo por país
+  countOne: "· {n} país"
+  countMany: "· {n} países"
+  find: Buscar los países que puedo dividir
+  all: Todos
+  none: Ninguno
+  saveIn: Guardar en (vacío = junto al archivo)
+  splitting: Dividiendo…
+  splitOne: "Dividir en {n} archivo"
+  splitMany: "Dividir en {n} archivos"
+  savedIn: "Guardado en {folder}"
+
+polygonizer:
+  title: Archivo de mapmaking.app
+  tags: Etiquetas
+  selected: "· {n} seleccionadas"
+  search: Buscar etiquetas
+  addShown: Añadir las mostradas (máx. 30)
+  colorOf: "Color de {name}"
+  changeColor: Cambiar color
+  noMatch: Ninguna etiqueta coincide.
+  pickCountry: Estas etiquetas abarcan varios países. ¿En cuál las exportas?
+  noOutline: Ningún contorno local de país cubre estas etiquetas, así que no hay país sobre el que dibujarlas.
+  nothingInside: Nada de estas etiquetas cae dentro de ese país.
+
+extract:
+  onlyWith: Solo los que tengan un valor para
+  readingFile: Leyendo el archivo…
+  nothing: "Nada: cogerlo todo"
+  noneTicked: "Nada marcado: se incluye todo lo de este tipo."
+  properties: Propiedades que conservar
+  searchProperties: Buscar propiedades
+  noProperties: No se encontraron propiedades.
+  showFewer: Mostrar menos
+  showAll: "Mostrar las {n}"
+  sampled: "Las opciones vienen de los primeros {n} elementos."
+  shapes:
+    areas: Áreas
+    lines: Líneas
+    points: Puntos
+  pick:
+    roads: Tipos de carretera
+    rivers: Tipos de vía fluvial
+    water: Tipos de agua
+    parks: Tipos de zona protegida
+
+exportDialog:
+  title: Exportar TopoJSON
+  fileName: Nombre del archivo
+  simplification: Simplificación
+  "off": Desactivada
+  clean: Limpiar huecos pequeños y solapamientos
+  adminLevel: Nivel administrativo
+  levelAdm: "Nivel {level} → ADM{adm}"
+  comesFrom: "SUBDIVISION_NAME_{k} viene de"
+  nothing: Nada (dejar vacío)
+  levelOption: "Nivel {level} · {count} (ADM{adm})"
+  suggestedSuffix: " (sugerido)"
+  import: Importar

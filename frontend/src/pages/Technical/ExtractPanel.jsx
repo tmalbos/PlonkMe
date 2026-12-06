@@ -1,38 +1,40 @@
 import { useEffect, useMemo, useState } from "react";
 import ErrorBox from "../../components/ErrorBox.jsx";
 import { api, errorText } from "../../lib/api.js";
+import { useI18n } from "../../lib/i18n.jsx";
 import { download } from "./export.js";
 
 // Each kind of data is one shortcut: which part of the file to read, what it must have, and (optionally) one
 // property whose values you tick. `suggest` = values offered even when the file sample doesn't show them.
 export const PRESETS = [
-  { id: "roads", label: "Roads", layer: "lines", base: [{ key: "highway", values: [] }],
-    pick: { key: "highway", label: "Road types", defaults: ["motorway", "trunk", "primary", "secondary"], suggest: ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential"] },
+  { id: "roads", label: "technical.modes.roads", layer: "lines", base: [{ key: "highway", values: [] }],
+    pick: { key: "highway", label: "technical.extract.pick.roads", defaults: ["motorway", "trunk", "primary", "secondary"], suggest: ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential"] },
     fields: ["name", "ref", "highway"] },
-  { id: "rivers", label: "Rivers", layer: "lines", base: [{ key: "waterway", values: [] }],
-    pick: { key: "waterway", label: "Waterway types", defaults: ["river"], suggest: ["river", "stream", "canal", "drain"] },
+  { id: "rivers", label: "technical.modes.rivers", layer: "lines", base: [{ key: "waterway", values: [] }],
+    pick: { key: "waterway", label: "technical.extract.pick.rivers", defaults: ["river"], suggest: ["river", "stream", "canal", "drain"] },
     fields: ["name", "waterway"] },
-  { id: "water", label: "Lakes & water bodies", layer: "multipolygons", base: [{ key: "natural", values: ["water"] }],
-    pick: { key: "water", label: "Kinds of water", defaults: [], suggest: ["lake", "reservoir", "pond", "river"] },
+  { id: "water", label: "technical.modes.water", layer: "multipolygons", base: [{ key: "natural", values: ["water"] }],
+    pick: { key: "water", label: "technical.extract.pick.water", defaults: [], suggest: ["lake", "reservoir", "pond", "river"] },
     fields: ["name", "water"] },
-  { id: "glaciers", label: "Glaciers", layer: "multipolygons", base: [{ key: "natural", values: ["glacier"] }], pick: null, fields: ["name"] },
-  { id: "parks", label: "National parks", layer: "multipolygons", base: [{ key: "boundary", values: [] }],
-    pick: { key: "boundary", label: "Kinds of protected area", defaults: ["national_park"], suggest: ["national_park", "protected_area"] },
+  { id: "glaciers", label: "technical.modes.glaciers", layer: "multipolygons", base: [{ key: "natural", values: ["glacier"] }], pick: null, fields: ["name"] },
+  { id: "parks", label: "technical.modes.parks", layer: "multipolygons", base: [{ key: "boundary", values: [] }],
+    pick: { key: "boundary", label: "technical.extract.pick.parks", defaults: ["national_park"], suggest: ["national_park", "protected_area"] },
     fields: ["name", "boundary"] },
-  { id: "coast", label: "Coastline", layer: "lines", base: [{ key: "natural", values: ["coastline"] }], pick: null, fields: [] },
+  { id: "coast", label: "technical.modes.coast", layer: "lines", base: [{ key: "natural", values: ["coastline"] }], pick: null, fields: [] },
 ];
 
 export const MODES = [
-  { id: "admin", label: "Admin boundaries" },
+  { id: "admin", label: "technical.modes.admin" },
   ...PRESETS.map((p) => ({ id: p.id, label: p.label })),
-  { id: "custom", label: "Something else" },
+  { id: "custom", label: "technical.modes.custom" },
 ];
 
-const SHAPES = [["multipolygons", "Areas"], ["lines", "Lines"], ["points", "Points"]];
+const SHAPES = [["multipolygons", "technical.extract.shapes.areas"], ["lines", "technical.extract.shapes.lines"], ["points", "technical.extract.shapes.points"]];
 const FEW = 12; // properties shown before "Show all"
 
 /** Everything below the mode picker for the non-admin kinds. Reports the map preview up through onView. */
 export default function ExtractPanel({ ds, mode, onView }) {
+  const { t } = useI18n();
   const preset = PRESETS.find((p) => p.id === mode);
   const [shape, setShape] = useState("multipolygons");
   const [pickKey, setPickKey] = useState("");
@@ -125,46 +127,46 @@ export default function ExtractPanel({ ds, mode, onView }) {
 
     {mode === "custom" && <>
       <div className="tp-field">
-        <label htmlFor="ex-shape">Shape</label>
+        <label htmlFor="ex-shape">{t("technical.shared.shape")}</label>
         <select id="ex-shape" value={shape} onChange={(e) => { setShape(e.target.value); setPickKey(""); setPicked([]); }}>
-          {SHAPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          {SHAPES.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
         </select>
       </div>
       <div className="tp-field">
-        <label htmlFor="ex-key">Only the ones with a value for</label>
+        <label htmlFor="ex-key">{t("technical.extract.onlyWith")}</label>
         <select id="ex-key" value={pickKey} disabled={!scan} onChange={(e) => { setPickKey(e.target.value); setPicked([]); }}>
-          <option value="">{scanning ? "Reading the file…" : "Nothing: take everything"}</option>
+          <option value="">{scanning ? t("technical.extract.readingFile") : t("technical.extract.nothing")}</option>
           {(scan?.fields ?? []).filter((f) => f.values.length).map((f) => <option key={f.key} value={f.key}>{f.key} ({f.count.toLocaleString()})</option>)}
         </select>
       </div>
     </>}
 
     {!!key && <>
-      <h3>{pickTitle}</h3>
-      {scanning && !options.length ? <p className="muted">Reading the file…</p> : <div className="tp-tags">
+      <h3>{t(pickTitle)}</h3>
+      {scanning && !options.length ? <p className="muted">{t("technical.extract.readingFile")}</p> : <div className="tp-tags">
         {options.map(([v, n]) => <label className="tp-tag" key={v} title={v}>
           <input type="checkbox" checked={picked.includes(v)} onChange={() => toggle(setPicked, v)} />
           <span className="tp-dot" style={{ background: "transparent" }} />
           <span>{v}</span><span className="muted">{n ? n.toLocaleString() : ""}</span>
         </label>)}
       </div>}
-      {!picked.length && <p className="muted">Nothing ticked: everything of this kind is included.</p>}
+      {!picked.length && <p className="muted">{t("technical.extract.noneTicked")}</p>}
     </>}
 
-    <h3>Properties to keep</h3>
-    {showAll && <input type="search" aria-label="Search properties" placeholder="Search properties" value={search} onChange={(e) => setSearch(e.target.value)} />}
+    <h3>{t("technical.extract.properties")}</h3>
+    {showAll && <input type="search" aria-label={t("technical.extract.searchProperties")} placeholder={t("technical.extract.searchProperties")} value={search} onChange={(e) => setSearch(e.target.value)} />}
     <div className="tp-tags">
       {shownFields.map((f) => <label className="tp-tag" key={f.key} title={f.key}>
         <input type="checkbox" checked={fields.includes(f.key)} onChange={() => toggle(setFields, f.key)} />
         <span className="tp-dot" style={{ background: "transparent" }} />
         <span>{f.key}</span><span className="muted">{f.count ? f.count.toLocaleString() : ""}</span>
       </label>)}
-      {!shownFields.length && <p className="muted">{scanning ? "Reading the file…" : "No properties found."}</p>}
+      {!shownFields.length && <p className="muted">{scanning ? t("technical.extract.readingFile") : t("technical.extract.noProperties")}</p>}
     </div>
-    {allFields.length > FEW && <button type="button" className="link-btn" onClick={() => setShowAll((v) => !v)}>{showAll ? "Show fewer" : `Show all ${allFields.length}`}</button>}
-    {scan?.partial && <p className="muted">Options come from the first {scan.sampled.toLocaleString()} features.</p>}
+    {allFields.length > FEW && <button type="button" className="link-btn" onClick={() => setShowAll((v) => !v)}>{showAll ? t("technical.extract.showFewer") : t("technical.extract.showAll", { n: allFields.length })}</button>}
+    {scan?.partial && <p className="muted">{t("technical.extract.sampled", { n: scan.sampled.toLocaleString() })}</p>}
 
-    <h3>Export</h3>
-    <button type="button" className="btn ghost" disabled={exporting} onClick={exportFile}>{exporting ? "Building…" : "TopoJSON"}</button>
+    <h3>{t("technical.shared.export")}</h3>
+    <button type="button" className="btn ghost" disabled={exporting} onClick={exportFile}>{exporting ? t("technical.shared.building") : t("technical.export.topojson")}</button>
   </>;
 }

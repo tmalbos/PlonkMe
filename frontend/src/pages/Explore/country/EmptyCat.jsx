@@ -1,7 +1,10 @@
+import { useI18n } from "../../../lib/i18n.jsx";
+
 // Shown when a country has no visible clues yet.
 export default function EmptyCat() {
+  const { t } = useI18n();
   return <div className="cat-empty">
-    <svg viewBox="0 0 200 170" role="img" aria-label="A sad cat">
+    <svg viewBox="0 0 200 170" role="img" aria-label={t("country.empty.catAria")}>
       <path d="M50 74 L56 22 L94 52 Z" fill="var(--sand)" />
       <path d="M150 74 L144 22 L106 52 Z" fill="var(--sand)" />
       <path d="M60 58 L62 36 L80 50 Z" fill="var(--coral)" opacity=".45" />
@@ -17,6 +20,6 @@ export default function EmptyCat() {
       <path d="M100 119 v3 M88 134 Q100 122 112 134" stroke="var(--on-sand)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
       <path d="M50 112 L22 106 M50 122 L22 128 M150 112 L178 106 M150 122 L178 128" stroke="var(--on-sand)" strokeWidth="2.5" strokeLinecap="round" opacity=".6" />
     </svg>
-    <h3>Nothing to see yet</h3>
+    <h3>{t("country.empty.title")}</h3>
   </div>;
 }

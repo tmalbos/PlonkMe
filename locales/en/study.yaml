@@ -31,6 +31,21 @@ scripts:
   referenceColumns:
     letter: Letter
     reads: Reads
+  ar:
+    name: Arabic
+    script: Arabic alphabet
+    difficulty: Medium
+    lead: Place names from Arab countries, written in Arabic. Type how they are transliterated.
+    refLead: Letters of the Arabic alphabet and their transliteration. Short vowel marks are almost never in the original name, so they aren't invented.
+    extraTitle: Signs
+    noVowel: no vowel
+    doublesConsonant: doubles the consonant
+    formsByPosition: Shapes by position
+    formsLead: "The same letter is written differently depending on whether it stands alone, at the beginning, in the middle or at the end of the word. Where it says “—”, that letter does not connect to the next one (though the previous one does connect to it)."
+    isolated: Isolated
+    initial: Initial
+    medial: Medial
+    final: Final
   summary:
     heading: Time's up
     accuracy: accuracy

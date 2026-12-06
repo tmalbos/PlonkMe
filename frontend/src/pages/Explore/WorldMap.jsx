@@ -1,8 +1,9 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import ClueTransfer from "./ClueTransfer.jsx";
 import { clueCountriesCached, loadClueCountries } from "./clueCountries.js";
-import { COVERAGE_LABELS, coverageCached, loadCoverage } from "./coverage.js";
+import { coverageLabels, coverageCached, loadCoverage } from "./coverage.js";
 import { loadWorld } from "./geo.js";
+import { useI18n, useNamespace } from "../../lib/i18n.jsx";
 import "./worldmap.css";
 
 const MAX_K = 360; // zoom relative to "whole world fits the tab"
@@ -22,14 +23,14 @@ let saved = null;
 // Coverage color: only countries with at least one clue are painted with their coverage state
 // (data/coverage.txt, else "official"). Countries without clues always look like "none".
 // If the clue list could not be loaded (has = null), fall back to the coverage state alone.
-const Shapes = memo(function Shapes({ world, has, cov }) {
+const Shapes = memo(function Shapes({ world, has, cov, labels }) {
   return <>
     <path className="wm-land" d={world.land} fillRule="evenodd" />
     {world.countries.map((c) => {
       const code = String(c.id).toUpperCase();
       const state = has && !has.has(code) ? "none" : (cov?.[code] ?? "official");
       return <g key={c.id} className={`wm-c ${state}`} data-id={c.id} data-name={c.name} data-cov={state} role="button"
-        aria-label={`${c.name}, ${COVERAGE_LABELS[state]}`}>
+        aria-label={`${c.name}, ${labels[state]}`}>
         <path d={c.d} fillRule="evenodd" />
         {c.dots.map(([x, y], i) => <g key={i} className="wm-pt" data-size={c.size}>
           <circle className="wm-hit" cx={x} cy={y} r="0" />
@@ -41,6 +42,9 @@ const Shapes = memo(function Shapes({ world, has, cov }) {
 });
 
 export default function WorldMap({ onSelect }) {
+  const { t } = useI18n();
+  useNamespace("explore");
+  const labels = useMemo(() => coverageLabels(t), [t]);
   const [world, setWorld] = useState(null);
   // Set of ISO codes with clues. Comes from an in-memory cache, so after the first visit it is known immediately.
   const [has, setHas] = useState(clueCountriesCached);
@@ -59,7 +63,7 @@ export default function WorldMap({ onSelect }) {
 
   useEffect(() => {
     let off = false;
-    loadWorld().then((w) => !off && setWorld(w)).catch((e) => !off && setErr(e.message));
+    loadWorld(t).then((w) => !off && setWorld(w)).catch((e) => !off && setErr(e.message));
     if (!has) loadClueCountries().then((s) => !off && setHas(s)).catch(() => !off && setHasFailed(true));
     if (!cov) loadCoverage().then((c) => !off && setCov(c)).catch(() => !off && setCovFailed(true));
     return () => { off = true; };
@@ -153,7 +157,7 @@ export default function WorldMap({ onSelect }) {
       const c = e.target.closest?.(".wm-c");
       if (!c) { hideTip(); return; }
       tip.children[0].textContent = c.dataset.name;
-      tip.children[1].textContent = COVERAGE_LABELS[c.dataset.cov] ?? "";
+      tip.children[1].textContent = labels[c.dataset.cov] ?? "";
       tip.style.display = "block";
       const [px, py] = local(e);
       const x = px + 14 + tip.offsetWidth > s.W ? px - 14 - tip.offsetWidth : px + 14;
@@ -270,13 +274,13 @@ export default function WorldMap({ onSelect }) {
       el.removeEventListener("mousedown", onMouseDown);
       el.removeEventListener("auxclick", onAux);
     };
-  }, [world]);
+  }, [world, labels]);
 
-  return <div className="wm" ref={box} tabIndex={0} aria-label="World map. Click a country to open its clues. Use plus and minus to zoom, arrow keys to move.">
+  return <div className="wm" ref={box} tabIndex={0} aria-label={t("explore.worldMap.aria")}>
     {world && <svg className="wm-svg" width="100%" height="100%" style={known ? undefined : { visibility: "hidden" }}>
-      <g ref={gRef}><Shapes world={world} has={has} cov={cov} /></g>
+      <g ref={gRef}><Shapes world={world} has={has} cov={cov} labels={labels} /></g>
     </svg>}
-    {(!world || !known) && !err && <p className="wm-msg muted">Loading map…</p>}
+    {(!world || !known) && !err && <p className="wm-msg muted">{t("explore.worldMap.loading")}</p>}
     {err && <p className="wm-msg err">{err}</p>}
     <ClueTransfer />
     <div className="wm-tip" ref={tipRef} style={{ display: "none" }} aria-hidden="true"><b /><span /></div>

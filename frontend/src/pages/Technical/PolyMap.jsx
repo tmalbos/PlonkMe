@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useI18n } from "../../lib/i18n.jsx";
 import { TILE, createMapEngine, fx, fy } from "../../lib/googleMap.js";
 import { attribution } from "../../lib/mapProviders.js";
 import { shadeFactor } from "../Explore/country/map/geoDraw.js";
@@ -48,6 +49,7 @@ const CLICK_PX = 4; // a press that moves less than this is a click, not a pan
  *  A feature with properties.shade > 0 is a rarer part of its tag: drawn lighter. Lines are stroked, points are dots.
  *  onPick(properties | null): called when a shape (or empty map) is clicked. selected: tag to highlight. */
 export default function PolyMap({ features, fitKey, onPick, selected = null, marked = null, focus = null }) {
+  const { t } = useI18n();
   const box = useRef(null);
   const tiles = useRef(null);
   const canvas = useRef(null);
@@ -225,12 +227,12 @@ export default function PolyMap({ features, fitKey, onPick, selected = null, mar
     if (b) api.current.engine.fit(b, 60, 14, true);
   }, [focus]);
 
-  return <div ref={box} className="tp-map" role="img" aria-label="Map with the features">
+  return <div ref={box} className="tp-map" role="img" aria-label={t("technical.map.aria")}>
     <div ref={tiles} className="tp-tiles" />
     <canvas ref={canvas} className="tp-canvas" />
     <div className="tp-zoom">
-      <button type="button" className="btn" aria-label="Zoom in" onClick={() => api.current?.engine.zoomBy(1)}>+</button>
-      <button type="button" className="btn" aria-label="Zoom out" onClick={() => api.current?.engine.zoomBy(-1)}>−</button>
+      <button type="button" className="btn" aria-label={t("technical.map.zoomIn")} onClick={() => api.current?.engine.zoomBy(1)}>+</button>
+      <button type="button" className="btn" aria-label={t("technical.map.zoomOut")} onClick={() => api.current?.engine.zoomBy(-1)}>−</button>
     </div>
     <div className="tp-attr">{attribution()}</div>
     <div ref={tip} className="tp-tip" hidden />

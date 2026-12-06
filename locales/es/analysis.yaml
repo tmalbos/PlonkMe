@@ -15,3 +15,55 @@ levels:
   continent: Continente
   biome: Bioma
   country: País
+
+sort:
+  weakest: Más débiles primero
+  strongest: Más fuertes primero
+  rounds: Más rondas
+  name: A–Z
+
+empty:
+  noGames: Aún no hay partidas.
+  sync: Sincronizar partidas
+  noCombination: Aún no hay partidas para esta combinación.
+  noZones: No hay zonas con 10+ rondas en este nivel.
+
+tab:
+  zonesOne: "{n} zona con 10+ rondas"
+  zonesMany: "{n} zonas con 10+ rondas"
+
+zones:
+  searchLabel: Buscar zonas
+  searchPlaceholder: Buscar
+  sortLabel: Ordenar zonas
+  collapseAll: Contraer todo
+  expandAll: Expandir todo
+  noMatch: "Ninguna zona coincide con «{q}»."
+
+global: Global
+rounds: "{n} rondas"
+
+spark:
+  aria: Tu puntuación por ronda, de la más antigua a la más reciente
+  last: "últimas {n} rondas"
+
+zone:
+  currentLevel: Nivel actual
+  worstRounds: Peores rondas
+  worstP10: "peor 10 % ≈ {km} km"
+  consistency: Consistencia
+  typicalStd: "típico ±{km} km"
+  topMixup: Confusión principal
+  mixupsBy: "Confusiones por {level}"
+  clues: "Pistas de {zone}"
+
+trend:
+  improving: Mejorando
+  slipping: Empeorando
+  steady: Estable
+  hint: Últimas 10 rondas comparadas con las 20 anteriores
+
+confusion:
+  realToGuess: Lugar real → lo que adivinaste
+  guessedAs: adivinado como
+  times: Veces que ocurrió

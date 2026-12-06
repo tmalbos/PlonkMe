@@ -1,1 +1,28 @@
 title: Explorar
+
+coverage:
+  none: Sin cobertura
+  official: Cobertura oficial
+  trekker: Cobertura Trekker
+  unofficial: Cobertura no oficial
+  speculated: Cobertura especulada
+
+geo:
+  loadFailed: "No se pudo cargar {url}. Ejecuta \"python scripts/build_world_map.py\" si falta el archivo. ({message})"
+
+worldMap:
+  title: Mapa del mundo
+  aria: Mapa del mundo. Haz clic en un país para abrir sus pistas. Usa más y menos para ampliar, y las flechas para moverte.
+  loading: Cargando mapa…
+
+transfer:
+  noClues: Aún no hay pistas para exportar.
+  exportClues: Exportar pistas
+  importClues: Importar pistas
+  pickDecks: Elige las barajas que incluir.
+  clueOne: "{n} pista"
+  cluesMany: "{n} pistas"
+  exporting: Exportando…
+  export: Exportar
+  imported: "{added} añadidas, {updated} actualizadas"
+  importedSkipped: "{added} añadidas, {updated} actualizadas, {skipped} omitidas"

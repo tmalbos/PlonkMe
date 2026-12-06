@@ -15,3 +15,55 @@ levels:
   continent: Continent
   biome: Biome
   country: Country
+
+sort:
+  weakest: Weakest first
+  strongest: Strongest first
+  rounds: Most rounds
+  name: A–Z
+
+empty:
+  noGames: No games yet.
+  sync: Sync games
+  noCombination: No games for this combination yet.
+  noZones: No zones with 10+ rounds at this level.
+
+tab:
+  zonesOne: "{n} zone with 10+ rounds"
+  zonesMany: "{n} zones with 10+ rounds"
+
+zones:
+  searchLabel: Search zones
+  searchPlaceholder: Search
+  sortLabel: Sort zones
+  collapseAll: Collapse all
+  expandAll: Expand all
+  noMatch: "No zone matches “{q}”."
+
+global: Global
+rounds: "{n} rounds"
+
+spark:
+  aria: Your score per round, oldest to newest
+  last: "last {n} rounds"
+
+zone:
+  currentLevel: Current level
+  worstRounds: Worst rounds
+  worstP10: "worst 10% ≈ {km} km"
+  consistency: Consistency
+  typicalStd: "typical ±{km} km"
+  topMixup: Top mix-up
+  mixupsBy: "Mix-ups by {level}"
+  clues: "Clues for {zone}"
+
+trend:
+  improving: Improving
+  slipping: Slipping
+  steady: Steady
+  hint: Last 10 rounds compared with the 20 before
+
+confusion:
+  realToGuess: Real place → what you guessed
+  guessedAs: guessed as
+  times: Times it happened

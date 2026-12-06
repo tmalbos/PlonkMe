@@ -8,7 +8,7 @@ import SyncButton from "../components/SyncButton.jsx";
 import { api, errorText } from "../lib/api.js";
 import { MAX_TOTAL, resetFilters, setFilters, useAppFilters } from "../lib/filters.js";
 import { useI18n, useNamespace } from "../lib/i18n.jsx";
-import { MOVE_TYPE_LABELS, areaHue, areaLabel, num, time, tone } from "../lib/format.js";
+import { MOVE_TYPE_LABELS, areaHue, num, time, tone } from "../lib/format.js";
 import { useSync, useSyncEvents } from "../lib/sync.jsx";
 import ReplayReport from "./ReplayReport/index.jsx";
 import "./history.css";
@@ -24,13 +24,14 @@ const reportHref = (g) => `#/history/report/${encodeURIComponent(g.challenge_tok
 // Every level that is available, most specific first: city, subregion, region, country.
 const placeName = (p) => [p.city, p.subregion, p.state, p.country].filter(Boolean).filter((n, i, a) => n !== a[i - 1]).join(", ");
 
-const gameName = (g) =>
-  g.match_type === "daily" ? "Daily Challenge"
-  : g.match_type === "duel" ? `${MOVE_TYPE_LABELS[g.move_type] || g.move_type} Duel`
-  : "Challenge";
+const moveLabel = (t, mt) => (MOVE_TYPE_LABELS[mt] ? t(`common.moveTypes.${mt}`) : mt);
+const gameName = (g, t) =>
+  g.match_type === "daily" ? t("history.daily")
+  : g.match_type === "duel" ? t("history.duel", { move: moveLabel(t, g.move_type) })
+  : t("history.challenge");
 // Only challenges get the extra line.
-const modeSub = (g) => g.match_type !== "challenge" ? "" :
-  [MOVE_TYPE_LABELS[g.move_type] || g.move_type, g.time_limit_sec != null ? `${Math.round(g.time_limit_sec / 60)} min` : null].filter(Boolean).join(" · ");
+const modeSub = (g, t) => g.match_type !== "challenge" ? "" :
+  [moveLabel(t, g.move_type), g.time_limit_sec != null ? t("history.minutes", { n: Math.round(g.time_limit_sec / 60) }) : null].filter(Boolean).join(" · ");
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—";
 const fmtK = (v, isMax) => (isMax && v >= MAX_TOTAL ? `${MAX_TOTAL / 1000}k+` : v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : String(v));
 
@@ -56,6 +57,7 @@ async function copyText(text) {
 }
 
 function CoordButtons({ lat, lng }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -69,11 +71,11 @@ function CoordButtons({ lat, lng }) {
   };
   return <span className="pl-actions">
     <button type="button" className={`pl-btn ${copied ? "done" : ""}`} onClick={onCopy}
-      title={copied ? "Copied" : "Copy coordinates"} aria-label="Copy coordinates">
+      title={copied ? t("history.copied") : t("history.copyCoords")} aria-label={t("history.copyCoords")}>
       {copied ? <CheckIcon /> : <CopyIcon />}
     </button>
     <a className="pl-btn" href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`}
-      target="_blank" rel="noopener noreferrer" title="Open in Google Maps" aria-label="Open in Google Maps">
+      target="_blank" rel="noopener noreferrer" title={t("history.openMaps")} aria-label={t("history.openMaps")}>
       <PinIcon />
     </a>
   </span>;
@@ -89,31 +91,34 @@ function SortHeader({ col, label, sort, onSort, className }) {
 }
 
 function RoundCell({ r }) {
+  const { t } = useI18n();
   if (!r) return <td />;
   return <td><div className="rc">
     <div className="rc-top"><Flag code={r.country_code} width={24} /><span style={{ color: tone(r.score) }}>{num(r.score)}</span></div>
     <span className="muted">{time(r.time_sec)}</span>
-    <span className="muted">{r.steps} steps</span>
+    <span className="muted">{t(r.steps === 1 ? "history.stepOne" : "history.stepsMany", { n: r.steps })}</span>
   </div></td>;
 }
 
 function PlaceLine({ kind, p }) {
+  const { t } = useI18n();
   const guess = kind === "guess";
   const name = placeName(p);
-  const fallback = guess && !p.has_guess ? "No guess" : "Unknown location";
+  const fallback = guess && !p.has_guess ? t("history.noGuess") : t("history.unknown");
   return <div className={`pl ${kind}`}>
-    <span className="pl-tag">{guess ? "Your guess" : "Actual"}</span>
+    <span className="pl-tag">{guess ? t("history.yourGuess") : t("history.actual")}</span>
     <Flag code={p.country_code} width={24} />
     <span className={`pl-name ${name ? "" : "dim"}`}>{name || fallback}</span>
-    {p.area_type && <span className="chip" style={{ "--h": areaHue(p.area_type) }}>{areaLabel(p.area_type)}</span>}
+    {p.area_type && <span className="chip" style={{ "--h": areaHue(p.area_type) }}>{t(`common.areas.${p.area_type}`)}</span>}
     <CoordButtons lat={p.lat} lng={p.lng} />
   </div>;
 }
 
 function Detail({ g, onReport }) {
+  const { t } = useI18n();
   return <div className="rounds">
     <div style={{ padding: "12px 0 4px" }}>
-      <a className="btn ghost" href={reportHref(g)} onClick={() => onReport(g)}>Replay report</a>
+      <a className="btn ghost" href={reportHref(g)} onClick={() => onReport(g)}>{t("history.replay")}</a>
     </div>
     {g.rounds.map((r) => <div className="rd" key={r.round_number}>
       <span className="rd-n">{r.round_number}</span>
@@ -121,10 +126,10 @@ function Detail({ g, onReport }) {
         <PlaceLine kind="real" p={{ country_code: r.country_code, country: r.country, state: r.state, subregion: r.subregion, city: r.city, area_type: r.area_type, lat: r.lat, lng: r.lng }} />
         <PlaceLine kind="guess" p={{ has_guess: r.has_guess, country_code: r.guess_country_code, country: r.guess_country, state: r.guess_state, subregion: r.guess_subregion, city: r.guess_city, area_type: r.guess_area_type, lat: r.guess_lat, lng: r.guess_lng }} />
       </div>
-      <div className="rd-stat"><span className="muted">Time</span>{time(r.time_sec)}</div>
-      <div className="rd-stat"><span className="muted">Steps</span>{r.steps}</div>
+      <div className="rd-stat"><span className="muted">{t("history.time")}</span>{time(r.time_sec)}</div>
+      <div className="rd-stat"><span className="muted">{t("history.steps")}</span>{r.steps}</div>
       <div>
-        <div className="rd-score" style={{ color: tone(r.score) }}>{num(r.score)} <small>pts</small></div>
+        <div className="rd-score" style={{ color: tone(r.score) }}>{num(r.score)} <small>{t("history.ptsUnit")}</small></div>
         <div className="rd-track"><i style={{ width: `${Math.min(100, r.score / 50)}%`, background: tone(r.score) }} /></div>
       </div>
     </div>)}
@@ -132,6 +137,8 @@ function Detail({ g, onReport }) {
 }
 
 export default function History({ seg = [] }) {
+  const { t } = useI18n();
+  useNamespace("history");
   const { f, options, error: optError, reload: reloadOptions, ready } = useAppFilters(false);
   const { start } = useSync();
   const [sort, setSort] = useState({ by: "date", dir: "desc" });
@@ -191,11 +198,11 @@ export default function History({ seg = [] }) {
 
   // The report does not need the list or the filters, so it shows right away (also when opened straight from a URL).
   if (reportGame) {
-    const title = reportGame.match_type ? `${gameName(reportGame)} · ${fmtDate(reportGame.played_at)}` : "";
+    const title = reportGame.match_type ? `${gameName(reportGame, t)} · ${fmtDate(reportGame.played_at)}` : "";
     return <ReplayReport key={`${reportGame.challenge_token}/${reportGame.game_id}`} g={reportGame} title={title} />;
   }
 
-  const head = <div className="hist-head"><h2>History</h2><SyncButton /></div>;
+  const head = <div className="hist-head"><h2>{t("history.title")}</h2><SyncButton /></div>;
   if (optError) return <>{head}<ErrorBox message={optError} onRetry={reloadOptions} /></>;
   if (!ready) return <>{head}<SkeletonRows n={6} /></>;
 
@@ -209,39 +216,39 @@ export default function History({ seg = [] }) {
   return <>
     {head}
     <FilterBar f={f} options={options}>
-      <div><label>Total score</label>
-        <RangeSlider label="Total score" min={0} max={MAX_TOTAL} step={500} value={[f.minScore, f.maxScore]} format={fmtK}
+      <div><label>{t("history.totalScoreLabel")}</label>
+        <RangeSlider label={t("history.totalScoreLabel")} min={0} max={MAX_TOTAL} step={500} value={[f.minScore, f.maxScore]} format={fmtK}
           onChange={([a, b]) => setFilters({ minScore: a, maxScore: b })} /></div>
-      {active && <button type="button" className="btn ghost filter-clear" onClick={resetFilters}>Clear filters</button>}
+      {active && <button type="button" className="btn ghost filter-clear" onClick={resetFilters}>{t("history.clearFilters")}</button>}
     </FilterBar>
     {err && <ErrorBox message={err} onRetry={refresh} />}
     {!data && !err ? <SkeletonRows n={6} /> : !items.length && !err ?
       <div className="empty">
-        <p className="muted">{active ? "No games match these filters." : "No games yet."}</p>
-        {active ? <button type="button" className="btn" onClick={resetFilters}>Clear filters</button>
-          : <button type="button" className="btn" onClick={start}>Sync games</button>}
+        <p className="muted">{active ? t("history.noMatch") : t("history.noGames")}</p>
+        {active ? <button type="button" className="btn" onClick={resetFilters}>{t("history.clearFilters")}</button>
+          : <button type="button" className="btn" onClick={start}>{t("history.sync")}</button>}
       </div> : items.length > 0 &&
       <div className={`tbl-wrap ${busy ? "busy" : ""}`}><table className="tbl">
         <thead><tr>
-          <th aria-label="Expand" />
-          <SortHeader col="date" label="Date" sort={sort} onSort={onSort} />
-          <SortHeader col="mode" label="Game Mode" sort={sort} onSort={onSort} />
-          {Array.from({ length: MAX_ROUND_COLS }, (_, i) => <th key={i}>Round {i + 1}</th>)}
-          <SortHeader col="total_score" label="Total Score" sort={sort} onSort={onSort} className="num" />
-          <SortHeader col="total_steps" label="Total Steps" sort={sort} onSort={onSort} className="num" />
-          <SortHeader col="total_time" label="Total Time" sort={sort} onSort={onSort} className="num" />
+          <th aria-label={t("history.expand")} />
+          <SortHeader col="date" label={t("history.date")} sort={sort} onSort={onSort} />
+          <SortHeader col="mode" label={t("history.mode")} sort={sort} onSort={onSort} />
+          {Array.from({ length: MAX_ROUND_COLS }, (_, i) => <th key={i}>{t("history.round", { n: i + 1 })}</th>)}
+          <SortHeader col="total_score" label={t("history.totalScore")} sort={sort} onSort={onSort} className="num" />
+          <SortHeader col="total_steps" label={t("history.totalSteps")} sort={sort} onSort={onSort} className="num" />
+          <SortHeader col="total_time" label={t("history.totalTime")} sort={sort} onSort={onSort} className="num" />
         </tr></thead>
         <tbody>{items.map((g) => {
           const key = `${g.challenge_token}-${g.game_id}`;
           const isOpen = open === key;
           const toggle = () => setOpen(isOpen ? null : key);
-          const sub = modeSub(g);
+          const sub = modeSub(g, t);
           return <Fragment key={key}>
             <tr className={`g ${isOpen ? "open" : ""}`} tabIndex={0} aria-expanded={isOpen} onClick={toggle}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}>
               <td className="chev-cell"><span className="chev" aria-hidden="true">▸</span></td>
               <td><b>{fmtDate(g.played_at)}</b></td>
-              <td><b>{gameName(g)}</b>{sub && <div className="muted">{sub}</div>}{g.rounds.length > MAX_ROUND_COLS && <div className="more">+{g.rounds.length - MAX_ROUND_COLS} more rounds</div>}</td>
+              <td><b>{gameName(g, t)}</b>{sub && <div className="muted">{sub}</div>}{g.rounds.length > MAX_ROUND_COLS && <div className="more">{t("history.moreRounds", { n: g.rounds.length - MAX_ROUND_COLS })}</div>}</td>
               {Array.from({ length: MAX_ROUND_COLS }, (_, i) => <RoundCell key={i} r={g.rounds[i]} />)}
               <td className="num"><span className="tot" style={{ color: tone(g.total_score / (g.rounds.length || 1)) }}>{num(g.total_score)}</span></td>
               <td className="num">{num(g.total_steps)}</td>
@@ -252,13 +259,13 @@ export default function History({ seg = [] }) {
         })}</tbody>
       </table></div>}
     {!!total && <div className="pager">
-      <span className="muted">Showing {from}–{to} of {num(total)} games</span>
+      <span className="muted">{t("history.showing", { from, to, total: num(total) })}</span>
       <div className="pager-nav">
-        <button className="btn ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-        <span>Page {page} of {pages}</span>
-        <button className="btn ghost" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
+        <button className="btn ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t("history.previous")}</button>
+        <span>{t("history.page", { page, pages })}</span>
+        <button className="btn ghost" disabled={page >= pages} onClick={() => setPage(page + 1)}>{t("history.next")}</button>
       </div>
-      <div className="pager-size"><label htmlFor="h-size" style={{ margin: 0, fontWeight: 400 }} className="muted">Per page</label>
+      <div className="pager-size"><label htmlFor="h-size" style={{ margin: 0, fontWeight: 400 }} className="muted">{t("history.perPage")}</label>
         <select id="h-size" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
           {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
         </select></div>

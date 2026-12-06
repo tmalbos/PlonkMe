@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import ErrorBox from "../../components/ErrorBox.jsx";
 import { api, errorText } from "../../lib/api.js";
+import { useI18n } from "../../lib/i18n.jsx";
 import { download, svgToPng, toGeoJSON, toSVG, toTopoJSON } from "./export.js";
 import FileDropPanel from "./FileDropPanel.jsx";
 import PolyMap from "./PolyMap.jsx";
@@ -10,6 +11,7 @@ import "./technical.css";
 const memo = {}; // survives leaving the page: the uploaded file lives on the server, this remembers which one
 
 export default function Polygonizer() {
+  const { t } = useI18n();
   const [ds, setDs] = useState(memo.ds ?? null); // { token, name, total, tags, points }
   const [sel, setSel] = useState(memo.sel ?? []);
   const [params, setParams] = useState({ ...SHAPE_DEFAULTS, ...memo.params });
@@ -68,13 +70,13 @@ export default function Polygonizer() {
     let c = code;
     if (!c) {
       const { countries } = await api("/technical/polygonize/base", { method: "POST", body });
-      if (!countries.length) throw new Error("No local country outline covers these tags, so there is no country to draw them on.");
+      if (!countries.length) throw new Error(t("technical.polygonizer.noOutline"));
       if (countries.length > 1) { setPicker({ kind, countries, code: countries[0].code }); return; }
       c = countries[0].code;
     }
     setPicker(null);
     const { outline, borders, features } = await api("/technical/polygonize/base", { method: "POST", body: { ...body, code: c } });
-    if (!features.features.length) throw new Error("Nothing of these tags falls inside that country.");
+    if (!features.features.length) throw new Error(t("technical.polygonizer.nothingInside"));
     const img = toSVG(recolor(features), { base: outline, borders });
     download(kind === "svg" ? new Blob([img.svg], { type: "image/svg+xml" }) : await svgToPng(img), `${base}-${c}.${kind}`);
   };
@@ -90,42 +92,42 @@ export default function Polygonizer() {
 
   return <div className="tp">
     <div className="tp-side">
-      <FileDropPanel title="mapmaking.app file" accept=".json,application/json" loading={loading} upload={upload}
+      <FileDropPanel title={t("technical.polygonizer.title")} accept=".json,application/json" loading={loading} upload={upload}
         value={ds?.name ?? ""} placeholder="C:\maps\mapmaking-export.json" />
 
       {ds && <>
-        <h3>Tags {sel.length > 0 && <span className="muted">· {sel.length} selected</span>}</h3>
-        <input type="search" aria-label="Search tags" placeholder="Search tags" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <h3>{t("technical.polygonizer.tags")} {sel.length > 0 && <span className="muted">{t("technical.polygonizer.selected", { n: sel.length })}</span>}</h3>
+        <input type="search" aria-label={t("technical.polygonizer.search")} placeholder={t("technical.polygonizer.search")} value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="tp-row">
-          <button type="button" className="btn ghost" onClick={() => setSel((s) => [...new Set([...s, ...shown.slice(0, 30).map((t) => t.name)])])}>Add shown (max 30)</button>
-          <button type="button" className="btn ghost" disabled={!sel.length} onClick={() => setSel([])}>Clear</button>
+          <button type="button" className="btn ghost" onClick={() => setSel((s) => [...new Set([...s, ...shown.slice(0, 30).map((x) => x.name)])])}>{t("technical.polygonizer.addShown")}</button>
+          <button type="button" className="btn ghost" disabled={!sel.length} onClick={() => setSel([])}>{t("common.actions.clear")}</button>
         </div>
         <div className="tp-tags">
-          {shown.map((t) => <label className="tp-tag" key={t.name} title={t.name}>
-            <input type="checkbox" checked={sel.includes(t.name)} onChange={() => toggle(t.name)} />
-            <input type="color" aria-label={`Color of ${t.name}`} title="Change color" value={colorOf(t)}
-              onChange={(e) => setColors((c) => ({ ...c, [t.name]: e.target.value }))} />
-            <span>{t.name}</span><span className="muted">{t.count.toLocaleString()}</span>
+          {shown.map((x) => <label className="tp-tag" key={x.name} title={x.name}>
+            <input type="checkbox" checked={sel.includes(x.name)} onChange={() => toggle(x.name)} />
+            <input type="color" aria-label={t("technical.polygonizer.colorOf", { name: x.name })} title={t("technical.polygonizer.changeColor")} value={colorOf(x)}
+              onChange={(e) => setColors((c) => ({ ...c, [x.name]: e.target.value }))} />
+            <span>{x.name}</span><span className="muted">{x.count.toLocaleString()}</span>
           </label>)}
-          {!shown.length && <p className="muted">No tag matches.</p>}
+          {!shown.length && <p className="muted">{t("technical.polygonizer.noMatch")}</p>}
         </div>
 
-        <h3>Shape</h3>
+        <h3>{t("technical.shared.shape")}</h3>
         <ShapeControls params={params} onChange={setParams} />
 
-        <h3>Export</h3>
+        <h3>{t("technical.shared.export")}</h3>
         <div className="tp-row">
-          {[["geojson", "GeoJSON"], ["topojson", "TopoJSON"], ["svg", "SVG"], ["png", "Image (PNG)"]].map(([k, l]) =>
-            <button key={k} type="button" className="btn ghost" disabled={!fc || exporting} onClick={() => exportAs(k)}>{l}</button>)}
+          {[["geojson", "technical.export.geojson"], ["topojson", "technical.export.topojson"], ["svg", "technical.export.svg"], ["png", "technical.export.png"]].map(([k, l]) =>
+            <button key={k} type="button" className="btn ghost" disabled={!fc || exporting} onClick={() => exportAs(k)}>{t(l)}</button>)}
         </div>
         {picker && <div className="tp-field">
-          <label htmlFor="tp-country">These tags span several countries. Which one to export?</label>
+          <label htmlFor="tp-country">{t("technical.polygonizer.pickCountry")}</label>
           <select id="tp-country" value={picker.code} onChange={(e) => setPicker((p) => ({ ...p, code: e.target.value }))}>
             {picker.countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
           </select>
           <div className="tp-row">
-            <button type="button" className="btn" disabled={exporting} onClick={() => exportAs(picker.kind, picker.code)}>Export</button>
-            <button type="button" className="btn ghost" onClick={() => setPicker(null)}>Cancel</button>
+            <button type="button" className="btn" disabled={exporting} onClick={() => exportAs(picker.kind, picker.code)}>{t("technical.shared.export")}</button>
+            <button type="button" className="btn ghost" onClick={() => setPicker(null)}>{t("common.actions.cancel")}</button>
           </div>
         </div>}
       </>}
@@ -135,7 +137,7 @@ export default function Polygonizer() {
       {err && <ErrorBox message={err} />}
       {res?.warning && <p className="muted">{res.warning}</p>}
       <PolyMap features={fc} fitKey={res?.key} />
-      {busy && <div className="tp-stats muted">Computing…</div>}
+      {busy && <div className="tp-stats muted">{t("technical.shared.computing")}</div>}
     </div>
   </div>;
 }

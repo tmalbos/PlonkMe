@@ -1,1 +1,243 @@
 title: Technical
+tools: Tools
+
+shared:
+  open: Open
+  opening: Opening…
+  reading: Reading…
+  building: Building…
+  computing: Computing…
+  export: Export
+  shape: Shape
+  country: Country
+  level: "Level {n}"
+
+fileDrop:
+  openingStatus: Opening the file. A big file can take a few minutes the first time.
+
+modes:
+  admin: Admin boundaries
+  roads: Roads
+  rivers: Rivers
+  water: Lakes & water bodies
+  glaciers: Glaciers
+  parks: National parks
+  coast: Coastline
+  custom: Something else
+
+tabs:
+  polygonizer: Polygonizer
+  stain: Stain to polygons
+
+map:
+  aria: Map with the features
+  zoomIn: Zoom in
+  zoomOut: Zoom out
+
+export:
+  geojson: GeoJSON
+  topojson: TopoJSON
+  svg: SVG
+  png: Image (PNG)
+  points: Points (GeoJSON)
+
+stain:
+  screenshotTitle: Map screenshot
+  countryPlaceholder: Pick the country on the image
+  empty: Load a screenshot and pick the country. The map is found automatically; draw a box on the image only if it picks the wrong thing.
+  uploadAlt: Uploaded map screenshot
+  mapPreview: Map preview
+  mapAria: "Map of {name} with the detected stains"
+  resetView: Reset view
+  detected: Map detected
+  notDetected: No map detected
+  notDetectedHint: "· {ms} ms. Matching is skipped; draw a box around the map to search anyway."
+  auto: Auto (search the whole image)
+  manualWarp: Manual warp
+  manualWarpOn: "Manual warp: on"
+  legendOutline: Country outline, placed
+  legendBorders: Known admin borders
+  hint: Wheel to zoom · right-drag to pan
+  hintWarp: "· drag the outline to move it"
+  noMap: No map in this image, so there is nothing to match. Draw a box around it to try anyway.
+  pickCountry: Pick the country to match against.
+
+  verdict:
+    good: Map found
+    check: Check the overlay
+    poor: Not sure it's the map
+
+  tuning:
+    title: Stain tuning
+    live: Live
+    hint: Only the stain step is recomputed; the map fit is reused.
+    deltaE: DELTA E · colour difference
+    expansionPx: EXPANSION_PX · grow into undefined
+    maxClasses: MAX_CLASSES · stains (base not counted)
+
+  debug: Debug
+  showEdges: Show the edges the fit sees
+  colours: Colours found
+  noColours: No colours found inside the map.
+
+  status:
+    outline: " · outline {pct}%"
+    borders: " · borders {pct}%"
+    aspect: " · {projection} · aspect {aspect}"
+    rotated: " · rotated {deg}°"
+    skew: " · skew {deg}°"
+    drawBox: " · draw a box around the map to help the search"
+
+  match:
+    outline: Outline
+    regions: Regions
+    base: "{label} {pct}% on an edge (median {median} px, p90 {p90} px"
+    shifted: "; {chance} px if shifted"
+    reverse: " · {pct}% of nearby edges explained"
+
+  manualFit:
+    title: Manual fit
+    warpOn: Warp on
+    try: Try a manual warp
+    hint: Move and scale the placed outline by hand. It applies an extra independent X/Y scale and translation on top of the automatic fit, and rescoring tells us whether the search or the metric is at fault.
+    scaleX: Scale X
+    scaleY: Scale Y
+    shiftX: Shift X
+    shiftY: Shift Y
+    smaller: 0.1% smaller
+    larger: 0.1% larger
+    left: 0.1 px left
+    right: 0.1 px right
+    up: 0.1 px up
+    down: 0.1 px down
+    reset: Reset warp
+    scanTitle: "Absolute grid: Scale X/Y 98–102%, Shift X/Y −2..+2, step 0.1; 2,825,761 configurations, about 13 minutes"
+    scanning: Scanning absolute ±2%…
+    scan: Download absolute ±2% scan
+    scoring: Scoring…
+    scored: Scored
+    scanHint: Building the full grid. Keep this tab open; it can take several minutes.
+    rescoreHint: Only the outline is rescored; the stains and GeoJSON still use the automatic fit.
+
+  table:
+    metric: Metric
+    auto: Auto
+    manual: Manual
+
+  metrics:
+    outlineEdge: Outline edge
+    outlineMedian: Outline median
+    bordersEdge: Borders edge
+    bordersMedian: Borders median
+    nw: NW region edge
+    ne: NE region edge
+    sw: SW region edge
+    se: SE region edge
+
+admin:
+  pbfTitle: OSM PBF file
+  whatToExtract: What to extract
+  searchCountries: Search countries
+  noMatch: No match.
+  buildingCountry: Building the boundaries of this country. The first time takes a while (it reads the file once); after that, everything here is instant.
+  adminLevels: Admin levels
+  inThisCountry: · in this country
+  gaps: Gaps
+  unnamedCount: "· {n} unnamed"
+  gapsHint: 'Land a level doesn''t cover appears in red as "Unnamed N". Click one on the map to rename it, or fill the gaps with another level.'
+  levelName: "Level {level} · {name}"
+  replaceSource: Replace fill source
+  importSource: Import fill source
+  expanding: Expanding…
+  expandSource: Expand uploaded polygons
+  gapsFilledWith: "Level {level} gaps filled with"
+  unnamedPolygons: Unnamed polygons
+  levelPolygons: "Level {level} polygons"
+  overlaps: Overlaps
+  overlapCount: "· {n} polygons"
+  overlapsHint: Polygons of the same level that cover the same land. Click one to select it, or click again on the map to cycle through the ones stacked there.
+  cutOverlaps: Cut the overlapping areas out of this polygon
+  deletePolygon: Delete this polygon
+  selected: "Selected: Level {level} · {name}"
+  rename: Rename
+  merge: Merge
+  selectedCount: "{n} selected"
+  mergeHint: Click a polygon, then Shift+click more of the same level.
+  mergeSelected: Merge selected
+  includePlaces: Also include place nodes (level unknown)
+  buildingThis: Building this country…
+  loadingLevel: "Loading… a new level is cut to the coast and its gaps are filled the first time."
+  searching: Searching the file…
+  shown: "{n} shown"
+  shownTruncated: " (preview limit; the export has all of them)"
+  nothingMatches: Nothing matches.
+  noGapMatch: No polygon of that file falls inside the unnamed gaps.
+
+split:
+  needsPre: "Splitting needs "
+  needsPost: ", which isn't set up yet."
+  downloadPre: "Download "
+  downloadPost: " (one small file), open a terminal where it is and run:"
+  runPre: "Run it from the project folder and the app finds "
+  runMid: " by itself. Otherwise paste the folder (or the osmium.exe) below. Afterwards micromamba.exe can be deleted."
+  osmiumPath: osmium path
+  checkAgain: Check again
+  title: Split into one file per country
+  countOne: "· {n} country"
+  countMany: "· {n} countries"
+  find: Find the countries I can split
+  all: All
+  none: None
+  saveIn: Save in (empty = next to the file)
+  splitting: Splitting…
+  splitOne: "Split into {n} file"
+  splitMany: "Split into {n} files"
+  savedIn: "Saved in {folder}"
+
+polygonizer:
+  title: mapmaking.app file
+  tags: Tags
+  selected: "· {n} selected"
+  search: Search tags
+  addShown: Add shown (max 30)
+  colorOf: "Color of {name}"
+  changeColor: Change color
+  noMatch: No tag matches.
+  pickCountry: These tags span several countries. Which one to export?
+  noOutline: No local country outline covers these tags, so there is no country to draw them on.
+  nothingInside: Nothing of these tags falls inside that country.
+
+extract:
+  onlyWith: Only the ones with a value for
+  readingFile: Reading the file…
+  nothing: "Nothing: take everything"
+  noneTicked: "Nothing ticked: everything of this kind is included."
+  properties: Properties to keep
+  searchProperties: Search properties
+  noProperties: No properties found.
+  showFewer: Show fewer
+  showAll: "Show all {n}"
+  sampled: "Options come from the first {n} features."
+  shapes:
+    areas: Areas
+    lines: Lines
+    points: Points
+  pick:
+    roads: Road types
+    rivers: Waterway types
+    water: Kinds of water
+    parks: Kinds of protected area
+
+exportDialog:
+  title: Export TopoJSON
+  fileName: File name
+  simplification: Simplification
+  "off": "Off"
+  clean: Clean small gaps and overlaps
+  adminLevel: Admin level
+  levelAdm: "Level {level} → ADM{adm}"
+  comesFrom: "SUBDIVISION_NAME_{k} comes from"
+  nothing: Nothing (leave empty)
+  levelOption: "Level {level} · {count} (ADM{adm})"
+  suggestedSuffix: " (suggested)"
+  import: Import

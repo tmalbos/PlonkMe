@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../../lib/i18n.jsx";
 import { loadCountryOutline } from "../geo.js";
 
 const DOT_R = 11; // marker radius in map units (the map is about 1000 units on its longest side)
@@ -7,6 +8,7 @@ const DOT_R = 11; // marker radius in map units (the map is about 1000 units on 
 // `fit` = [maxWidth, maxHeight] in px: the drawing is sized to its own proportions inside that box,
 // so there is no empty margin around it (a plain fixed-size box left gaps on the sides / top).
 export default function CountryMap({ id, fit }) {
+  const { t } = useI18n();
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
 
@@ -18,7 +20,7 @@ export default function CountryMap({ id, fit }) {
   }, [id]);
 
   if (err) return <div className="cm"><p className="err">{err}</p></div>;
-  if (!data) return <div className="cm"><p className="muted">Loading map…</p></div>;
+  if (!data) return <div className="cm"><p className="muted">{t("country.map.loading")}</p></div>;
 
   const pad = 8;
   const vw = data.w + pad * 2;
@@ -30,7 +32,7 @@ export default function CountryMap({ id, fit }) {
   }
   return <div className="cm">
     <svg className="cm-svg" style={style} viewBox={`${-pad} ${-pad} ${vw} ${vh}`} role="img"
-      aria-label={`Outline of ${data.name}`}>
+      aria-label={t("country.map.outline", { name: data.name })}>
       <path className="cm-nat" d={data.d} fillRule="evenodd" />
       {data.dots.map(([x, y], i) => <circle key={i} className="cm-dot" cx={x} cy={y} r={DOT_R} />)}
     </svg>

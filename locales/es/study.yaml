@@ -31,6 +31,21 @@ scripts:
   referenceColumns:
     letter: Letra
     reads: Se lee
+  ar:
+    name: Árabe
+    script: Alfabeto árabe
+    difficulty: Media
+    lead: Nombres de localidades de países árabes, escritos en árabe. Escribí cómo se transliteran.
+    refLead: Letras del alfabeto árabe y su transliteración. La vocalización breve casi nunca está en el nombre original, así que no se inventa.
+    extraTitle: Signos
+    noVowel: sin vocal
+    doublesConsonant: dobla la consonante
+    formsByPosition: Formas según la posición
+    formsLead: "La misma letra se escribe distinto según vaya sola, al principio, en medio o al final de la palabra. Donde dice “—”, esa letra no se conecta con la que sigue (aunque la anterior sí se conecte con ella)."
+    isolated: Aislada
+    initial: Inicial
+    medial: Medial
+    final: Final
   summary:
     heading: Se acabó el tiempo
     accuracy: precisión

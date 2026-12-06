@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "../../lib/api.js";
 import ErrorBox from "../../components/ErrorBox.jsx";
+import { useI18n } from "../../lib/i18n.jsx";
 
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -8,6 +9,7 @@ const POLL_MS = 1500;
 
 /** Shown when osmium-tool is not found: how to get it, and a field to point the app at it. */
 function OsmiumSetup({ onSaved }) {
+  const { t } = useI18n();
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -17,16 +19,15 @@ function OsmiumSetup({ onSaved }) {
     catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   };
   return <div style={{ width: "100%" }}>
-    <p>Splitting needs <b>osmium-tool</b>, which isn't set up yet.</p>
-    <p className="muted">Download <b>micromamba.exe</b> (one small file), open a terminal where it is and run:<br />
+    <p>{t("technical.split.needsPre")}<b>osmium-tool</b>{t("technical.split.needsPost")}</p>
+    <p className="muted">{t("technical.split.downloadPre")}<b>micromamba.exe</b>{t("technical.split.downloadPost")}<br />
       <code>micromamba create -p tools\osmium -c conda-forge osmium-tool</code><br />
-      Run it from the project folder and the app finds <code>tools\osmium</code> by itself.
-      Otherwise paste the folder (or the osmium.exe) below. Afterwards micromamba.exe can be deleted.</p>
+      {t("technical.split.runPre")}<code>tools\osmium</code>{t("technical.split.runMid")}</p>
     <div className="tp-row">
-      <input aria-label="osmium path" value={path} placeholder="C:\tools\osmium" onChange={(e) => setPath(e.target.value)}
+      <input aria-label={t("technical.split.osmiumPath")} value={path} placeholder="C:\tools\osmium" onChange={(e) => setPath(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
-      <button type="button" className="btn ghost" disabled={busy || !path.trim()} onClick={save}>Save</button>
-      <button type="button" className="btn ghost" disabled={busy} onClick={() => { setPath(""); save(); }}>Check again</button>
+      <button type="button" className="btn ghost" disabled={busy || !path.trim()} onClick={save}>{t("common.actions.save")}</button>
+      <button type="button" className="btn ghost" disabled={busy} onClick={() => { setPath(""); save(); }}>{t("technical.split.checkAgain")}</button>
     </div>
     {err && <ErrorBox message={err} />}
   </div>;
@@ -34,6 +35,7 @@ function OsmiumSetup({ onSaved }) {
 
 /** Shown when the open file lists several countries: saves one .osm.pbf per country (osmium extract, smart strategy). */
 export default function SplitCard({ ds, onOpen }) {
+  const { t } = useI18n();
   const [tool, setTool] = useState(null);
   const [job, setJob] = useState(null);
   const [list, setList] = useState([]);
@@ -92,19 +94,19 @@ export default function SplitCard({ ds, onOpen }) {
 
   const missing = tool && !tool.found;
   return <details className="tp-drop">
-    <summary><b>Split into one file per country</b> <span className="muted">· {ds.countries.length} {ds.countries.length === 1 ? "country" : "countries"}</span></summary>
+    <summary><b>{t("technical.split.title")}</b> <span className="muted">{ds.countries.length === 1 ? t("technical.split.countOne", { n: ds.countries.length }) : t("technical.split.countMany", { n: ds.countries.length })}</span></summary>
 
     {missing && <OsmiumSetup onSaved={setTool} />}
 
     {!missing && !list.length && !running && !res &&
-      <button type="button" className="btn" onClick={() => start("/technical/osm/countries")}>Find the countries I can split</button>}
+      <button type="button" className="btn" onClick={() => start("/technical/osm/countries")}>{t("technical.split.find")}</button>}
 
     {running && <p className="muted">{job.stage} · {clock(job.elapsed)}</p>}
 
     {!missing && !!list.length && <>
       <div className="tp-row">
-        <button type="button" className="btn ghost" disabled={running} onClick={() => setSel(list.map((c) => c.id))}>All</button>
-        <button type="button" className="btn ghost" disabled={running} onClick={() => setSel([])}>None</button>
+        <button type="button" className="btn ghost" disabled={running} onClick={() => setSel(list.map((c) => c.id))}>{t("technical.split.all")}</button>
+        <button type="button" className="btn ghost" disabled={running} onClick={() => setSel([])}>{t("technical.split.none")}</button>
       </div>
       <div className="tp-tags" style={{ width: "100%" }}>
         {list.map((c) => <label className="tp-tag" key={c.id}>
@@ -112,21 +114,21 @@ export default function SplitCard({ ds, onOpen }) {
           <span className="tp-dot" style={{ background: "transparent" }} /><span>{c.name}</span><span className="muted">{c.code}</span>
         </label>)}
       </div>
-      <label htmlFor="split-folder" className="muted">Save in (empty = next to the file)</label>
+      <label htmlFor="split-folder" className="muted">{t("technical.split.saveIn")}</label>
       <div className="tp-row">
         <input id="split-folder" value={folder} placeholder="C:\maps\countries" onChange={(e) => setFolder(e.target.value)} />
         <button type="button" className="btn" disabled={running || !sel.length}
           onClick={() => start("/technical/osm/split", { countries: sel, folder })}>
-          {running ? "Splitting…" : `Split into ${sel.length} file${sel.length === 1 ? "" : "s"}`}</button>
+          {running ? t("technical.split.splitting") : sel.length === 1 ? t("technical.split.splitOne", { n: sel.length }) : t("technical.split.splitMany", { n: sel.length })}</button>
       </div>
     </>}
 
     {err && <ErrorBox message={err.message} detail={err.detail} />}
     {res && <div style={{ width: "100%" }}>
-      <span className="muted">Saved in {res.folder}</span>
+      <span className="muted">{t("technical.split.savedIn", { folder: res.folder })}</span>
       {res.files.map((f) => <div className="tp-row" key={f.path} style={{ justifyContent: "space-between", marginTop: 6 }}>
         <span title={f.path}>{f.country} <span className="muted">· {size(f.size)}</span></span>
-        <button type="button" className="btn ghost" onClick={() => onOpen(f.path)}>Open</button>
+        <button type="button" className="btn ghost" onClick={() => onOpen(f.path)}>{t("technical.shared.open")}</button>
       </div>)}
     </div>}
   </details>;

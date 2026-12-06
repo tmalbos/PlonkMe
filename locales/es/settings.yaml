@@ -2,3 +2,98 @@ title: Ajustes
 save: Guardar cambios
 saving: Guardando…
 discard: Descartar
+
+shortcuts:
+  pressKeys: Pulsa las teclas… (Esc para cancelar)
+  notSet: Sin asignar
+
+toasts:
+  saved: Ajustes guardados
+  cookieRefreshed: Cookie renovada desde tu navegador
+
+systemStatus:
+  heading: Estado del sistema
+  database:
+    label: Base de datos
+    ok: Conectada
+    bad: No disponible. Revisa Postgres y PG_DSN.
+  anki:
+    label: Anki
+    ok: AnkiConnect accesible
+    warn: Opcional. Abre Anki para crear tarjetas.
+  geodata:
+    label: Geodatos
+    ok: Capas geográficas cargadas
+    loading: Cargando capas geográficas…
+    error: No se pudieron cargar las capas geográficas. Revisa data/geo/.
+  cookie:
+    label: Cookie de GeoGuessr
+    ok: Cookie guardada
+    bad: Pega una abajo.
+
+configuration:
+  heading: Configuración
+  cookie:
+    label: Cookie de GeoGuessr (_ncfa)
+    saved: — guardada
+    placeholderNew: Pega un valor nuevo para reemplazarla
+    placeholder: Pega el valor de la cookie
+    refresh: Obtenerla desde mi navegador
+  userId:
+    label: ID de usuario de GeoGuessr
+    empty: El ID de usuario no puede estar vacío.
+  language:
+    label: Idioma
+    en: Inglés
+    es: Español
+  mergeShortcut:
+    label: Atajo de fusión (extractor OSM)
+    empty: El atajo no puede estar vacío.
+  adminLevels:
+    label: Atajos de niveles administrativos (editores de dibujo)
+    item: Adm {level}
+  stainColor:
+    label: Color de la mancha regional
+    red: Rojo
+    blue: Azul
+    yellow: Amarillo
+    purple: Morado
+    darkGreen: Verde oscuro
+    pink: Rosa
+    lightGreen: Verde claro
+    orange: Naranja
+
+clues:
+  heading: Pistas
+maps:
+  heading: Mapas
+
+decks:
+  title: Barajas de pistas
+  desc: Cada pista pertenece a una baraja y su id empieza por las iniciales de la baraja. Las barajas son lo que eliges al exportar.
+  newName: Nombre de la nueva baraja
+
+projections:
+  title: Proyecciones del mapa
+  desc: Cómo se dibujan los mapas regionales de pistas de un país. Los países sin regla usan Estándar. Cambiar una regla vuelve a dibujar los mapas guardados de ese país y ajusta su zoom bloqueado.
+  saved: Guardado
+  savedOne: "Guardado. {count} mapa redibujado."
+  savedMany: "Guardado. {count} mapas redibujados."
+  country: País
+  countryPlaceholder: País…
+  projection: Proyección
+  kinds:
+    flat: Estándar
+    mercator: Mercator (como los mapas web)
+    conic: Cónica (países anchos del norte)
+
+mapSource:
+  title: Origen del mapa
+  tiles: Teselas y fotos de Street View
+  osmNote: Gratis y sin clave, pensado para un uso ligero. Las fotos de Street View no están disponibles con este origen.
+  googleKey: Clave de API de Google
+  googleKeySaved: Clave de API de Google (hay una guardada)
+  keyPlaceholderKeep: Déjala vacía para conservarla
+  keyPlaceholderNew: Pega tu clave
+  googleNote: Necesita una clave de Google Cloud con la API de teselas de mapas y la API estática de Street View activadas. Google factura el uso a tu cuenta.
+  removeKey: Quitar clave guardada

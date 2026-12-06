@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { bboxOf, fitProjection, shapes } from "../map/geoDraw.js";
+import { useI18n } from "../../../../lib/i18n.jsx";
 import { discardStaged, stagedUrl } from "./imageTools.js";
 import { kindOfFile, kindOfName, parseStreetView } from "./mediaKinds.js";
 import RegionPreview from "../map/RegionPreview.jsx";
@@ -21,11 +22,12 @@ const Info = ({ text }) => <span className="info" tabIndex={0} role="img" aria-l
 
 // Region alone, no country: only used when the country isn't known.
 function GeoThumb({ gj }) {
+  const { t } = useI18n();
   const bb = bboxOf(gj);
   if (!bb) return null;
   const W = 260, H = 170;
   const s = shapes(gj, fitProjection(bb, W, H));
-  return <svg className="fp-thumb" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Preview of the loaded geometry">
+  return <svg className="fp-thumb" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("country.edit.file.geometryPreviewAria")}>
     <path className="cl-poly" d={s.polys} fillRule="evenodd" />
     <path className="cl-line" d={s.lines} fill="none" />
     {s.pts.map(([x, y], i) => <circle key={i} className="cl-pt" cx={x} cy={y} r="2" />)}
@@ -34,12 +36,13 @@ function GeoThumb({ gj }) {
 
 /** `cc` = the clue's country: a geometry is then drawn on the country instead of floating alone. */
 export function Preview({ kind, v, cc, showNames, projection }) {
+  const { t } = useI18n();
   let stats = `${kb(v.bytes_in)} → ${kb(v.bytes_out)}`;
   if (kind === "image" || kind === "svg") stats = kind === "image" ? `${v.width}×${v.height} · ${stats}` : stats;
-  else if (kind === "csv") stats = `${v.row_count} rows · ${stats}`;
-  else stats = `${v.kind} · ${v.features.toLocaleString()} features · ${v.vertices_before.toLocaleString()} → ${v.vertices_after.toLocaleString()} vertices · ${stats}`;
+  else if (kind === "csv") stats = `${t("country.edit.file.rows", { n: v.row_count })} · ${stats}`;
+  else stats = `${v.kind} · ${t("country.edit.file.features", { n: v.features.toLocaleString() })} · ${t("country.edit.file.vertices", { before: v.vertices_before.toLocaleString(), after: v.vertices_after.toLocaleString() })} · ${stats}`;
   return <div className="fp-prev">
-    {(kind === "image" || kind === "svg") && <img className="fp-img" src={stagedUrl(v.token, kind)} alt="Loaded file preview" />}
+    {(kind === "image" || kind === "svg") && <img className="fp-img" src={stagedUrl(v.token, kind)} alt={t("country.edit.file.previewAlt")} />}
     {v.geojson && (cc ? <RegionPreview cc={cc} layers={[v.geojson]} showNames={showNames} projection={projection} /> : <GeoThumb gj={v.geojson} />)}
     {kind === "csv" && <div className="fp-csv"><table><tbody>
       {v.rows.slice(0, 6).map((r, i) => <tr key={i}>{r.slice(0, 5).map((c, j) => i ? <td key={j}>{c}</td> : <th key={j}>{c}</th>)}</tr>)}

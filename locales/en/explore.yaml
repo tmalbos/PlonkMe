@@ -1,1 +1,28 @@
 title: Explore
+
+coverage:
+  none: No coverage
+  official: Official coverage
+  trekker: Trekker coverage
+  unofficial: Unofficial coverage
+  speculated: Speculated coverage
+
+geo:
+  loadFailed: "Could not load {url}. Run \"python scripts/build_world_map.py\" if the file is missing. ({message})"
+
+worldMap:
+  title: World map
+  aria: World map. Click a country to open its clues. Use plus and minus to zoom, arrow keys to move.
+  loading: Loading map…
+
+transfer:
+  noClues: There are no clues to export yet.
+  exportClues: Export clues
+  importClues: Import clues
+  pickDecks: Pick the decks to include.
+  clueOne: "{n} clue"
+  cluesMany: "{n} clues"
+  exporting: Exporting…
+  export: Export
+  imported: "{added} added, {updated} updated"
+  importedSkipped: "{added} added, {updated} updated, {skipped} skipped"

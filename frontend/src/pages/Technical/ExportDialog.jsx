@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ErrorBox from "../../components/ErrorBox.jsx";
+import { useI18n } from "../../lib/i18n.jsx";
 
 const MAX_ADM = 5; // no country has more official levels than this
 
@@ -19,6 +20,7 @@ function suggestAdm(levels) {
 /** Save dialog for the admin TopoJSON: file name, ADM number, where the coarser names come from, simplification.
  *  levels = [{ level, count }] of the country; selected = ticked OSM levels. onExport(settings) must throw on failure. */
 export default function ExportDialog({ ds, levels, selected, onClose, onExport }) {
+  const { t } = useI18n();
   const suggested = useMemo(() => suggestAdm(levels), [levels]);
   const [adm, setAdm] = useState(() => Math.max(0, ...selected.map((l) => suggested[l] ?? 0)));
   const [name, setName] = useState(null); // null = follow the suggestion (ADMx)
@@ -72,11 +74,11 @@ export default function ExportDialog({ ds, levels, selected, onClose, onExport }
   };
 
   return <div className="confirm-back" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-    <div className="confirm" role="dialog" aria-modal="true" aria-label="Export TopoJSON" style={{ width: "min(520px, 100%)", maxHeight: "90vh", overflowY: "auto" }}>
-      <h3>Export TopoJSON</h3>
+    <div className="confirm" role="dialog" aria-modal="true" aria-label={t("technical.exportDialog.title")} style={{ width: "min(520px, 100%)", maxHeight: "90vh", overflowY: "auto" }}>
+      <h3>{t("technical.exportDialog.title")}</h3>
 
       <div className="tp-field">
-        <label htmlFor="ex-name">File name</label>
+        <label htmlFor="ex-name">{t("technical.exportDialog.fileName")}</label>
         <span className="tp-suffix">
           <input id="ex-name" value={name ?? `ADM${adm}`} onChange={(e) => setName(e.target.value)} />
           <span className="muted">.topojson</span>
@@ -84,31 +86,31 @@ export default function ExportDialog({ ds, levels, selected, onClose, onExport }
       </div>
 
       <div className="tp-field">
-        <label htmlFor="ex-simplify">Simplification <span className="muted">{simplify ? `${simplify}%` : "Off"}</span></label>
+        <label htmlFor="ex-simplify">{t("technical.exportDialog.simplification")} <span className="muted">{simplify ? `${simplify}%` : t("technical.exportDialog.off")}</span></label>
         <input id="ex-simplify" type="range" min="0" max="100" step="1" value={simplify} onChange={(e) => setSimplify(Number(e.target.value))} />
       </div>
 
-      <label className="tp-chk"><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />Clean small gaps and overlaps</label>
+      <label className="tp-chk"><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />{t("technical.exportDialog.clean")}</label>
 
       <hr className="tp-divider" />
 
       <div className="tp-field">
-        <label htmlFor="ex-adm">Admin level <span className="muted">{selected.map((l) => `Level ${l} → ADM${suggested[l] ?? 0}`).join(", ")} (suggested)</span></label>
+        <label htmlFor="ex-adm">{t("technical.exportDialog.adminLevel")} <span className="muted">{selected.map((l) => t("technical.exportDialog.levelAdm", { level: l, adm: suggested[l] ?? 0 })).join(", ")}{t("technical.exportDialog.suggestedSuffix")}</span></label>
         <select id="ex-adm" value={adm} onChange={(e) => setAdm(Number(e.target.value))}>
           {Array.from({ length: MAX_ADM + 1 }, (_, k) => <option key={k} value={k}>ADM{k}</option>)}
         </select>
       </div>
 
       {ks.map((k) => <div className="tp-field" key={k}>
-        <label htmlFor={`ex-parent-${k}`}>SUBDIVISION_NAME_{k} comes from</label>
+        <label htmlFor={`ex-parent-${k}`}>{t("technical.exportDialog.comesFrom", { k })}</label>
         <div className="tp-row">
           <select id={`ex-parent-${k}`} value={sourceOf(k)} onChange={(e) => setChosen((c) => ({ ...c, [k]: e.target.value }))}>
-            <option value="">Nothing (leave empty)</option>
-            {levels.map((l) => <option key={l.level} value={`L:${l.level}`}>Level {l.level} · {l.count.toLocaleString()} (ADM{suggested[l.level]})</option>)}
+            <option value="">{t("technical.exportDialog.nothing")}</option>
+            {levels.map((l) => <option key={l.level} value={`L:${l.level}`}>{t("technical.exportDialog.levelOption", { level: l.level, count: l.count.toLocaleString(), adm: suggested[l.level] })}</option>)}
             {files.map((f) => <option key={f.id} value={`F:${f.id}`}>{f.name} · {f.count.toLocaleString()}</option>)}
           </select>
           <button type="button" className="btn ghost" disabled={uploading === k}
-            onClick={() => { target.current = k; input.current?.click(); }}>{uploading === k ? "Reading…" : "Import"}</button>
+            onClick={() => { target.current = k; input.current?.click(); }}>{uploading === k ? t("technical.shared.reading") : t("technical.exportDialog.import")}</button>
         </div>
       </div>)}
       <input ref={input} type="file" accept=".json,.geojson,.topojson" hidden
@@ -116,8 +118,8 @@ export default function ExportDialog({ ds, levels, selected, onClose, onExport }
 
       {err && <ErrorBox message={err} />}
       <div className="confirm-actions">
-        <button type="button" className="btn ghost" disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="button" className="btn" disabled={busy || uploading > 0 || !(name ?? "x").trim()} onClick={submit}>{busy ? "Building…" : "Export"}</button>
+        <button type="button" className="btn ghost" disabled={busy} onClick={onClose}>{t("common.actions.cancel")}</button>
+        <button type="button" className="btn" disabled={busy || uploading > 0 || !(name ?? "x").trim()} onClick={submit}>{busy ? t("technical.shared.building") : t("technical.shared.export")}</button>
       </div>
     </div>
   </div>;

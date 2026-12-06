@@ -1,1 +1,315 @@
 title: País
+
+page:
+  nav: Navegación
+  backTo: "Volver a {label}"
+  cluesAria: "Pistas de {title}"
+  factsAria: "Datos generales sobre {title}"
+  domain: Dominio de internet
+  currency: Moneda
+  sections: Secciones
+  comingSoon: Próximamente
+  noClues: "Aún no hay pistas de {title}. Las secciones aparecerán aquí a medida que se añadan."
+  tools: Herramientas
+  exitEdit: Salir del modo edición
+  editClues: Editar pistas
+  editCluesAria: "Editar las pistas de {title}"
+  expandClues: Expandir pistas
+  collapseClues: Contraer pistas
+
+sections:
+  clues: Pistas
+  national: Nacional
+  regional: Regional
+
+clues:
+  add: + Añadir pista
+  saved: Pista guardada
+  plonkitProgress: "Plonkit {index} de {total}"
+
+filters:
+  toggle: Filtrar las pistas
+  category: Filtrar por categoría
+  location: Filtrar por ubicación
+  scope: Filtrar por ámbito
+  fromReport: Del informe
+  jump: Saltar a un grupo
+
+import:
+  clues: Importar pistas
+  source: Origen de importación
+  plonkit: Plonkit
+  plonkitDesc: Recorre la guía de este país, pista a pista
+
+tags:
+  architecture: Arquitectura
+  phone_numbers: Números de teléfono
+  postal_codes: Códigos postales
+  landscape: Paisaje
+  vegetation: Vegetación
+  infrastructure: Infraestructura
+  vehicle: Vehículo
+  license_plate: Matrícula
+  flags: Banderas
+  roads: Carreteras
+  subdivision_names: Nombres de subdivisiones
+  cities: Ciudades
+  agriculture: Agricultura
+  soil: Suelo
+  brand: Marca
+  language: Idioma
+  script: Escritura
+  road_sign: Señal de tráfico
+  electricity_pole: Poste eléctrico
+  bollard: Bolardo
+  national_parks: Parques nacionales
+  biome: Bioma
+  religion: Religión
+  animals: Animales
+  google_car: Coche de Google
+  copyright: Copyright
+  camera_generation: Generación de cámara
+  camera: Cámara
+  coverage: Cobertura
+  urban: Urbano
+  rural: Rural
+  anywhere: En cualquier lugar
+
+map:
+  loading: Cargando mapa…
+  outline: "Contorno de {name}"
+  regionAria: Mapa del país con la región pintada encima
+  clueAria: Mapa que muestra dónde se aplica esta pista
+  clueAriaNamed: "Mapa de {name} que muestra dónde se aplica esta pista"
+  depthAria: Caracteres de los nombres que mostrar
+  included: incluida
+  leftOut: excluida
+  stainState: "{name}: {state}"
+  stainTip: "{name} · haz clic para {action}"
+  includeAction: incluirla
+  excludeAction: dejarla fuera
+
+clue:
+  loadingAria: Cargando pista
+  source: "Fuente: {host}"
+  reveal: Pasa el ratón para ver
+  medal: "medalla {medal} · {score}/10"
+  sameAria: Misma pista en otros países
+  sameTitle: La misma pista existe en otros países
+  similarAria: Pista similar en otros países
+  similarTitle: Existe una pista similar en otros países
+  drag: Arrastra para reordenar
+  edit: Editar pista
+  delete: Eliminar pista
+  note: "NOTA:"
+  overlays: Superposiciones
+  loading: Cargando…
+  gone: Esa pista ya no existe.
+  closeNamed: "Cerrar {name}"
+  countOne: "{n} pista"
+  countMany: "{n} pistas"
+
+medals:
+  gold: oro
+  silver: plata
+  bronze: bronce
+
+edit:
+  relate:
+    title: Relacionar esta pista
+    aria: Relacionar pista
+    typeAria: Tipo de relación
+    subcontinent: Subcontinente
+    country: País
+    noOther: Ningún otro país de este subcontinente tiene pistas todavía.
+    cluesOfThis: Pistas de este país
+    cluesOf: "Pistas de {country}"
+    noClues: Aquí no hay pistas.
+    showingAll: "Mostrando todas las pistas. "
+    showingFiltered: "Mostrando {shown} de {total}, coincidiendo con {general} · {location}. "
+    onlyMatching: Solo las que coinciden
+    showAll: Mostrar todas
+    map: Mapa
+    alreadyRelated: " · ya relacionada"
+    types:
+      same_as: Igual que
+      similar_to: Similar a
+      group: Grupo
+  skip:
+    button: Omitir
+    toSection: Saltar a una sección
+    toNamed: "Saltar a {label}"
+  tags:
+    fromGroup: "Las etiquetas vienen de la pista agrupada: desagrúpala para cambiarlas"
+    add: Añadir etiqueta
+    categoryAria: Categoría
+    whereAria: Dónde se aplica
+  source:
+    editLink: Editar enlace de la fuente
+    addLink: Añadir un enlace de fuente
+    link: Enlace de la fuente
+  relations:
+    remove: Quitar relación
+    add: Relacionar con otra pista
+    verbAria: "Verbo de {label}"
+    sentenceAria: "Frase de {label}"
+    similar: similar
+    finish: …completa la frase
+    verbs:
+      hasOne: tiene
+      hasMany: tienen
+      usesOne: usa
+      usesMany: usan
+  editor:
+    regionSource: Origen de la región
+    import: Importar
+    draw: Dibujar
+    addAria: "Añadir una pista de {name}"
+    editAria: "Editar la pista de {name}"
+    addTitle: Añadir pista
+    editTitle: Editar pista
+    scope: Ámbito
+    showCategories: Mostrar categorías
+    colorByPrefix: Color por prefijo
+    infoLabel: Información
+    infoPlaceholder: ¿Qué enseña esta pista?
+    formatting: Formato del texto
+    bold: Negrita
+    boldKey: "Negrita (Ctrl+B)"
+    italic: Cursiva
+    italicKey: "Cursiva (Ctrl+I)"
+    underline: Subrayado
+    underlineKey: "Subrayado (Ctrl+U)"
+    link: Enlace
+    save: Guardar pista
+    saving: Guardando…
+    discardTitleNew: ¿Descartar esta pista?
+    discardTitleEdit: ¿Descartar los cambios?
+    discardBody: Lo que has escrito no se guardará.
+    discard: Descartar
+    keepEditing: Seguir editando
+    sameTitle: La misma pista existe en otros países (por las relaciones)
+    similarTitle: Existe una pista similar en otros países (por las relaciones)
+    medalAlt: "medalla {medal}"
+    medalTitle: "medalla {medal} · {score}/10"
+    currentSvg: SVG actual
+    currentCsv: CSV actual
+    csvRows: " ({n} filas)"
+    currentGeometry: "Geometría actual ({kind})"
+    problems:
+      info: Escribe qué enseña la pista.
+      tags: Añade una etiqueta.
+      image: Añade una imagen.
+      media: Añade una imagen, un mapa SVG, un CSV, un archivo de geometría o un enlace de Street View.
+      region: "Añade la región de la foto: un mapa SVG, un CSV, un archivo de geometría o una imagen del mapa."
+      source: "La fuente debe ser un enlace que empiece por http:// o https://."
+      sentence: 'Termina la frase "{relation}".'
+      drawing: El dibujo todavía se está guardando. Espera un momento.
+  draw:
+    noMapData: Este país no tiene datos de mapa locales.
+    unnamed: "Sin nombre {n}"
+    adm: "Adm {n}"
+    levelsAria: Nivel de subdivisión
+    mapAria: Mapa para dibujar
+    loading: Cargando mapa…
+    toolsAria: Herramientas de dibujo
+    brushSize: Grosor del pincel
+    undo: Deshacer
+    clear: Borrar todo
+    lock: Bloquear vista
+    unlock: Desbloquear vista
+    unlockTitle: Desbloquear vista (la tarjeta muestra el mapa entero)
+    lockTitle: "Bloquear vista: la tarjeta se abre con el zoom y la posición que hay ahora en pantalla"
+    tiles: Mostrar el mapa detrás del dibujo
+    saving: Guardando…
+    paintColors: Pintar las áreas con colores distintos
+    pickColor: Elegir un color
+    colorsAria: Colores
+    categoryNameAria: Nombre de la categoría
+    shiftColor: Shift + rueda para cambiar de color
+    duplicate: "Otra categoría tiene este nombre: se fusionarán."
+    maxHeightAria: Altura máxima del mapa
+    maxHeightTitle: Arrastra para fijar la altura del mapa (doble clic para restablecer)
+    shadeAria: Tono
+    shade: "Tono {n}"
+    shiftShade: Shift + rueda para cambiar de tono. Más claro = más raro.
+    tools:
+      fill: Rellenar una subdivisión
+      paint: Pintar a mano alzada
+      erase: Borrador (mantén Shift y haz clic para borrar una subdivisión entera)
+  image:
+    alt: Pista
+    editFailed: No se pudo editar la imagen
+    nothingToTrim: No hay nada que recortar
+    maxHeightAria: Altura máxima de la imagen
+    maxHeightTitle: Arrastra para limitar la altura
+    addAria: "Añade una imagen, un SVG, un CSV, un archivo de geometría o un enlace de Street View"
+    toolsAria: Herramientas del contenido
+    applyCrop: Aplicar recorte
+    cancelCrop: Cancelar recorte
+    crop: Recortar
+    autoCrop: Recorte automático
+    undo: Deshacer
+    blur: Difuminar hasta pasar el ratón
+    blurred: Difuminada hasta pasar el ratón
+    removeLimit: Quitar el límite de altura
+    remove: Quitar el contenido
+    pathAria: Ruta del archivo o enlace de Street View
+    pathPlaceholder: Escribe o pega una ruta de archivo o un enlace de Street View
+    replace: Cambiar el contenido
+    chooseFile: Elegir un archivo
+  file:
+    geometryPreviewAria: Vista previa de la geometría cargada
+    previewAlt: Vista previa del archivo cargado
+    currentAlt: Archivo actual
+    rows: "{n} filas"
+    features: "{n} elementos"
+    vertices: "{before} → {after} vértices"
+    replaceHint: "{name} · elige otro para cambiarlo"
+    pathPlaceholder: Escribe una ruta, o pega una ruta, un archivo o una imagen
+    pathAria: "{label}: ruta del archivo"
+    browse: Explorar archivos
+    browseAria: "Buscar un archivo para {label}"
+    processing: Procesando…
+  area:
+    hint: "La parte del país a la que se aplica la pista: un mapa SVG, un CSV de subdivisiones, un archivo de geometría, una exportación de mapmaking.app (una etiqueta se convierte en la región) o una imagen del mapa (las áreas se extraen de ella)"
+    region: Región
+    regionSource: Origen de la región
+    import: Importar
+    draw: Dibujar
+    tagAria: Etiqueta
+    customize: Personalizar
+    drawing: Dibujando…
+    regionSet: "Región definida a partir de “{tag}”"
+    mmSummary: "{name} · {count} ubicaciones en este país. Elige una etiqueta."
+    mmSummaryOutside: "{name} · {count} ubicaciones en este país ({outside} fuera ignoradas). Elige una etiqueta."
+    noTagInside: Ninguna ubicación de esa etiqueta cae dentro de este país.
+    noStains: No se han encontrado zonas coloreadas en esa imagen.
+    needOneStain: Se necesita al menos una mancha
+    lookingForMap: Buscando el mapa…
+    loadingPicture: Cargando la imagen…
+    dragBox: Arrastra un recuadro sobre la imagen para volver a buscar. Haz clic en una mancha para activarla o desactivarla.
+    mapNotFound: "No se encontró el mapa: arrastra un recuadro alrededor."
+    areasIncluded: "{n} áreas incluidas"
+    areasIncludedOf: "{n} de {total} áreas incluidas"
+    pictureAlt: La imagen de la que se leen las áreas
+  overlay:
+    add: Añadir
+    nameAria: "Superposición {n}"
+    placeholder: p. ej. 41
+    removeAria: "Quitar la superposición {n}"
+
+relations:
+  sameOne: tiene
+  sameMany: tienen
+  similarOne: "usa algo similar:"
+  similarMany: "usan algo similar:"
+
+stats:
+  open: Abrir en Análisis
+  rounds: "{n} rondas"
+  progress: "{n} / {total} rondas"
+
+empty:
+  catAria: Un gato triste
+  title: Aún no hay nada que ver

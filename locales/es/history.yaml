@@ -1,1 +1,37 @@
 title: Historial
+daily: Reto diario
+duel: "Duelo {move}"
+challenge: Reto
+minutes: "{n} min"
+replay: Informe de repetición
+time: Tiempo
+steps: Pasos
+pts: "{n} pts"
+ptsUnit: pts
+stepOne: "{n} paso"
+stepsMany: "{n} pasos"
+copied: Copiado
+copyCoords: Copiar coordenadas
+openMaps: Abrir en Google Maps
+noGuess: Sin conjetura
+unknown: Ubicación desconocida
+yourGuess: Tu conjetura
+actual: Real
+expand: Expandir
+date: Fecha
+mode: Modo de juego
+round: "Ronda {n}"
+totalScore: Puntuación total
+totalSteps: Pasos totales
+totalTime: Tiempo total
+moreRounds: "+{n} rondas más"
+totalScoreLabel: Puntuación total
+clearFilters: Borrar filtros
+noMatch: Ninguna partida coincide con estos filtros.
+noGames: Aún no hay partidas.
+sync: Sincronizar partidas
+showing: "Mostrando {from}–{to} de {total} partidas"
+previous: Anterior
+page: "Página {page} de {pages}"
+next: Siguiente
+perPage: Por página

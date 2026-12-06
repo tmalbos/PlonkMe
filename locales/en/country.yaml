@@ -1,1 +1,315 @@
 title: Country
+
+page:
+  nav: Navigation
+  backTo: "Back to {label}"
+  cluesAria: "{title} clues"
+  factsAria: "General facts about {title}"
+  domain: Internet domain
+  currency: Currency
+  sections: Sections
+  comingSoon: Coming soon
+  noClues: "There are no clues for {title} yet. Sections will appear here as they are added."
+  tools: Tools
+  exitEdit: Exit edit mode
+  editClues: Edit clues
+  editCluesAria: "Edit {title} clues"
+  expandClues: Expand clues
+  collapseClues: Collapse clues
+
+sections:
+  clues: Clues
+  national: National
+  regional: Regional
+
+clues:
+  add: + Add clue
+  saved: Clue saved
+  plonkitProgress: "Plonkit {index} of {total}"
+
+filters:
+  toggle: Filter the clues
+  category: Filter by category
+  location: Filter by location
+  scope: Filter by scope
+  fromReport: From report
+  jump: Jump to a group
+
+import:
+  clues: Import clues
+  source: Import source
+  plonkit: Plonkit
+  plonkitDesc: Go through this country's guide, clue by clue
+
+tags:
+  architecture: Architecture
+  phone_numbers: Phone Numbers
+  postal_codes: Postal Codes
+  landscape: Landscape
+  vegetation: Vegetation
+  infrastructure: Infrastructure
+  vehicle: Vehicle
+  license_plate: License Plate
+  flags: Flags
+  roads: Roads
+  subdivision_names: Subdivision Names
+  cities: Cities
+  agriculture: Agriculture
+  soil: Soil
+  brand: Brand
+  language: Language
+  script: Script
+  road_sign: Road Sign
+  electricity_pole: Electricity Pole
+  bollard: Bollard
+  national_parks: National Parks
+  biome: Biome
+  religion: Religion
+  animals: Animals
+  google_car: Google Car
+  copyright: Copyright
+  camera_generation: Camera Generation
+  camera: Camera
+  coverage: Coverage
+  urban: Urban
+  rural: Rural
+  anywhere: Anywhere
+
+map:
+  loading: Loading map…
+  outline: "Outline of {name}"
+  regionAria: Map of the country with the region painted on it
+  clueAria: Map showing where this clue applies
+  clueAriaNamed: "Map of {name} showing where this clue applies"
+  depthAria: Characters of the names to show
+  included: included
+  leftOut: left out
+  stainState: "{name}: {state}"
+  stainTip: "{name} · click to {action}"
+  includeAction: include it
+  excludeAction: leave it out
+
+clue:
+  loadingAria: Loading clue
+  source: "Source: {host}"
+  reveal: Hover to reveal
+  medal: "{medal} medal · {score}/10"
+  sameAria: Same clue in other countries
+  sameTitle: The same clue exists in other countries
+  similarAria: Similar clue in other countries
+  similarTitle: A similar clue exists in other countries
+  drag: Drag to reorder
+  edit: Edit clue
+  delete: Delete clue
+  note: "NOTE:"
+  overlays: Overlays
+  loading: Loading…
+  gone: That clue no longer exists.
+  closeNamed: "Close {name}"
+  countOne: "{n} clue"
+  countMany: "{n} clues"
+
+medals:
+  gold: gold
+  silver: silver
+  bronze: bronze
+
+edit:
+  relate:
+    title: Relate this clue
+    aria: Relate clue
+    typeAria: Relation type
+    subcontinent: Subcontinent
+    country: Country
+    noOther: No other country in this subcontinent has clues yet.
+    cluesOfThis: Clues of this country
+    cluesOf: "Clues of {country}"
+    noClues: No clues here.
+    showingAll: "Showing every clue. "
+    showingFiltered: "Showing {shown} of {total}, matching {general} · {location}. "
+    onlyMatching: Only matching tags
+    showAll: Show all
+    map: Map
+    alreadyRelated: " · already related"
+    types:
+      same_as: Same as
+      similar_to: Similar to
+      group: Group
+  skip:
+    button: Skip
+    toSection: Skip to a section
+    toNamed: "Skip to {label}"
+  tags:
+    fromGroup: Tags come from the grouped clue — ungroup to change them
+    add: Add tag
+    categoryAria: Category
+    whereAria: Where it applies
+  source:
+    editLink: Edit source link
+    addLink: Add a source link
+    link: Source link
+  relations:
+    remove: Remove relation
+    add: Relate to another clue
+    verbAria: "{label} verb"
+    sentenceAria: "{label} sentence"
+    similar: similar
+    finish: …finish the sentence
+    verbs:
+      hasOne: has
+      hasMany: have
+      usesOne: uses
+      usesMany: use
+  editor:
+    regionSource: Region source
+    import: Import
+    draw: Draw
+    addAria: "Add clue for {name}"
+    editAria: "Edit clue for {name}"
+    addTitle: Add clue
+    editTitle: Edit clue
+    scope: Scope
+    showCategories: Show categories
+    colorByPrefix: Color by prefix
+    infoLabel: Info
+    infoPlaceholder: What does this clue teach?
+    formatting: Text formatting
+    bold: Bold
+    boldKey: "Bold (Ctrl+B)"
+    italic: Italic
+    italicKey: "Italic (Ctrl+I)"
+    underline: Underline
+    underlineKey: "Underline (Ctrl+U)"
+    link: Link
+    save: Save clue
+    saving: Saving…
+    discardTitleNew: Discard this clue?
+    discardTitleEdit: Discard your changes?
+    discardBody: What you entered won't be saved.
+    discard: Discard
+    keepEditing: Keep editing
+    sameTitle: Same clue in other countries (from relations)
+    similarTitle: Similar clue in other countries (from relations)
+    medalAlt: "{medal} medal"
+    medalTitle: "{medal} medal · {score}/10"
+    currentSvg: Current SVG
+    currentCsv: Current CSV
+    csvRows: " ({n} rows)"
+    currentGeometry: "Current geometry ({kind})"
+    problems:
+      info: Write what the clue teaches.
+      tags: Add a tag.
+      image: Add an image.
+      media: Add an image, SVG map, CSV, geometry file or Street View link.
+      region: "Add the region for the photo: an SVG map, a CSV, a geometry file or a picture of the map."
+      source: "The source must be a link starting with http:// or https://."
+      sentence: 'Finish the "{relation}" sentence.'
+      drawing: The drawing is still being saved. Wait a moment.
+  draw:
+    noMapData: This country has no local map data.
+    unnamed: "Unnamed {n}"
+    adm: "Adm {n}"
+    levelsAria: Subdivision level
+    mapAria: Map to draw on
+    loading: Loading map…
+    toolsAria: Draw tools
+    brushSize: Brush size
+    undo: Undo
+    clear: Clear all
+    lock: Lock view
+    unlock: Unlock view
+    unlockTitle: Unlock view (the card shows the whole map)
+    lockTitle: "Lock view: the card opens on the zoom and position on screen now"
+    tiles: Show the map behind the drawing
+    saving: Saving…
+    paintColors: Paint the areas with different colors
+    pickColor: Pick a color
+    colorsAria: Colors
+    categoryNameAria: Category name
+    shiftColor: Shift + scroll to change color
+    duplicate: "Another category has this name: they will merge."
+    maxHeightAria: Maximum map height
+    maxHeightTitle: Drag to set the map height (double-click to reset)
+    shadeAria: Shade
+    shade: "Shade {n}"
+    shiftShade: Shift + scroll to change shade. Lighter = rarer.
+    tools:
+      fill: Fill a subdivision
+      paint: Freeform paint
+      erase: Eraser (hold Shift and click to erase a whole subdivision)
+  image:
+    alt: Clue
+    editFailed: Could not edit the image
+    nothingToTrim: Nothing to trim
+    maxHeightAria: Maximum image height
+    maxHeightTitle: Drag to limit the height
+    addAria: "Add an image, SVG, CSV, geometry file or Street View link"
+    toolsAria: Media tools
+    applyCrop: Apply crop
+    cancelCrop: Cancel crop
+    crop: Crop
+    autoCrop: Auto-crop
+    undo: Undo
+    blur: Blur until hover
+    blurred: Blurred until hover
+    removeLimit: Remove height limit
+    remove: Remove media
+    pathAria: File path or Street View link
+    pathPlaceholder: Type or paste a file path or a Street View link
+    replace: Replace media
+    chooseFile: Choose a file
+  file:
+    geometryPreviewAria: Preview of the loaded geometry
+    previewAlt: Loaded file preview
+    currentAlt: Current file
+    rows: "{n} rows"
+    features: "{n} features"
+    vertices: "{before} → {after} vertices"
+    replaceHint: "{name} · pick another to replace it"
+    pathPlaceholder: Type a path, or paste a path, file or image
+    pathAria: "{label}: file path"
+    browse: Browse files
+    browseAria: "Browse for {label}"
+    processing: Processing…
+  area:
+    hint: "The part of the country the clue applies to: an SVG map, a CSV of subdivisions, a geometry file, a mapmaking.app export (one tag becomes the region), or a picture of the map (the areas are then picked out of it)"
+    region: Region
+    regionSource: Region source
+    import: Import
+    draw: Draw
+    tagAria: Tag
+    customize: Customize
+    drawing: Drawing…
+    regionSet: "Region set from “{tag}”"
+    mmSummary: "{name} · {count} locations in this country. Pick a tag."
+    mmSummaryOutside: "{name} · {count} locations in this country ({outside} outside ignored). Pick a tag."
+    noTagInside: Nothing of that tag falls inside this country.
+    noStains: No coloured areas were found in that picture.
+    needOneStain: At least one stain required
+    lookingForMap: Looking for the map…
+    loadingPicture: Loading the picture…
+    dragBox: Drag a box on the picture to search again. Click a stain to toggle it.
+    mapNotFound: "The map wasn't found: drag a box around it."
+    areasIncluded: "{n} areas included"
+    areasIncludedOf: "{n} of {total} areas included"
+    pictureAlt: The picture the areas are read from
+  overlay:
+    add: Add
+    nameAria: "Overlay {n}"
+    placeholder: e.g. 41
+    removeAria: "Remove overlay {n}"
+
+relations:
+  sameOne: has
+  sameMany: have
+  similarOne: uses similar
+  similarMany: use similar
+
+stats:
+  open: Open in Analysis
+  rounds: "{n} rounds"
+  progress: "{n} / {total} rounds"
+
+empty:
+  catAria: A sad cat
+  title: Nothing to see yet

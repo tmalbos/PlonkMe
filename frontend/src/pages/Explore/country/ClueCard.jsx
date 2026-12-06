@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import Flag from "../../../components/Flag.jsx";
 import { api, errorText } from "../../../lib/api.js";
+import { useI18n } from "../../../lib/i18n.jsx";
 import { memo } from "react";
 import AnkiExport from "./anki/AnkiExport.jsx";
 import ClueMap from "./map/ClueMap.jsx";
@@ -9,7 +10,7 @@ import RichText from "./richText.jsx";
 import { CategoryChip, LocationChip } from "./tagUi.jsx";
 import { GENERAL_TAGS, LOCATION_TAGS } from "../../../lib/meta.js";
 import { useCountries } from "./countries.js";
-import { verbFor, relsOf, uniq } from "./relations.js";
+import { relsOf, uniq } from "./relations.js";
 import { fileUrl, hostOf } from "./url.js";
 import { photoFit, useBoxHeight } from "./map/overlayFit.js";
 import "./blur.css";
@@ -25,19 +26,21 @@ const Grip = () => <svg width="14" height="20" viewBox="0 0 14 20" fill="current
 
 // The site's own icon, taken from its domain. Hidden if it can't be loaded.
 export function SourceChip({ source }) {
+  const { t } = useI18n();
   const host = source ? hostOf(source) : "";
   if (!host) return null;
-  return <a className="chip neutral src" href={source} target="_blank" rel="noopener noreferrer" title={host} aria-label={`Source: ${host}`}>
+  return <a className="chip neutral src" href={source} target="_blank" rel="noopener noreferrer" title={host} aria-label={t("country.clue.source", { host })}>
     <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32`} alt="" width="16" height="16"
       onError={(e) => { e.currentTarget.style.display = "none"; }} /></a>;
 }
 
 // The extra_info of a clicked area: an embedded image, or text.
 export function AreaInfo({ pick }) {
+  const { t } = useI18n();
   return <div className="area-info">
     {isImageExtra(pick.extra)
       ? <img src={pick.extra} alt={pick.name} className={pick.blur ? "clue-blur" : undefined} tabIndex={pick.blur ? 0 : undefined}
-          title={pick.blur ? "Hover to reveal" : undefined} style={pick.maxH ? { maxHeight: pick.maxH, maxWidth: "100%" } : undefined} />
+          title={pick.blur ? t("country.clue.reveal") : undefined} style={pick.maxH ? { maxHeight: pick.maxH, maxWidth: "100%" } : undefined} />
       : <p><RichText text={pick.extra} /></p>}
     <b>{pick.name}</b>
   </div>;
@@ -48,6 +51,7 @@ export function AreaInfo({ pick }) {
 // `clue.max_height` (px) caps the image: it keeps its proportions, so a tall image just gets narrower.
 // If the regional map is taller than that cap, the photo box grows to fit the map and the image stays centred in it.
 function Media({ cc, clue, children, onArea, selected }) {
+  const { t } = useI18n();
   const isReg = clue.scope === "reg";
   const hasSvg = !!clue.svg;
   const map = isReg && !clue.image && <ClueMap cc={cc} clue={clue} onArea={onArea} selected={selected} />;
@@ -61,7 +65,7 @@ function Media({ cc, clue, children, onArea, selected }) {
         ? <>
             <img src={fileUrl(cc, clue.image, clue.rev)} alt="" loading="lazy" width={clue.image_size?.[0]} height={clue.image_size?.[1]}
               className={clue.blur ? "clue-blur" : undefined} tabIndex={clue.blur ? 0 : undefined}
-              title={clue.blur ? "Hover to reveal" : undefined} />
+              title={clue.blur ? t("country.clue.reveal") : undefined} />
             {isReg && <div className="clue-ov" ref={setOvNode}>
               {hasSvg ? <img src={fileUrl(cc, clue.svg, clue.rev)} alt="" /> : <ClueMap cc={cc} clue={clue} align="right" />}
             </div>}
@@ -76,18 +80,20 @@ function Media({ cc, clue, children, onArea, selected }) {
 
 // ⚠️ same_as, ℹ️ similar_to (automatic).
 function Badges({ clue }) {
+  const { t } = useI18n();
   const items = [];
   if (clue.medal) {
-    const t = `${clue.medal[0].toUpperCase()}${clue.medal.slice(1)} medal · ${clue.score}/10`;
-    items.push(<img key="m" className="cb-img medal" src={`/medals/${clue.medal}.png`} alt={t} title={t} />);
+    const label = t("country.clue.medal", { medal: t(`country.medals.${clue.medal}`), score: clue.score });
+    items.push(<img key="m" className="cb-img medal" src={`/medals/${clue.medal}.png`} alt={label} title={label} />);
   }
-  if (relsOf(clue, "same_as").length) items.push(<span key="w" className="cb" role="img" aria-label="Same clue in other countries" title="The same clue exists in other countries">⚠️</span>);
-  if (relsOf(clue, "similar_to").length) items.push(<span key="i" className="cb" role="img" aria-label="Similar clue in other countries" title="A similar clue exists in other countries">ℹ️</span>);
+  if (relsOf(clue, "same_as").length) items.push(<span key="w" className="cb" role="img" aria-label={t("country.clue.sameAria")} title={t("country.clue.sameTitle")}>⚠️</span>);
+  if (relsOf(clue, "similar_to").length) items.push(<span key="i" className="cb" role="img" aria-label={t("country.clue.similarAria")} title={t("country.clue.similarTitle")}>ℹ️</span>);
   return items.length ? <div className="clue-badges">{items}</div> : null;
 }
 
 // "Chile and Peru use similar <text>" — country names open the other clue next to this one.
 function RelationLine({ type, clue, open, nameOf, onToggle }) {
+  const { t } = useI18n();
   const codes = uniq(relsOf(clue, type).map((r) => r.cc));
   if (!codes.length) return null;
   const note = { verb: "uses", text: "", ...clue.relation_notes?.[type] };
@@ -96,12 +102,15 @@ function RelationLine({ type, clue, open, nameOf, onToggle }) {
       {i > 0 && (i === codes.length - 1 ? " and " : ", ")}
       <button type="button" className={`rel-c ${open.includes(c) ? "on" : ""}`} aria-pressed={open.includes(c)} onClick={() => onToggle(c)}>{nameOf(c)}</button>
     </Fragment>)}
-    {" "}{verbFor(note.verb, codes.length)}{type === "similar_to" ? " similar" : ""} {note.text}
+    {" "}{note.verb === "has"
+      ? t(codes.length === 1 ? "country.relations.sameOne" : "country.relations.sameMany")
+      : t(codes.length === 1 ? "country.relations.similarOne" : "country.relations.similarMany")} {note.text}
   </p>;
 }
 
 // The related clue(s) of one country, shown to the right of the card's own media.
 function RelatedMedia({ cc, ids, name, onClose }) {
+  const { t } = useI18n();
   const { idOf } = useCountries();
   const [list, setList] = useState(null);
   const [err, setErr] = useState("");
@@ -113,12 +122,12 @@ function RelatedMedia({ cc, ids, name, onClose }) {
   return <div className="clue-rel-media">
     <div className="rel-cap">
       <Flag code={cc} width={20} /><b>{name}</b>
-      <button type="button" aria-label={`Close ${name}`} onClick={onClose}>×</button>
+      <button type="button" aria-label={t("country.clue.closeNamed", { name })} onClick={onClose}>×</button>
     </div>
     {err ? <p className="err">{err}</p>
-      : !list ? <p className="muted">Loading…</p>
+      : !list ? <p className="muted">{t("country.clue.loading")}</p>
       : list.length ? list.map((c) => <Media key={c.id} cc={idOf(cc)} clue={c} />)
-      : <p className="muted">That clue no longer exists.</p>}
+      : <p className="muted">{t("country.clue.gone")}</p>}
   </div>;
 }
 
@@ -135,6 +144,7 @@ function sameCard(a, b) {
 
 function ClueCard({ cc, clue, editing, onDelete, onEdit, dragging, over, onGrab, onOver, onDrop, onRelease,
   showTags = true, showSource = true, collapsed = false }) {
+  const { t } = useI18n();
   const { nameOf } = useCountries();
   const [open, setOpen] = useState([]); // countries whose related clue is shown next to this one
   const [pick, setPick] = useState(null); // the area of a colored-areas clue that was clicked
@@ -158,7 +168,7 @@ function ClueCard({ cc, clue, editing, onDelete, onEdit, dragging, over, onGrab,
     style={shown.length ? { "--n": shown.length + 1 } : undefined}
     onDragOver={editing ? onOver : undefined} onDrop={editing ? onDrop : undefined}
     onClick={unfolded ? refold : undefined}>
-    {editing && <span className="clue-grip" draggable title="Drag to reorder" aria-label="Drag to reorder"
+    {editing && <span className="clue-grip" draggable title={t("country.clue.drag")} aria-label={t("country.clue.drag")}
       onDragStart={onGrab} onDragEnd={onRelease}><Grip /></span>}
     {!editing && (clue.scope === "nat" || (clue.scope === "reg" && clue.polygons)) && <AnkiExport cc={cc} clue={clue} />}
     <Media cc={cc} clue={clue} onArea={pickArea} selected={pick?.name}><Badges clue={clue} /></Media>
@@ -168,14 +178,14 @@ function ClueCard({ cc, clue, editing, onDelete, onEdit, dragging, over, onGrab,
         {showTags && loc && <LocationChip t={loc} />}
         {showTags && cat && <CategoryChip t={cat} />}
         {editing && <div className="clue-tools">
-          <button type="button" className="clue-edit" aria-label="Edit clue" title="Edit clue" onClick={() => onEdit(clue)}><Pencil /></button>
-          <button type="button" className="clue-del" aria-label="Delete clue" title="Delete clue" onClick={() => onDelete(clue)}><Trash /></button>
+          <button type="button" className="clue-edit" aria-label={t("country.clue.edit")} title={t("country.clue.edit")} onClick={() => onEdit(clue)}><Pencil /></button>
+          <button type="button" className="clue-del" aria-label={t("country.clue.delete")} title={t("country.clue.delete")} onClick={() => onDelete(clue)}><Trash /></button>
         </div>}
       </div>
       <p className="clue-info"><RichText text={clue.info} /></p>
-      {pick && !pick.extra && <p className="clue-note"><b>NOTE:</b> {pick.name}</p>}
+      {pick && !pick.extra && <p className="clue-note"><b>{t("country.clue.note")}</b> {pick.name}</p>}
       {pick?.extra && <AreaInfo pick={pick} />}
-      {pick && clue.overlays?.[pick.name]?.length > 0 && <div className="clue-overlays"><b>Overlays</b>
+      {pick && clue.overlays?.[pick.name]?.length > 0 && <div className="clue-overlays"><b>{t("country.clue.overlays")}</b>
         {clue.overlays[pick.name].map((o) => <span key={o} className="chip neutral">{o}</span>)}</div>}
       <RelationLine type="same_as" clue={clue} open={shown} nameOf={nameOf} onToggle={toggleOpen} />
       <RelationLine type="similar_to" clue={clue} open={shown} nameOf={nameOf} onToggle={toggleOpen} />

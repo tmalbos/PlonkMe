@@ -1,1 +1,57 @@
 title: Informe de repetición
+back: ← Historial
+analyzing: Analizando repeticiones…
+whatToWorkOn: Qué trabajar
+round: "Ronda {n}"
+roundShort: "Ronda {n} · "
+pts: "{n} pts"
+steps: Pasos
+time: Tiempo
+stepOne: "{n} paso"
+stepsMany: "{n} pasos"
+and: y
+couldHaveSaved: "{time} se podría haber ahorrado"
+savedSuffix: se podría haber ahorrado
+coverage: "Los pasos y el tiempo cubren {withReplay} de {total} rondas (el resto no tiene repetición)."
+hideDetails: Ocultar detalles
+moreDetails: Más detalles
+noReplay: No hay repetición guardada para esta ronda.
+note: "NOTA:"
+mapAria: Mapa con la ubicación real, tu conjetura y tu recorrido
+mapError: "Error del mapa: {message}"
+zoomIn: Acercar
+zoomOut: Alejar
+timelineAria: Línea de tiempo de la ronda
+noImage: No hay imagen disponible.
+streetAlt: Vista de calle de lo que estabas mirando
+googleMaps: Misma vista en Google Maps ↗
+
+parts:
+  verify: Verificando
+  repeat: Posiciones repetidas
+  map: Buscando en el lugar equivocado
+  slow: Movimiento / zoom lento
+
+partsTitle: "{label}: {time} · {steps}"
+
+stages:
+  clues: Buscando pistas
+  map: Buscando en el mapa
+  pin: Marcando
+  verify: Verificando
+
+grades:
+  brilliant: Brillante
+  great: Genial
+  best: Mejor
+  excellent: Excelente
+  good: Bien
+  inaccuracy: Imprecisión
+  miss: Fallo
+  mistake: Error
+  blunder: Pifia
+
+debug:
+  heading: encabezado
+  pitch: inclinación
+  fov: fov (vertical)

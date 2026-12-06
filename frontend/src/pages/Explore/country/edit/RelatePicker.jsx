@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import Flag from "../../../../components/Flag.jsx";
 import { api, errorText } from "../../../../lib/api.js";
+import { useI18n } from "../../../../lib/i18n.jsx";
 import { useCountries } from "../countries.js";
 import { REL_TYPES } from "../../../../lib/meta.js";
 import { REL_LABEL, sameRel } from "../relations.js";
+import { tagLabel } from "../tagLabels.js";
 import "../relations.css";
 
 const trunc = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -12,6 +14,7 @@ const trunc = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
  *  `tags` = the current clue's { general, location }: other countries' clues are filtered by them
  *  (unless none match, then everything is shown; "Show all" always works). */
 export default function RelatePicker({ cc, clueId, tags, taken, onPick, onClose }) {
+  const { t } = useI18n();
   const { nameOf } = useCountries();
   const me = cc.toUpperCase();
   const [type, setType] = useState("same_as");
@@ -48,7 +51,7 @@ export default function RelatePicker({ cc, clueId, tags, taken, onPick, onClose 
     return () => { off = true; };
   }, [target]);
 
-  const pickType = (t) => { setType(t); setCountry(""); setErr(""); };
+  const pickType = (k) => { setType(k); setCountry(""); setErr(""); };
   const current = subs?.find((s) => s.id === sub);
   const countries = (current?.countries ?? []).filter((c) => c !== me);
 
@@ -59,21 +62,21 @@ export default function RelatePicker({ cc, clueId, tags, taken, onPick, onClose 
   const shown = filtering && !all ? matching : pool;
 
   return <div className="rp-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="rp" role="dialog" aria-modal="true" aria-label="Relate clue">
-      <h3>Relate this clue</h3>
-      <div className="tabs" role="group" aria-label="Relation type">
-        {REL_TYPES.map((k) => <button key={k} type="button" className={type === k ? "on" : ""} aria-pressed={type === k} onClick={() => pickType(k)}>{REL_LABEL[k] ?? k}</button>)}
+    <div className="rp" role="dialog" aria-modal="true" aria-label={t("country.edit.relate.aria")}>
+      <h3>{t("country.edit.relate.title")}</h3>
+      <div className="tabs" role="group" aria-label={t("country.edit.relate.typeAria")}>
+        {REL_TYPES.map((k) => <button key={k} type="button" className={type === k ? "on" : ""} aria-pressed={type === k} onClick={() => pickType(k)}>{REL_LABEL[k] ? t(`country.edit.relate.types.${k}`) : k}</button>)}
       </div>
       {err && <p className="err">{err}</p>}
 
       {type !== "group" && <>
-        <h4>Subcontinent</h4>
-        {!subs ? <p className="muted">Loading…</p> : <div className="tabs" role="group" aria-label="Subcontinent">
+        <h4>{t("country.edit.relate.subcontinent")}</h4>
+        {!subs ? <p className="muted">{t("country.clue.loading")}</p> : <div className="tabs" role="group" aria-label={t("country.edit.relate.subcontinent")}>
           {subs.map((s) => <button key={s.id} type="button" className={sub === s.id ? "on" : ""} aria-pressed={sub === s.id}
             onClick={() => { setSub(s.id); setCountry(""); }}>{s.label}</button>)}
         </div>}
-        <h4>Country</h4>
-        {subs && !countries.length ? <p className="muted">No other country in this subcontinent has clues yet.</p>
+        <h4>{t("country.edit.relate.country")}</h4>
+        {subs && !countries.length ? <p className="muted">{t("country.edit.relate.noOther")}</p>
           : <div className="rp-countries">
               {countries.map((c) => <button key={c} type="button" className={`fchip ${country === c ? "on" : ""}`} aria-pressed={country === c}
                 onClick={() => setCountry(c)}><Flag code={c} width={18} /> {nameOf(c)}</button>)}
@@ -81,19 +84,19 @@ export default function RelatePicker({ cc, clueId, tags, taken, onPick, onClose 
       </>}
 
       {target && <>
-        <h4>{type === "group" ? "Clues of this country" : `Clues of ${nameOf(target)}`}</h4>
-        {!clues ? <p className="muted">Loading…</p> : !shown.length ? <p className="muted">No clues here.</p> : <>
+        <h4>{type === "group" ? t("country.edit.relate.cluesOfThis") : t("country.edit.relate.cluesOf", { country: nameOf(target) })}</h4>
+        {!clues ? <p className="muted">{t("country.clue.loading")}</p> : !shown.length ? <p className="muted">{t("country.edit.relate.noClues")}</p> : <>
           {filtering && <p className="muted">
-            {all ? "Showing every clue. " : `Showing ${matching.length} of ${pool.length}, matching ${tags.general} · ${tags.location}. `}
-            <button type="button" className="link-btn" onClick={() => setAll((a) => !a)}>{all ? "Only matching tags" : "Show all"}</button>
+            {all ? t("country.edit.relate.showingAll") : t("country.edit.relate.showingFiltered", { shown: matching.length, total: pool.length, general: tagLabel(t, tags.general), location: tagLabel(t, tags.location) })}
+            <button type="button" className="link-btn" onClick={() => setAll((a) => !a)}>{all ? t("country.edit.relate.onlyMatching") : t("country.edit.relate.showAll")}</button>
           </p>}
           <div className="rp-list">{shown.map((c) => {
             const rel = { type, cc: target, id: c.id };
-            const dup = taken.some((t) => sameRel(t, rel));
+            const dup = taken.some((x) => sameRel(x, rel));
             return <button key={c.id} type="button" className="rp-clue" disabled={dup} onClick={() => onPick(rel)}>
-              {c.image ? <img src={`/api/clues/${target}/files/${c.image}`} alt="" loading="lazy" /> : <span className="rp-noimg">Map</span>}
+              {c.image ? <img src={`/api/clues/${target}/files/${c.image}`} alt="" loading="lazy" /> : <span className="rp-noimg">{t("country.edit.relate.map")}</span>}
               <span className="rp-info">
-                <span className="rp-tags">{c.tags.join(" · ")}{dup ? " · already related" : ""}</span>
+                <span className="rp-tags">{c.tags.map((x) => tagLabel(t, x)).join(" · ")}{dup ? t("country.edit.relate.alreadyRelated") : ""}</span>
                 {trunc(c.info, 140)}
               </span>
             </button>;
@@ -101,7 +104,7 @@ export default function RelatePicker({ cc, clueId, tags, taken, onPick, onClose 
         </>}
       </>}
 
-      <div className="rp-actions"><button type="button" className="btn ghost" onClick={onClose}>Cancel</button></div>
+      <div className="rp-actions"><button type="button" className="btn ghost" onClick={onClose}>{t("common.actions.cancel")}</button></div>
     </div>
   </div>;
 }

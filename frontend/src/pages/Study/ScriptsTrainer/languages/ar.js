@@ -80,7 +80,7 @@ const FORMS_ORDER = [
 ];
 
 // Agrega la tabla de formas posicionales a la pantalla de referencia.
-function renderExtraReference(container) {
+function renderExtraReference(container, t) {
   const rows = FORMS_ORDER.map(letter => {
     const f = FORMS[letter];
     const cell = glyph => glyph
@@ -91,31 +91,28 @@ function renderExtraReference(container) {
   }).join("");
 
   container.innerHTML =
-    `<h2>Formas según la posición</h2>
+    `<h2>${t("study.scripts.ar.formsByPosition")}</h2>
      <p class="lead" style="margin:0 0 .8rem">
-       La misma letra se escribe distinto según vaya sola, al principio,
-       en medio o al final de la palabra. Donde dice “—”, esa letra no
-       se conecta con la que sigue (aunque la anterior sí se conecte
-       con ella).
+       ${t("study.scripts.ar.formsLead")}
      </p>
      <table class="pos-table">
-       <thead><tr><th>Letra</th><th>Aislada</th><th>Inicial</th><th>Medial</th><th>Final</th></tr></thead>
+       <thead><tr><th>${t("study.scripts.referenceColumns.letter")}</th><th>${t("study.scripts.ar.isolated")}</th><th>${t("study.scripts.ar.initial")}</th><th>${t("study.scripts.ar.medial")}</th><th>${t("study.scripts.ar.final")}</th></tr></thead>
        <tbody>${rows}</tbody>
      </table>`;
 }
 
 export default {
   id: "ar",
-  name: "Árabe",
-  script: "Alfabeto árabe",
+  nameKey: "study.scripts.ar.name",
+  scriptKey: "study.scripts.ar.script",
   native: "العربية",
   dir: "rtl",
   fontFamily: '"Amiri", "Noto Naskh Arabic", "Scheherazade New", "Geeza Pro", "Segoe UI", "Traditional Arabic", serif',
   wordSize: "clamp(3.4rem, 14vw, 7.5rem)",
-  difficulty: { label: "Media", level: "media" },
+  difficulty: { labelKey: "study.scripts.ar.difficulty", level: "media" },
 
-  lead: "Nombres de localidades de países árabes, escritos en árabe. Escribí cómo se transliteran.",
-  refLead: "Letras del alfabeto árabe y su transliteración. La vocalización breve casi nunca está en el nombre original, así que no se inventa.",
+  leadKey: "study.scripts.ar.lead",
+  refLeadKey: "study.scripts.ar.refLead",
 
   countries: ["AE", "OM", "KW", "TN", "JO"],
   letterRe: /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/,
@@ -131,10 +128,10 @@ export default {
     ["ن","n"],["ه","h"],["و","w"],["ي","y"],["ء","ʾ"]
   ],
 
-  extraTitle: "Signos",
+  extraTitleKey: "study.scripts.ar.extraTitle",
   extra: [
-    ["َ","a"],["ِ","i"],["ُ","u"],["ْ","sin vocal"],
-    ["ّ","dobla la consonante"],["ً","an"],["ٍ","in"],["ٌ","un"]
+    ["َ","a"],["ِ","i"],["ُ","u"],["ْ","study.scripts.ar.noVowel"],
+    ["ّ","study.scripts.ar.doublesConsonant"],["ً","an"],["ٍ","in"],["ٌ","un"]
   ],
 
   renderExtraReference

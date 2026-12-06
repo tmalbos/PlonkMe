@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { errorText } from "../lib/api.js";
+import { useI18n } from "../lib/i18n.jsx";
 import { mapConfig, providerOptions, saveMapSettings } from "../lib/mapProviders.js";
 
 /** Settings card: where map tiles (and Street View photos) come from. Saving reloads the page. */
 export default function MapSourceCard() {
+  const { t } = useI18n();
   const cfg = mapConfig();
   const options = providerOptions();
   const [provider, setProvider] = useState(cfg.provider);
@@ -20,24 +22,24 @@ export default function MapSourceCard() {
   };
 
   return <div className="card">
-    <b>Map source</b>
-    <label htmlFor="map-source">Tiles and Street View photos</label>
+    <b>{t("settings.mapSource.title")}</b>
+    <label htmlFor="map-source">{t("settings.mapSource.tiles")}</label>
     <select id="map-source" value={provider} onChange={(e) => setProvider(e.target.value)}>
       {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
     </select>
-    {provider === "osm" && <p className="muted">Free and keyless, meant for light use. Street View photos are not available with this source.</p>}
+    {provider === "osm" && <p className="muted">{t("settings.mapSource.osmNote")}</p>}
     {provider === "google" && <>
-      <label htmlFor="map-key">Google API key{cfg.google_key ? " (one is saved)" : ""}</label>
-      <input id="map-key" type="password" autoComplete="off" value={key} placeholder={cfg.google_key ? "Leave empty to keep it" : "Paste your key"}
+      <label htmlFor="map-key">{cfg.google_key ? t("settings.mapSource.googleKeySaved") : t("settings.mapSource.googleKey")}</label>
+      <input id="map-key" type="password" autoComplete="off" value={key} placeholder={cfg.google_key ? t("settings.mapSource.keyPlaceholderKeep") : t("settings.mapSource.keyPlaceholderNew")}
         onChange={(e) => setKey(e.target.value)} />
-      <p className="muted">Needs a Google Cloud key with the Map Tiles API and the Street View Static API enabled. Usage is billed to your account by Google.</p>
+      <p className="muted">{t("settings.mapSource.googleNote")}</p>
     </>}
     {cfg.provider === "google" && cfg.error && <p className="err">{cfg.error}</p>}
     {err && <p className="err">{err}</p>}
     <p style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-      <button type="button" className="btn" disabled={busy} onClick={() => save({ provider, google_key: key.trim() || undefined })}>Save</button>
+      <button type="button" className="btn" disabled={busy} onClick={() => save({ provider, google_key: key.trim() || undefined })}>{t("common.actions.save")}</button>
       {cfg.google_key && <button type="button" className="btn ghost" disabled={busy}
-        onClick={() => save({ provider: provider === "google" ? "osm" : provider, google_key: "" })}>Remove saved key</button>}
+        onClick={() => save({ provider: provider === "google" ? "osm" : provider, google_key: "" })}>{t("settings.mapSource.removeKey")}</button>}
     </p>
   </div>;
 }

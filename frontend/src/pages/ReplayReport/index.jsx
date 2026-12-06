@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api.js";
 import { num, time, tone } from "../../lib/format.js";
+import { useI18n, useNamespace } from "../../lib/i18n.jsx";
 import { AreaInfo } from "../Explore/country/ClueCard.jsx";
 import ClueMap from "../Explore/country/map/ClueMap.jsx";
 import { useCountries } from "../Explore/country/countries.js";
@@ -15,8 +16,11 @@ import { GRADES, clock } from "./stages.js";
 import "./replay-report.css";
 import "./report-actions.css";
 
-const Grade = ({ id, count }) => <span className="rr-grade" style={{ "--h": GRADES[id].hue }}>
-  <GradeIcon id={id} size={16} /> {GRADES[id].label}{count > 1 && ` ×${count}`}</span>;
+const Grade = ({ id, count }) => {
+  const { t } = useI18n();
+  return <span className="rr-grade" style={{ "--h": GRADES[id].hue }}>
+    <GradeIcon id={id} size={16} /> {t(GRADES[id].key)}{count > 1 && ` ×${count}`}</span>;
+};
 
 // "12.4s" under a minute, "1m 05s" above.
 const saved = (ms) => {
@@ -31,16 +35,21 @@ const dist = (km) => {
   return km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString()} km`;
 };
 const SAVE_STYLE = { color: "var(--sand)", fontWeight: 600 };
-const PART_LABELS = { verify: "Verifying", repeat: "Repeated positions", map: "Looking in the wrong place", slow: "Slow moving / zooming" };
-const stepsText = (n) => `${n} step${n === 1 ? "" : "s"}`;
-const savedText = (ms, steps) => [ms > 0 && saved(ms), steps > 0 && stepsText(steps)].filter(Boolean).join(" and ");
-const savedTitle = (parts) => [...Object.entries(PART_LABELS)
+const PART_LABELS = { verify: "replay.parts.verify", repeat: "replay.parts.repeat", map: "replay.parts.map", slow: "replay.parts.slow" };
+const stepsText = (t, n) => t(n === 1 ? "replay.stepOne" : "replay.stepsMany", { n });
+const savedText = (t, ms, steps) => [ms > 0 && saved(ms), steps > 0 && stepsText(t, steps)].filter(Boolean).join(` ${t("replay.and")} `);
+const savedTitle = (t, parts) => [...Object.entries(PART_LABELS)
   .filter(([k]) => parts?.[k] && (parts[k].time_ms || parts[k].steps))
-  .map(([k, l]) => `${l}: ${saved(parts[k].time_ms)} · ${stepsText(parts[k].steps)}`)].join("\n");
+  .map(([k, key]) => t("replay.partsTitle", {
+    label: t(key),
+    time: saved(parts[k].time_ms),
+    steps: stepsText(t, parts[k].steps),
+  }))].join("\n");
 const hasSaved = (x) => x.time_saved_ms > 0 || x.steps_saved > 0;
 
 /** A clue like the Explore page shows it: the photo (with its region on top), or the region map for map-only clues. */
 function ClueItem({ c }) {
+  const { t } = useI18n();
   const { idOf } = useCountries();
   const [pick, setPick] = useState(null); // the area of a map-only clue that was clicked
   const pickArea = (a) => setPick((p) => (p?.name === a.name ? null : a)); // click again to close
@@ -61,7 +70,7 @@ function ClueItem({ c }) {
     <div className="rr-act-info">
       {c.note && <b className="rr-act-note">{c.note}</b>}
       <RichText text={c.info} />
-      {pick && !pick.extra && <p className="clue-note"><b>NOTE:</b> {pick.name}</p>}
+      {pick && !pick.extra && <p className="clue-note"><b>{t("replay.note")}</b> {pick.name}</p>}
       {pick?.extra && <AreaInfo pick={pick} />}
     </div>
   </li>;
@@ -69,11 +78,12 @@ function ClueItem({ c }) {
 
 /** The (at most two) things worth working on after this game. Computed by the backend (report_actions.py). */
 function Actions({ list }) {
+  const { t } = useI18n();
   if (!list?.length) return null;
-  return <section className="card rr-actions" aria-label="What to work on">
-    <h3>What to work on</h3>
+  return <section className="card rr-actions" aria-label={t("replay.whatToWorkOn")}>
+    <h3>{t("replay.whatToWorkOn")}</h3>
     {list.map((a, i) => <div className="rr-act" key={i}>
-      <p className="rr-act-text">{a.round != null && <span className="muted">Round {a.round} · </span>}{a.text}</p>
+      <p className="rr-act-text">{a.round != null && <span className="muted">{t("replay.roundShort", { n: a.round })}</span>}{a.text}</p>
       {a.clues.length > 0 && <ul className="rr-act-clues">{a.clues.map((c) => <ClueItem key={c.id} c={c} />)}</ul>}
       {a.link && <a className="btn ghost" href={a.link}>{a.link_label}</a>}
     </div>)}
@@ -81,18 +91,20 @@ function Actions({ list }) {
 }
 
 function Summary({ s }) {
+  const { t } = useI18n();
   if (!s.rounds_with_replay) return null;
   return <section className="card rr-sum">
     <StageBars steps={s.steps} timeMs={s.time_ms} size="lg" />
     {s.grades.length > 0 && <div className="rr-grades">{s.grades.map((g) => <Grade key={g.grade} id={g.grade} count={g.count} />)}</div>}
-    {hasSaved(s) && <p className="rr-save" style={{ margin: 0 }} title={savedTitle(s.saved_parts)}>
-      <span style={SAVE_STYLE}>⏱ {savedText(s.time_saved_ms, s.steps_saved)}</span> <span className="muted">could have been saved</span></p>}
+    {hasSaved(s) && <p className="rr-save" style={{ margin: 0 }} title={savedTitle(t, s.saved_parts)}>
+      <span style={SAVE_STYLE}>⏱ {savedText(t, s.time_saved_ms, s.steps_saved)}</span> <span className="muted">{t("replay.savedSuffix")}</span></p>}
     {s.rounds_with_replay < s.rounds_total && <p className="muted" style={{ margin: 0 }}>
-      Steps and time cover {s.rounds_with_replay} of {s.rounds_total} rounds (the rest have no replay).</p>}
+      {t("replay.coverage", { withReplay: s.rounds_with_replay, total: s.rounds_total })}</p>}
   </section>;
 }
 
 function Round({ r }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(null); // index of the selected event in r.timeline
   const st = r.has_replay ? r.stages : null;
@@ -100,17 +112,17 @@ function Round({ r }) {
   const choose = (i) => { if (r.timeline[i]?.focus) setSel((s) => (s === i ? null : i)); };
   return <section className="card rr">
     <div className="rr-head">
-      <b>Round {r.round_number}</b>
-      <span className="rr-score" style={{ color: tone(r.score) }}>{num(r.score)} pts</span>
-      <span className="muted">{dist(r.distance_km)} · {time(r.time_sec)} · {r.steps} steps</span>
-      {st && hasSaved(r) && <span className="rr-save" style={SAVE_STYLE} title={savedTitle(r.saved_parts)}>⏱ {savedText(r.time_saved_ms, r.steps_saved)} could have been saved</span>}
+      <b>{t("replay.round", { n: r.round_number })}</b>
+      <span className="rr-score" style={{ color: tone(r.score) }}>{t("replay.pts", { n: num(r.score) })}</span>
+      <span className="muted">{dist(r.distance_km)} · {time(r.time_sec)} · {stepsText(t, r.steps)}</span>
+      {st && hasSaved(r) && <span className="rr-save" style={SAVE_STYLE} title={savedTitle(t, r.saved_parts)}>⏱ {savedText(t, r.time_saved_ms, r.steps_saved)} {t("replay.savedSuffix")}</span>}
     </div>
     <div className="rr-body">
       <div className="rr-main">
         {st ? <>
           <StageBars steps={st.steps} timeMs={st.time_ms} />
           <button type="button" className="btn ghost rr-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            {open ? "Hide details" : "More details"}</button>
+            {open ? t("replay.hideDetails") : t("replay.moreDetails")}</button>
           {open && <ol className="rr-list">{r.timeline.map((e, i) => {
             const can = !!e.focus;
             return <li key={i} className={`rr-ev ${can ? "can" : ""} ${sel === i ? "sel" : ""}`} title={e.note || undefined}
@@ -122,7 +134,7 @@ function Round({ r }) {
               <span>{e.text}{e.count > 1 && <span className="muted"> ×{e.count}</span>}</span>
             </li>;
           })}</ol>}
-        </> : <p className="muted">No replay stored for this round.</p>}
+        </> : <p className="muted">{t("replay.noReplay")}</p>}
       </div>
       <div className="rr-right">
         <div className="rr-sticky">
@@ -138,6 +150,8 @@ function Round({ r }) {
 }
 
 export default function ReplayReport({ g, title }) {
+  const { t } = useI18n();
+  useNamespace("replay");
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
 
@@ -152,11 +166,11 @@ export default function ReplayReport({ g, title }) {
   }, [g.challenge_token, g.game_id]);
 
   return <>
-    <a className="btn ghost" href="#/history">← History</a>
-    <h2 style={{ marginTop: 16 }}>Replay report</h2>
+    <a className="btn ghost" href="#/history">{t("replay.back")}</a>
+    <h2 style={{ marginTop: 16 }}>{t("replay.title")}</h2>
     <p className="muted">{title}</p>
     {err && <p className="err">{err}</p>}
-    {!data && !err && <p className="muted">Analyzing replays…</p>}
+    {!data && !err && <p className="muted">{t("replay.analyzing")}</p>}
     {data && <Actions list={data.actions} />}
     {data && <Summary s={data.summary} />}
     {data?.rounds.map((r) => <Round key={r.round_number} r={r} />)}

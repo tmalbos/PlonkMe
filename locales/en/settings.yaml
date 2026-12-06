@@ -2,3 +2,98 @@ title: Settings
 save: Save changes
 saving: Saving…
 discard: Discard
+
+shortcuts:
+  pressKeys: Press the keys… (Esc to cancel)
+  notSet: Not set
+
+toasts:
+  saved: Settings saved
+  cookieRefreshed: Cookie refreshed from your browser
+
+systemStatus:
+  heading: System status
+  database:
+    label: Database
+    ok: Connected
+    bad: Unavailable. Check Postgres and PG_DSN.
+  anki:
+    label: Anki
+    ok: AnkiConnect reachable
+    warn: Optional. Open Anki to create cards.
+  geodata:
+    label: Geodata
+    ok: Geo layers loaded
+    loading: Loading geo layers…
+    error: Geo layers failed to load. Check data/geo/.
+  cookie:
+    label: GeoGuessr cookie
+    ok: Cookie saved
+    bad: Paste one below.
+
+configuration:
+  heading: Configuration
+  cookie:
+    label: GeoGuessr cookie (_ncfa)
+    saved: — saved
+    placeholderNew: Paste a new value to replace it
+    placeholder: Paste cookie value
+    refresh: Get it from my browser
+  userId:
+    label: GeoGuessr user ID
+    empty: The user ID can't be empty.
+  language:
+    label: Language
+    en: English
+    es: Español
+  mergeShortcut:
+    label: Merge shortcut (OSM extractor)
+    empty: The shortcut can't be empty.
+  adminLevels:
+    label: Admin level shortcuts (draw editors)
+    item: Adm {level}
+  stainColor:
+    label: Regional stain colour
+    red: Red
+    blue: Blue
+    yellow: Yellow
+    purple: Purple
+    darkGreen: Dark Green
+    pink: Pink
+    lightGreen: Light Green
+    orange: Orange
+
+clues:
+  heading: Clues
+maps:
+  heading: Maps
+
+decks:
+  title: Clue decks
+  desc: Every clue belongs to a deck, and its id starts with the deck's initials. Decks are what you pick when exporting.
+  newName: New deck name
+
+projections:
+  title: Map projections
+  desc: How the regional clue maps of a country are drawn. Countries without a rule use Standard. Changing a rule redraws that country's saved maps and moves their locked zoom to match.
+  saved: Saved
+  savedOne: "Saved. {count} map redrawn."
+  savedMany: "Saved. {count} maps redrawn."
+  country: Country
+  countryPlaceholder: Country…
+  projection: Projection
+  kinds:
+    flat: Standard
+    mercator: Mercator (like web maps)
+    conic: Conic (wide northern countries)
+
+mapSource:
+  title: Map source
+  tiles: Tiles and Street View photos
+  osmNote: Free and keyless, meant for light use. Street View photos are not available with this source.
+  googleKey: Google API key
+  googleKeySaved: Google API key (one is saved)
+  keyPlaceholderKeep: Leave empty to keep it
+  keyPlaceholderNew: Paste your key
+  googleNote: Needs a Google Cloud key with the Map Tiles API and the Street View Static API enabled. Usage is billed to your account by Google.
+  removeKey: Remove saved key

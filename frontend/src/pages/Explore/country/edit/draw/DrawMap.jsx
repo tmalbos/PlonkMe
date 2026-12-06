@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../../../../../lib/api.js";
+import { useI18n } from "../../../../../lib/i18n.jsx";
 import { DEFAULT_DRAW_LEVEL_SHORTCUTS, sameShortcut } from "../../../../../lib/shortcut.js";
 import { bboxOf, shapes } from "../../map/geoDraw.js";
 import { LAND_COLOR } from "../../../../../lib/meta.js";
@@ -27,9 +28,9 @@ const DEFAULT_H = 336; // height the card gives a map when none is set (keep equ
 
 const ico = { width: 19, height: 19, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true };
 const TOOLS = [
-  ["fill", "Fill a subdivision", <svg key="f" {...ico}><path d="M5 11l7-7 8 8-7 7z" /><path d="M5 11l8 8" /><path d="M20 17c0 1.5-1 2.5-1 2.5s-1-1-1-2.5a1 1 0 0 1 2 0z" /></svg>],
-  ["paint", "Freeform paint", <svg key="p" {...ico}><path d="M18 3l3 3-9 9-3-3z" /><path d="M9 12c-3 0-4 2-4 4s-1 3-2 4c3 1 8 0 8-5" /></svg>],
-  ["erase", "Eraser (hold Shift and click to erase a whole subdivision)", <svg key="e" {...ico}><path d="M4 16l9-9 6 6-6 6H8z" /><path d="M8 20h12" /></svg>],
+  ["fill", <svg key="f" {...ico}><path d="M5 11l7-7 8 8-7 7z" /><path d="M5 11l8 8" /><path d="M20 17c0 1.5-1 2.5-1 2.5s-1-1-1-2.5a1 1 0 0 1 2 0z" /></svg>],
+  ["paint", <svg key="p" {...ico}><path d="M18 3l3 3-9 9-3-3z" /><path d="M9 12c-3 0-4 2-4 4s-1 3-2 4c3 1 8 0 8-5" /></svg>],
+  ["erase", <svg key="e" {...ico}><path d="M4 16l9-9 6 6-6 6H8z" /><path d="M8 20h12" /></svg>],
 ];
 
 const toDataUrl = async (url) => {
@@ -50,6 +51,7 @@ const toDataUrl = async (url) => {
  *  Lock (toolbar): remembers the zoom and position on screen as `{ k, fx, fy }` (see ZoomableRegion) and hands it to `onView`;
  *  the card then opens on that framing instead of the whole country. `storedView` is the framing already locked (null = none). */
 export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, showNames, prefixColors, stored, storedView, onView, maxH, onMaxH, projection, overlaysOn, storedOverlays, onOverlays }) {
+  const { t } = useI18n();
   const [base, setBase] = useState(null);
   const [err, setErr] = useState("");
   const [level, setLevel] = useState(0);
@@ -90,7 +92,7 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
   stageRef.current = stage;
   const resultRef = useRef(onResult);
   resultRef.current = onResult;
-  const nameOf = (s) => custom[s]?.trim() || `Unnamed ${s + 1}`;
+  const nameOf = (s) => custom[s]?.trim() || t("country.edit.draw.unnamed", { n: s + 1 });
   // "Color by prefix": the colour of each category follows the start of its name (see prefixColors.js).
   const slotColors = useMemo(() => {
     if (!prefixColors || !colored) return null;
@@ -112,7 +114,7 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
     let off = false;
     api(`/clues/${cc}/base`).then((b) => {
       if (off) return;
-      if (b.outline) setBase(b.outline); else setErr("This country has no local map data.");
+      if (b.outline) setBase(b.outline); else setErr(t("country.edit.draw.noMapData"));
     }).catch((e) => !off && setErr(errorText(e)));
     return () => { off = true; };
   }, [cc]);
@@ -341,11 +343,11 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
       if (!canType.current || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === " ") return;
       const t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
-      document.querySelector('input[aria-label="Category name"]')?.focus();
+      document.querySelector(`input[aria-label="${t("country.edit.draw.categoryNameAria")}"]`)?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [t]);
   const pickRef = useRef(null);
   // Bucket fill: the server works out the connected empty area (or the clicked colour's area) inside the division under the click.
   pickRef.current = async (u, e) => {
@@ -470,11 +472,11 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
     <div className={`dm named ${tiles ? "tiles" : ""}`} ref={wrap}>
       {proj ? <>
         {tiles && (proj.toWorld ? <TileBackdrop proj={proj} view={view} /> : <WarpedBackdrop proj={proj} view={view} />)}
-        <div className="dm-levels" role="group" aria-label="Subdivision level">
-          {(nLevels ? Array.from({ length: nLevels }, (_, i) => [i + 1, `Adm ${i + 1}`]) : [[0, "National"]]).map(([v, l]) =>
+        <div className="dm-levels" role="group" aria-label={t("country.edit.draw.levelsAria")}>
+          {(nLevels ? Array.from({ length: nLevels }, (_, i) => [i + 1, t("country.edit.draw.adm", { n: i + 1 })]) : [[0, t("country.sections.national")]]).map(([v, l]) =>
             <button key={l} type="button" className={level === v ? "on" : ""} aria-pressed={level === v} onClick={() => setLevel(v)}>{l}</button>)}
         </div>
-        <svg ref={svg} className="dm-svg" viewBox={`${view.x} ${view.y} ${view.w} ${(view.w * proj.H) / W}`} role="img" aria-label="Map to draw on"
+        <svg ref={svg} className="dm-svg" viewBox={`${view.x} ${view.y} ${view.w} ${(view.w * proj.H) / W}`} role="img" aria-label={t("country.edit.draw.mapAria")}
           style={{ cursor: painting ? "crosshair" : undefined, maxHeight: tiles ? undefined : cap }} onContextMenu={(e) => e.preventDefault()}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <path className="cl-r" d={landD} fillRule="evenodd" />
@@ -488,42 +490,42 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
         {!tiles && <>
           {hh != null && <span className="ed-hval">{hh} px</span>}
           <div className={`ed-hh ${maxH ? "set" : ""} ${hh != null ? "on" : ""}`} role="slider" tabIndex={0} aria-orientation="vertical"
-            aria-label="Maximum map height" aria-valuemin={MIN_H} aria-valuenow={cap} title="Drag to set the map height (double-click to reset)"
+            aria-label={t("country.edit.draw.maxHeightAria")} aria-valuemin={MIN_H} aria-valuenow={cap} title={t("country.edit.draw.maxHeightTitle")}
             onPointerDown={hDown} onPointerMove={hMove} onPointerUp={hUp} onKeyDown={hKey} onDoubleClick={() => onMaxH?.(null)} />
         </>}
-      </> : err ? <p className="err">{err}</p> : <p className="muted">Loading map…</p>}
+      </> : err ? <p className="err">{err}</p> : <p className="muted">{t("country.edit.draw.loading")}</p>}
     </div>
-    <div className="ed-tools dm-tools" role="toolbar" aria-label="Draw tools">
-      {TOOLS.map(([k, label, icon]) => <button key={k} type="button" className="ed-tool" aria-pressed={tool === k} aria-label={label} title={label}
+    <div className="ed-tools dm-tools" role="toolbar" aria-label={t("country.edit.draw.toolsAria")}>
+      {TOOLS.map(([k, icon]) => <button key={k} type="button" className="ed-tool" aria-pressed={tool === k} aria-label={t(`country.edit.draw.tools.${k}`)} title={t(`country.edit.draw.tools.${k}`)}
         onClick={() => setTool(k)}>{icon}</button>)}
-      {painting && <input type="range" min="4" max="80" value={size} aria-label="Brush size" title="Brush size" onChange={(e) => setSize(Number(e.target.value))} />}
+      {painting && <input type="range" min="4" max="80" value={size} aria-label={t("country.edit.draw.brushSize")} title={t("country.edit.draw.brushSize")} onChange={(e) => setSize(Number(e.target.value))} />}
       <i className="ed-sep" />
-      <button type="button" className="ed-tool" aria-label="Undo" title="Undo" disabled={!items.length} onClick={() => setItems((it) => it.slice(0, -1))}>↶</button>
-      <button type="button" className="ed-tool" aria-label="Clear" title="Clear all" disabled={!items.length} onClick={() => { setItems([]); setImages({}); setLooks({}); setOvl({}); }}>×</button>
-      <button type="button" className="ed-tool" aria-pressed={!!locked} aria-label={locked ? "Unlock view" : "Lock view"} disabled={!proj}
-        title={locked ? "Unlock view (the card shows the whole map)" : "Lock view: the card opens on the zoom and position on screen now"} onClick={toggleLock}>
+      <button type="button" className="ed-tool" aria-label={t("country.edit.draw.undo")} title={t("country.edit.draw.undo")} disabled={!items.length} onClick={() => setItems((it) => it.slice(0, -1))}>↶</button>
+      <button type="button" className="ed-tool" aria-label={t("common.actions.clear")} title={t("country.edit.draw.clear")} disabled={!items.length} onClick={() => { setItems([]); setImages({}); setLooks({}); setOvl({}); }}>×</button>
+      <button type="button" className="ed-tool" aria-pressed={!!locked} aria-label={locked ? t("country.edit.draw.unlock") : t("country.edit.draw.lock")} disabled={!proj}
+        title={locked ? t("country.edit.draw.unlockTitle") : t("country.edit.draw.lockTitle")} onClick={toggleLock}>
         <svg {...ico}><rect x="5" y="11" width="14" height="9" rx="2" /><path d={locked ? "M8 11V8a4 4 0 0 1 8 0v3" : "M8 11V8a4 4 0 0 1 7.5-2"} /></svg></button>
-      <button type="button" className="ed-tool" aria-pressed={tiles} aria-label="Show the map behind the drawing" disabled={!proj}
-        title="Show the map behind the drawing" onClick={() => setTiles((v) => !v)}><TilesIcon /></button>
-      <span className={`dm-status ${err && proj ? "err" : "muted"}`}>{proj && err ? err : busy ? "Saving…" : ""}</span>
+      <button type="button" className="ed-tool" aria-pressed={tiles} aria-label={t("country.edit.draw.tiles")} disabled={!proj}
+        title={t("country.edit.draw.tiles")} onClick={() => setTiles((v) => !v)}><TilesIcon /></button>
+      <span className={`dm-status ${err && proj ? "err" : "muted"}`}>{proj && err ? err : busy ? t("country.edit.draw.saving") : ""}</span>
       {trailing}
     </div>
     {optionsEl && createPortal(<label className="chk-row"><input type="checkbox" checked={colored} onChange={(e) => setColored(e.target.checked)} />
-      Paint the areas with different colors</label>, optionsEl)}
+      {t("country.edit.draw.paintColors")}</label>, optionsEl)}
     {proj && <div className="dm-cats">
       <div className="dm-catbar">
         <div className="dm-color" ref={colorRef}>
-          <button type="button" className={`dm-color-btn ${used.length > 0 ? "has-menu" : ""}`} aria-haspopup="menu" aria-expanded={colorOpen} aria-label="Pick a color" title="Pick a color"
+          <button type="button" className={`dm-color-btn ${used.length > 0 ? "has-menu" : ""}`} aria-haspopup="menu" aria-expanded={colorOpen} aria-label={t("country.edit.draw.pickColor")} title={t("country.edit.draw.pickColor")}
             onClick={() => setColorOpen((o) => !o)}><i className="dm-sw" style={{ background: colorOf(sel) }} /></button>
-          {colorOpen && used.length > 0 && <div className="dm-menu" role="menu" aria-label="Colors">
+          {colorOpen && used.length > 0 && <div className="dm-menu" role="menu" aria-label={t("country.edit.draw.colorsAria")}>
             {used.map((s) => <button key={s} type="button" role="menuitemradio" aria-checked={s === sel} className={`dm-menu-item ${s === sel ? "on" : ""}`}
               onClick={() => { setSel(s); setColorOpen(false); }}><i className="dm-sw" style={{ background: colorOf(s) }} />{nameOf(s)}{images[s] && <span aria-hidden="true"> 🖼️</span>}</button>)}
           </div>}
         </div>
-        <input type="text" value={custom[sel] ?? ""} placeholder={`Unnamed ${sel + 1}`} aria-label="Category name"
+        <input type="text" value={custom[sel] ?? ""} placeholder={t("country.edit.draw.unnamed", { n: sel + 1 })} aria-label={t("country.edit.draw.categoryNameAria")}
           onChange={(e) => setCustom((c) => ({ ...c, [sel]: e.target.value }))} />
-        <span className="muted">Shift + scroll to change color</span>
-        {dup && <span className="err">Another category has this name: they will merge.</span>}
+        <span className="muted">{t("country.edit.draw.shiftColor")}</span>
+        {dup && <span className="err">{t("country.edit.draw.duplicate")}</span>}
       </div>
       {used.includes(sel) && <CategoryImage key={sel} name={sel} value={images[sel]} look={looks[sel]} onChange={setImage} onLook={setLook} />}
       {overlaysOn && used.includes(sel) && <OverlayList key={`ov-${sel}`} items={ovl[sel] ?? []} onChange={(l) => setOvl((o) => ({ ...o, [sel]: l }))} />}

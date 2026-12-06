@@ -1,1 +1,37 @@
 title: History
+daily: Daily Challenge
+duel: "{move} Duel"
+challenge: Challenge
+minutes: "{n} min"
+replay: Replay report
+time: Time
+steps: Steps
+pts: "{n} pts"
+ptsUnit: pts
+stepOne: "{n} step"
+stepsMany: "{n} steps"
+copied: Copied
+copyCoords: Copy coordinates
+openMaps: Open in Google Maps
+noGuess: No guess
+unknown: Unknown location
+yourGuess: Your guess
+actual: Actual
+expand: Expand
+date: Date
+mode: Game Mode
+round: "Round {n}"
+totalScore: Total Score
+totalSteps: Total Steps
+totalTime: Total Time
+moreRounds: "+{n} more rounds"
+totalScoreLabel: Total score
+clearFilters: Clear filters
+noMatch: No games match these filters.
+noGames: No games yet.
+sync: Sync games
+showing: "Showing {from}–{to} of {total} games"
+previous: Previous
+page: "Page {page} of {pages}"
+next: Next
+perPage: Per page

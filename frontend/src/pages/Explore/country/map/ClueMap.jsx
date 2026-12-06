@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../../../lib/api.js";
+import { useI18n } from "../../../../lib/i18n.jsx";
 import { loadCountryMap } from "../../geo.js";
 import RegionPreview from "./RegionPreview.jsx";
 import ZoomableRegion from "./ZoomableRegion.jsx";
@@ -16,6 +17,7 @@ const norm = (s) => s.trim().toLowerCase();
 // - CSV: the country's first-level subdivisions, painted.
 // align="right": the map sits against the right edge of its box (overlay on a clue photo).
 export default function ClueMap({ cc, clue, align, onArea, selected }) {
+  const { t } = useI18n();
   const [map, setMap] = useState(null);
   const [geo, setGeo] = useState({});
   const [err, setErr] = useState("");
@@ -78,7 +80,7 @@ export default function ClueMap({ cc, clue, align, onArea, selected }) {
   if (overlay) {
     if (ovSvg.includes('class="ov-pin"')) {
       const svgText = align === "right" ? ovSvg.replace("<svg ", '<svg preserveAspectRatio="xMaxYMid meet" ') : ovSvg;
-      return <div className="cl-overlay-svg" role="img" aria-label="Map showing where this clue applies"
+      return <div className="cl-overlay-svg" role="img" aria-label={t("country.map.clueAria")}
         onClick={(e) => {
           const pin = e.target.closest?.(".ov-pin");
           if (!pin) return;
@@ -88,31 +90,31 @@ export default function ClueMap({ cc, clue, align, onArea, selected }) {
         dangerouslySetInnerHTML={{ __html: svgText }} />;
     }
     return <img className={`cl-overlay-img ${align === "right" ? "right" : ""}`} src={fileUrl(cc, overlay, clue.rev)}
-      alt="Map showing where this clue applies" draggable={false} />;
+      alt={t("country.map.clueAria")} draggable={false} />;
   }
 
   if (err) return <p className="err">{err}</p>;
 
   if (hasGeo) {
-    if (!kinds.every((k) => geo[k])) return <p className="muted">Loading map…</p>;
+    if (!kinds.every((k) => geo[k])) return <p className="muted">{t("country.map.loading")}</p>;
     const zoomable = !!onArea && !focus; // map-only clues with clickable areas get zoom
     const Preview = zoomable ? ZoomableRegion : RegionPreview;
     // A locked view (drawn clues) is where the map starts, and the furthest it zooms out. Zooming in is free.
     return <>
       <Preview key={zoomable ? JSON.stringify(clue.view ?? null) : "fixed"} cc={cc} layers={kinds.map((k) => geo[k])} align={align} onArea={onArea} selected={selected} showNames={clue.show_names !== false}
         {...(zoomable ? { initial: clue.view ?? undefined, lock: clue.view ?? undefined } : clue.view ? { zoom: clue.view } : {})} projection={clue.projection} focus={focus} onUnfocus={() => setFocus(null)} onPin={setFocus} />
-      {depths.length > 1 && <div className="tabs" style={{ margin: "8px 0 0" }} role="group" aria-label="Characters of the names to show">
+      {depths.length > 1 && <div className="tabs" style={{ margin: "8px 0 0" }} role="group" aria-label={t("country.map.depthAria")}>
         {depths.map((d) => <button key={d} type="button" className={d === depth ? "on" : ""} aria-pressed={d === depth} onClick={() => pickDepth(d)}>{d}</button>)}
       </div>}
     </>;
   }
 
-  if (!map) return <p className="muted">Loading map…</p>;
+  if (!map) return <p className="muted">{t("country.map.loading")}</p>;
   const levels = new Map(Object.entries(clue.csv_levels ?? {}));
   const pad = 8;
   return <svg className="cl-svg" viewBox={`${-pad} ${-pad} ${map.w + pad * 2} ${map.h + pad * 2}`} role="img"
     preserveAspectRatio={align === "right" ? "xMaxYMid meet" : undefined}
-    aria-label={`Map of ${map.name} showing where this clue applies`}>
+    aria-label={t("country.map.clueAriaNamed", { name: map.name })}>
     {map.regions.map((r) => {
       const cls = `cl-r ${levels.get(norm(r.name)) ?? ""}`;
       return <g key={r.name}>

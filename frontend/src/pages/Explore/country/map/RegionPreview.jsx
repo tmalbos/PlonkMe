@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../../../../lib/api.js";
+import { useI18n } from "../../../../lib/i18n.jsx";
 import { bboxOf, shadeFactor, shapes } from "./geoDraw.js";
 import { makeProjection } from "./projections.js";
 import { isImageExtra, loadDims, useImageDims } from "./dims.js";
@@ -87,7 +88,8 @@ function Pin({ at: [x, y], className = "cl-poly", style, children, size = 1.5, .
  *  polygon. With `onStain(id)` each one can be clicked (or Enter / Space) to switch it off and on; an inactive stain is
  *  drawn grey, faint and dashed. A stain smaller than 2% of the country is drawn as a pin (see above).
  *  align="right": the country is drawn against the right edge of the box (used by the overlay on a clue photo). */
-export default function RegionPreview({ cc, layers, stains, onStain, onArea, selected, showNames, style, align, projection, zoom, onZoom, pan, focus, onUnfocus, onPin, label = "Map of the country with the region painted on it" }) {
+export default function RegionPreview({ cc, layers, stains, onStain, onArea, selected, showNames, style, align, projection, zoom, onZoom, pan, focus, onUnfocus, onPin, label }) {
+  const { t } = useI18n();
   const [base, setBase] = useState(undefined); // undefined = loading, null = not available
   const [stainColor, setStainColor] = useState(null);
   const [svgEl, setSvgEl] = useState(null);
@@ -124,7 +126,7 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
     return () => { off = true; };
   }, [cc]);
 
-  if (base === undefined) return <p className="muted">Loading map…</p>;
+  if (base === undefined) return <p className="muted">{t("country.map.loading")}</p>;
   const outline = base?.outline ?? null;
   const bb = bboxOf({
     type: "GeometryCollection",
@@ -199,7 +201,7 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
   };
   const panEnd = () => { if (pan) pan.current.drag = null; };
 
-  return <svg ref={setSvgEl} className="cl-svg" style={{ ...style, "--stain": stainColor ?? undefined, touchAction: zk > 1 ? "none" : undefined }} viewBox={`${vx} ${vy} ${vw} ${vh}`} role="img" aria-label={label}
+  return <svg ref={setSvgEl} className="cl-svg" style={{ ...style, "--stain": stainColor ?? undefined, touchAction: zk > 1 ? "none" : undefined }} viewBox={`${vx} ${vy} ${vw} ${vh}`} role="img" aria-label={label ?? t("country.map.regionAria")}
     onPointerDown={panDown} onPointerMove={panMove} onPointerUp={panEnd} onPointerLeave={panEnd} onPointerCancel={panEnd}
     preserveAspectRatio={align === "right" ? "xMaxYMid meet" : undefined}>
     {land && <path className="cl-r" d={land} fillRule="evenodd" />}
@@ -262,11 +264,11 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
       const paint = tone ? { fill: tone, stroke: tone } : null;
       const st = paint ?? undefined;
       const act = onStain ? {
-        role: "button", tabIndex: 0, "aria-pressed": s.active, "aria-label": `${name}: ${s.active ? "included" : "left out"}`,
+        role: "button", tabIndex: 0, "aria-pressed": s.active, "aria-label": t("country.map.stainState", { name, state: s.active ? t("country.map.included") : t("country.map.leftOut") }),
         onClick: toggle,
         onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } },
       } : {};
-      const tip = onStain && <title>{name} · click to {s.active ? "leave it out" : "include it"}</title>;
+      const tip = onStain && <title>{t("country.map.stainTip", { name, action: s.active ? t("country.map.excludeAction") : t("country.map.includeAction") })}</title>;
       if (pinned.has(s.id)) return <Pin key={s.id} at={centre(s.geometry, project)} size={1.5 / zk} className={cls} style={st} {...act}>{tip}</Pin>;
       return <path key={s.id} className={cls} d={shapes(s.geometry, project).polys} fillRule="evenodd" style={st} {...act}>{tip}</path>;
     })}

@@ -9,6 +9,18 @@ nav:
   study: Study
   technical: Technical
   settings: Settings
+  report: Replay report
+
+back: Back
+
+actions:
+  close: Close
+  skip: Skip
+  cancel: Cancel
+  save: Save
+  add: Add
+  remove: Remove
+  clear: Clear
 
 sync:
   button: Sync games
@@ -29,6 +41,15 @@ filters:
   game_mode: Game mode
   time_limit: Time limit
   all: All
+
+moveTypes:
+  moving: Moving
+  no_move: No Move
+  nmpz: NMPZ
+
+areas:
+  urban: Urban
+  rural: Rural
 
 retry: Retry
 details: Details

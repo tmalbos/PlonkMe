@@ -1,1 +1,57 @@
 title: Replay report
+back: ← History
+analyzing: Analyzing replays…
+whatToWorkOn: What to work on
+round: "Round {n}"
+roundShort: "Round {n} · "
+pts: "{n} pts"
+steps: Steps
+time: Time
+stepOne: "{n} step"
+stepsMany: "{n} steps"
+and: and
+couldHaveSaved: "{time} could have been saved"
+savedSuffix: could have been saved
+coverage: "Steps and time cover {withReplay} of {total} rounds (the rest have no replay)."
+hideDetails: Hide details
+moreDetails: More details
+noReplay: No replay stored for this round.
+note: "NOTE:"
+mapAria: Map with the actual location, your guess and your path
+mapError: "Map error: {message}"
+zoomIn: Zoom in
+zoomOut: Zoom out
+timelineAria: Timeline of the round
+noImage: No image available.
+streetAlt: Street View of what you were looking at
+googleMaps: Same view in Google Maps ↗
+
+parts:
+  verify: Verifying
+  repeat: Repeated positions
+  map: Looking in the wrong place
+  slow: Slow moving / zooming
+
+partsTitle: "{label}: {time} · {steps}"
+
+stages:
+  clues: Looking for clues
+  map: Searching the map
+  pin: Pinpointing
+  verify: Verifying
+
+grades:
+  brilliant: Brilliant
+  great: Great
+  best: Best
+  excellent: Excellent
+  good: Good
+  inaccuracy: Inaccuracy
+  miss: Miss
+  mistake: Mistake
+  blunder: Blunder
+
+debug:
+  heading: heading
+  pitch: pitch
+  fov: fov (vertical)

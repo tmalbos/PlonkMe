@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import StatusIcon from "../../../../components/StatusIcon.jsx";
 import { useToast } from "../../../../components/Toast.jsx";
+import { useI18n } from "../../../../lib/i18n.jsx";
 import {
   autoCropRect, cropCanvas, discardStaged, loadImage,
   stageBlob, stageFile, stagePath, stagedUrl, toBlob, toCanvas,
@@ -48,6 +49,7 @@ const isTextField = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA)$
 const ClueImage = forwardRef(function ClueImage({ current, blur, onBlur, maxH, onMaxH, colRef, onState, overlay: badges,
   preview, incoming, onOtherFile, onOtherText, onRemove, regionSlot, onOverlay, trailing, loading, reserve }, ref) {
   const toast = useToast();
+  const { t } = useI18n();
   const [src, setSrc] = useState(null);      // { token, url }: a staged upload that replaces `current`
   const [hist, setHist] = useState([]);      // canvases from before each edit (undo stack)
   const [editedUrl, setEditedUrl] = useState(null);
@@ -145,7 +147,7 @@ const ClueImage = forwardRef(function ClueImage({ current, blur, onBlur, maxH, o
     try {
       const next = await fn(await getWork());
       if (next) await commit(next, prevH);
-    } catch (e) { setErr(e.message || "Could not edit the image"); } finally { setBusy(false); }
+    } catch (e) { setErr(e.message || t("country.edit.image.editFailed")); } finally { setBusy(false); }
   };
   const undo = async () => {
     const h = live.current.hist;
@@ -159,7 +161,7 @@ const ClueImage = forwardRef(function ClueImage({ current, blur, onBlur, maxH, o
 
   const autoCrop = () => run((c) => {
     const r = autoCropRect(c);
-    if (!r) { toast.push("Nothing to trim", { ms: 2200 }); return null; }
+    if (!r) { toast.push(t("country.edit.image.nothingToTrim"), { ms: 2200 }); return null; }
     return cropCanvas(c, r);
   });
   const startCrop = () => { setCrop({ x: 0.06, y: 0.06, w: 0.88, h: 0.88 }); setMode("crop"); };
@@ -297,7 +299,7 @@ const ClueImage = forwardRef(function ClueImage({ current, blur, onBlur, maxH, o
     {has ? <div className={`clue-media ed-media ${over ? "over" : ""} ${limited ? "limited" : ""} ${mode === "crop" ? "cropping" : ""}`}
         style={limited ? { "--mh": `${maxH}px` } : undefined} {...dropProps}>
       {custom ? preview : <div className="clue-photo" style={photoFit(ovH)}>
-        <img ref={img} src={displayUrl} alt="Clue" draggable={false} className={blur && mode === "view" ? "clue-blur" : undefined} style={reserve ? { aspectRatio: `auto ${reserve[0]} / ${reserve[1]}` } : undefined} />
+        <img ref={img} src={displayUrl} alt={t("country.edit.image.alt")} draggable={false} className={blur && mode === "view" ? "clue-blur" : undefined} style={reserve ? { aspectRatio: `auto ${reserve[0]} / ${reserve[1]}` } : undefined} />
         {regionSlot && mode === "view" && <div className="clue-ov live" ref={setOv} />}
       </div>}
       {badges}
@@ -313,34 +315,34 @@ const ClueImage = forwardRef(function ClueImage({ current, blur, onBlur, maxH, o
       {!custom && mode === "view" && !busy && <>
         {hh != null && <span className="ed-hval">{hh} px</span>}
         <div className={`ed-hh ${limited ? "set" : ""} ${hh != null ? "on" : ""}`} role="slider" tabIndex={0} aria-orientation="vertical"
-          aria-label="Maximum image height" aria-valuemin={MIN_H} aria-valuenow={maxH ?? Math.round(fullHeight())} title="Drag to limit the height"
+          aria-label={t("country.edit.image.maxHeightAria")} aria-valuemin={MIN_H} aria-valuenow={maxH ?? Math.round(fullHeight())} title={t("country.edit.image.maxHeightTitle")}
           onPointerDown={hDown} onPointerMove={hMove} onPointerUp={hUp} onKeyDown={hKey} onDoubleClick={() => onMaxH(null)} />
       </>}
     </div> : <div className={`ed-drop ${over ? "over" : ""}`} role="button" tabIndex={0} style={dropStyle}
-        aria-label="Add an image, SVG, CSV, geometry file or Street View link" {...dropProps}
+        aria-label={t("country.edit.image.addAria")} {...dropProps}
         onClick={() => picker.current.click()}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); picker.current.click(); } }}>
       {busy || loading ? <StatusIcon kind="wait" /> : <Pic />}
       {badges}
     </div>}
 
-    <div className="ed-tools" role="toolbar" aria-label="Media tools">
+    <div className="ed-tools" role="toolbar" aria-label={t("country.edit.image.toolsAria")}>
       {!custom && mode === "crop" ? <>
-        <Tool icon={<Check />} label="Apply crop" cls="ok" onClick={confirmCrop} />
-        <Tool icon={<X />} label="Cancel crop" cls="no" onClick={cancelCrop} />
+        <Tool icon={<Check />} label={t("country.edit.image.applyCrop")} cls="ok" onClick={confirmCrop} />
+        <Tool icon={<X />} label={t("country.edit.image.cancelCrop")} cls="no" onClick={cancelCrop} />
       </> : <>
         {!custom && has && <>
-          <Tool icon={<Crop />} label="Crop" disabled={off} onClick={startCrop} />
-          <Tool icon={<Wand />} label="Auto-crop" disabled={off} onClick={autoCrop} />
-          <Tool icon={<Undo />} label="Undo" disabled={off || !hist.length} onClick={undo} />
+          <Tool icon={<Crop />} label={t("country.edit.image.crop")} disabled={off} onClick={startCrop} />
+          <Tool icon={<Wand />} label={t("country.edit.image.autoCrop")} disabled={off} onClick={autoCrop} />
+          <Tool icon={<Undo />} label={t("country.edit.image.undo")} disabled={off || !hist.length} onClick={undo} />
           <i className="ed-sep" />
-          <Tool icon={<Eye off={blur} />} label={blur ? "Blurred until hover" : "Blur until hover"} aria-pressed={blur} onClick={() => onBlur(!blur)} />
-          {limited && <Tool icon={<Unlimit />} label="Remove height limit" onClick={() => onMaxH(null)} />}
+          <Tool icon={<Eye off={blur} />} label={blur ? t("country.edit.image.blurred") : t("country.edit.image.blur")} aria-pressed={blur} onClick={() => onBlur(!blur)} />
+          {limited && <Tool icon={<Unlimit />} label={t("country.edit.image.removeLimit")} onClick={() => onMaxH(null)} />}
           <i className="ed-sep" />
         </>}
-        {has && <Tool icon={<Trash />} label="Remove media" disabled={off} onClick={remove} />}
-        <input className="ed-path" value={path} disabled={busy} aria-label="File path or Street View link"
-          placeholder="Type or paste a file path or a Street View link"
+        {has && <Tool icon={<Trash />} label={t("country.edit.image.remove")} disabled={off} onClick={remove} />}
+        <input className="ed-path" value={path} disabled={busy} aria-label={t("country.edit.image.pathAria")}
+          placeholder={t("country.edit.image.pathPlaceholder")}
           onChange={(e) => setPath(e.target.value)}
           onPaste={(e) => {
             const f = e.clipboardData.files[0];
@@ -350,7 +352,7 @@ const ClueImage = forwardRef(function ClueImage({ current, blur, onBlur, maxH, o
           }}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); pickPath(path); } }}
           onBlur={() => { if (path.trim() && path.trim() !== tried.current && !busy) pickPath(path); }} />
-        <Tool icon={<Upload />} label={has ? "Replace media" : "Choose a file"} disabled={off} onClick={() => picker.current.click()} />
+        <Tool icon={<Upload />} label={has ? t("country.edit.image.replace") : t("country.edit.image.chooseFile")} disabled={off} onClick={() => picker.current.click()} />
         {trailing}
       </>}
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { TILE, createMapEngine, fx, fy } from "../../lib/googleMap.js";
+import { useI18n } from "../../lib/i18n.jsx";
 import { attribution } from "../../lib/mapProviders.js";
 
 // The replay report map. Tiles, panning, zooming and animation live in lib/googleMap.js (shared with the
@@ -126,6 +127,7 @@ export function createEngine({ box, tiles, overlay }) {
  *  window used for the "seen" calculations (MAP_PX in replay_behavior.py), so a bbox fits it exactly.
  *  Changing only the focus flies the view there (animated); a new round jumps. */
 export default function RoundMap({ real, guess, path, searched, focus }) {
+  const { t } = useI18n();
   const box = useRef(null);
   const tiles = useRef(null);
   const overlay = useRef(null);
@@ -168,20 +170,20 @@ export default function RoundMap({ real, guess, path, searched, focus }) {
         } else {
           eng.fit(boundsOf(pts), 48, 19, animate);
         }
-      } catch (e) { console.error("RoundMap:", e); setErr(`Map error: ${e?.message ?? e}`); }
+      } catch (e) { console.error("RoundMap:", e); setErr(t("replay.mapError", { message: e?.message ?? e })); }
     };
     eng.onResize(() => apply(false)); // the map is sized by CSS (fixed ratio): refit whenever its size changes
     apply(same);
     return () => eng.onResize(null);
-  }, [eng, focus, real, guess, path, searched]);
+  }, [eng, focus, real, guess, path, searched, t]);
 
   return <>
-    <div ref={box} className="rr-map" role="img" aria-label="Map with the actual location, your guess and your path">
+    <div ref={box} className="rr-map" role="img" aria-label={t("replay.mapAria")}>
       <div ref={tiles} className="rr-tiles" />
       <div ref={overlay} className="rr-layer" />
       <div className="rr-zoom">
-        <button type="button" className="btn" aria-label="Zoom in" onClick={() => eng?.zoomBy(1)}>+</button>
-        <button type="button" className="btn" aria-label="Zoom out" onClick={() => eng?.zoomBy(-1)}>−</button>
+        <button type="button" className="btn" aria-label={t("replay.zoomIn")} onClick={() => eng?.zoomBy(1)}>+</button>
+        <button type="button" className="btn" aria-label={t("replay.zoomOut")} onClick={() => eng?.zoomBy(-1)}>−</button>
       </div>
       <div className="rr-attr">{attribution()}</div>
     </div>

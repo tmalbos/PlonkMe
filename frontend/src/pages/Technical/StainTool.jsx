@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ErrorBox from "../../components/ErrorBox.jsx";
 import Flag from "../../components/Flag.jsx";
 import { api, errorText } from "../../lib/api.js";
+import { useI18n } from "../../lib/i18n.jsx";
 import { loadWorld } from "../Explore/geo.js";
 import { alignedProjection, bboxOf, fitProjection, shapes } from "../Explore/country/map/geoDraw.js";
 import { download, toGeoJSON } from "./export.js";
@@ -17,9 +18,9 @@ const memo = { country: "" }; // remembered while you move between pages
 
 // The three stain settings. Defaults come from the upload response (StainParams in the API).
 const TUNING = [
-  { key: "delta_e", label: "DELTA E · colour difference", min: 1, max: 40, step: 0.5, digits: 1 },
-  { key: "expansion_px", label: "EXPANSION_PX · grow into undefined", min: 0, max: 20, step: 1, digits: 0 },
-  { key: "max_classes", label: "MAX_CLASSES · stains (base not counted)", min: 1, max: 14, step: 1, digits: 0 },
+  { key: "delta_e", label: "technical.stain.tuning.deltaE", min: 1, max: 40, step: 0.5, digits: 1 },
+  { key: "expansion_px", label: "technical.stain.tuning.expansionPx", min: 0, max: 20, step: 1, digits: 0 },
+  { key: "max_classes", label: "technical.stain.tuning.maxClasses", min: 1, max: 14, step: 1, digits: 0 },
 ];
 
 // Wheel to zoom around the cursor, drag (on the caller's side) to pan. 1x is "fit".
@@ -60,25 +61,28 @@ function useViewZoom(ref, ready = true) {
 const viewStyle = (v) => ({ transform: `translate(${v.x}px, ${v.y}px) scale(${v.s})` });
 
 function ViewBar({ view, onZoom, onReset }) {
+  const { t } = useI18n();
   return <span className="st-view">
-    <button type="button" className="btn ghost" title="Zoom out" onClick={() => onZoom(1 / 1.3)}>−</button>
+    <button type="button" className="btn ghost" title={t("technical.map.zoomOut")} onClick={() => onZoom(1 / 1.3)}>−</button>
     <span className="muted">{Math.round(view.s * 100)}%</span>
-    <button type="button" className="btn ghost" title="Zoom in" onClick={() => onZoom(1.3)}>+</button>
-    <button type="button" className="btn ghost" disabled={view.s === 1 && view.x === 0 && view.y === 0} onClick={onReset}>Reset view</button>
+    <button type="button" className="btn ghost" title={t("technical.map.zoomIn")} onClick={() => onZoom(1.3)}>+</button>
+    <button type="button" className="btn ghost" disabled={view.s === 1 && view.x === 0 && view.y === 0} onClick={onReset}>{t("technical.stain.resetView")}</button>
   </span>;
 }
 
-const verdict = (c) => (c >= 0.6 ? ["good", "Map found"] : c >= 0.35 ? ["check", "Check the overlay"] : ["poor", "Not sure it's the map"]);
+const verdict = (c) => (c >= 0.6 ? ["good", "technical.stain.verdict.good"] : c >= 0.35 ? ["check", "technical.stain.verdict.check"] : ["poor", "technical.stain.verdict.poor"]);
 
 // "Outline 95% on an edge (median 0.4 px, p90 1.1 px; 6.2 px if shifted; 63% of nearby edges explained)":
 // share of the line within `tol` px of an image edge that runs the same way, how far the line is from it,
 // the same distance for the line shifted a few px (chance level), and the share of edges next to the line it explains.
-const matchText = (label, m) => {
-  let t = `${label} ${Math.round(m.precision * 100)}% on an edge (median ${m.median} px, p90 ${m.p90} px`;
-  if (m.chance_median != null) t += `; ${m.chance_median} px if shifted`;
-  t += ")";
-  if (m.reverse != null) t += ` · ${Math.round(m.reverse * 100)}% of nearby edges explained`;
-  return t;
+const matchText = (t, label, m) => {
+  let out = t("technical.stain.match.base", {
+    label, pct: Math.round(m.precision * 100), median: m.median, p90: m.p90,
+  });
+  if (m.chance_median != null) out += t("technical.stain.match.shifted", { chance: m.chance_median });
+  out += ")";
+  if (m.reverse != null) out += t("technical.stain.match.reverse", { pct: Math.round(m.reverse * 100) });
+  return out;
 };
 
 const pct = (v) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "—");
@@ -87,6 +91,7 @@ const px = (v) => (typeof v === "number" ? `${v.toFixed(2)} px` : "—");
 // The country's own outline and borders (from the app's local maps) as the base, with only the selected colours on top.
 // Both use the same projection, so they always line up. Wheel zooms, left-drag pans.
 function StainPreview({ base, name, fc }) {
+  const { t } = useI18n();
   const vp = useRef(null);
   const { view, setView, reset, zoomBy } = useViewZoom(vp);
   const pan = useRef(null);
@@ -110,13 +115,13 @@ function StainPreview({ base, name, fc }) {
   const onUp = () => { pan.current = null; };
   return <div className="sp-wrap">
     <div className="sp-bar">
-      <span className="muted">Map preview</span>
+      <span className="muted">{t("technical.stain.mapPreview")}</span>
       <ViewBar view={view} onZoom={zoomBy} onReset={reset} />
     </div>
     <div className="sp-viewport" ref={vp} onPointerDown={onDown} onPointerMove={onMove}
       onPointerUp={onUp} onPointerCancel={onUp} onContextMenu={(e) => e.preventDefault()}>
       <div className="sp-zoom" style={viewStyle(view)}>
-        <svg className="sp-svg" viewBox={`${-pad} ${-pad} ${W + pad * 2} ${H + pad * 2}`} role="img" aria-label={`Map of ${name} with the detected stains`}>
+        <svg className="sp-svg" viewBox={`${-pad} ${-pad} ${W + pad * 2} ${H + pad * 2}`} role="img" aria-label={t("technical.stain.mapAria", { name })}>
           <path className="sp-land" d={land} fillRule="evenodd" />
           {lines && <path className="sp-line" d={lines} fill="none" />}
           {feats.map((f, i) => <path key={i} className="sp-poly" d={shapes(f.geometry, project).polys} fill={f.properties.color} stroke={f.properties.color} fillRule="evenodd"><title>{f.properties.tag}</title></path>)}
@@ -127,6 +132,7 @@ function StainPreview({ base, name, fc }) {
 }
 
 export default function StainTool() {
+  const { t } = useI18n();
   const [countries, setCountries] = useState([]);
   const [country, setCountry] = useState(memo.country);
   const [url, setUrl] = useState(null);
@@ -335,41 +341,41 @@ export default function StainTool() {
   const ra = res?.fit?.regions;
   const rm = warpRes?.fit?.regions;
   const cmp = res && warpRes ? [
-    ["Outline edge", pct(res.fit.outline_match?.precision), pct(warpRes.fit.outline_match?.precision)],
-    ["Outline median", px(res.fit.outline_match?.median), px(warpRes.fit.outline_match?.median)],
-    ["Borders edge", pct(res.fit.borders_match?.precision), pct(warpRes.fit.borders_match?.precision)],
-    ["Borders median", px(res.fit.borders_match?.median), px(warpRes.fit.borders_match?.median)],
-    ["NW region edge", pct(ra?.NW?.precision), pct(rm?.NW?.precision)],
-    ["NE region edge", pct(ra?.NE?.precision), pct(rm?.NE?.precision)],
-    ["SW region edge", pct(ra?.SW?.precision), pct(rm?.SW?.precision)],
-    ["SE region edge", pct(ra?.SE?.precision), pct(rm?.SE?.precision)],
+    [t("technical.stain.metrics.outlineEdge"), pct(res.fit.outline_match?.precision), pct(warpRes.fit.outline_match?.precision)],
+    [t("technical.stain.metrics.outlineMedian"), px(res.fit.outline_match?.median), px(warpRes.fit.outline_match?.median)],
+    [t("technical.stain.metrics.bordersEdge"), pct(res.fit.borders_match?.precision), pct(warpRes.fit.borders_match?.precision)],
+    [t("technical.stain.metrics.bordersMedian"), px(res.fit.borders_match?.median), px(warpRes.fit.borders_match?.median)],
+    [t("technical.stain.metrics.nw"), pct(ra?.NW?.precision), pct(rm?.NW?.precision)],
+    [t("technical.stain.metrics.ne"), pct(ra?.NE?.precision), pct(rm?.NE?.precision)],
+    [t("technical.stain.metrics.sw"), pct(ra?.SW?.precision), pct(rm?.SW?.precision)],
+    [t("technical.stain.metrics.se"), pct(ra?.SE?.precision), pct(rm?.SE?.precision)],
   ] : [];
 
   return <div className="tp st">
     <div className="tp-side">
-      <FileDropPanel title="Map screenshot" accept="image/*" loading={loading} upload={upload}
+      <FileDropPanel title={t("technical.stain.screenshotTitle")} accept="image/*" loading={loading} upload={upload}
         value={up ? `${up.width}×${up.height} px` : ""} placeholder="C:\maps\screenshot.png" />
 
-      <h3>Country</h3>
+      <h3>{t("technical.shared.country")}</h3>
       <div className="tp-row">
         {country && <Flag code={country} width={28} />}
-        <select aria-label="Country" value={country} onChange={(e) => setCountry(e.target.value)}>
-          <option value="">Pick the country on the image</option>
+        <select aria-label={t("technical.shared.country")} value={country} onChange={(e) => setCountry(e.target.value)}>
+          <option value="">{t("technical.stain.countryPlaceholder")}</option>
           {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
         </select>
       </div>
 
-      {up && <section className="st-warp" aria-label="Stain tuning">
+      {up && <section className="st-warp" aria-label={t("technical.stain.tuning.title")}>
         <div className="st-warp-head">
-          <h3>Stain tuning</h3>
-          <span className="muted">{busy ? "Computing…" : "Live"}</span>
+          <h3>{t("technical.stain.tuning.title")}</h3>
+          <span className="muted">{busy ? t("technical.shared.computing") : t("technical.stain.tuning.live")}</span>
         </div>
-        <p className="muted">Only the stain step is recomputed; the map fit is reused.</p>
+        <p className="muted">{t("technical.stain.tuning.hint")}</p>
         <div className="st-warp-grid">
           {TUNING.map((item) => {
             const value = tune[item.key] ?? item.min;
             return <label key={item.key}>
-              <span>{item.label}</span>
+              <span>{t(item.label)}</span>
               <span className="st-step">
                 <button type="button" className="btn ghost" title={`−${item.step}`}
                   onClick={() => bumpTune(item.key, -item.step, item.min, item.max)}>−</button>
@@ -378,40 +384,40 @@ export default function StainTool() {
                   onClick={() => bumpTune(item.key, item.step, item.min, item.max)}>+</button>
               </span>
               <input type="range" min={item.min} max={item.max} step={item.step} value={value}
-                onChange={(e) => setTune((t) => ({ ...t, [item.key]: Number(e.target.value) }))} />
+                onChange={(e) => setTune((tune) => ({ ...tune, [item.key]: Number(e.target.value) }))} />
             </label>;
           })}
         </div>
       </section>}
 
       {res && <>
-        <h3>Debug</h3>
+        <h3>{t("technical.stain.debug")}</h3>
         <label className="tp-chk"><input type="checkbox" checked={dbg} onChange={(e) => setDbg(e.target.checked)} />
-          <i className="st-sw" style={{ background: "#00e5ff" }} />Show the edges the fit sees</label>
-        <h3>Colours found</h3>
-        {noColours ? <p className="muted">No colours found inside the map.</p> : <div className="tp-tags">
+          <i className="st-sw" style={{ background: "#00e5ff" }} />{t("technical.stain.showEdges")}</label>
+        <h3>{t("technical.stain.colours")}</h3>
+        {noColours ? <p className="muted">{t("technical.stain.noColours")}</p> : <div className="tp-tags">
           {res.classes.map((c) => <label className="tp-tag" key={c.hex} title={c.hex}>
             <input type="checkbox" checked={on(c.hex)} onChange={() => setPick((o) => ({ ...o, [c.hex]: !on(c.hex) }))} />
             <i style={{ background: c.hex }} /><span>{c.tag}</span><span className="muted">{Math.round(c.share * 100)}%</span>
           </label>)}
         </div>}
-        <h3>Export</h3>
+        <h3>{t("technical.shared.export")}</h3>
         <div className="tp-row">
           <button type="button" className="btn ghost" disabled={!fc}
-            onClick={() => download(new Blob([toGeoJSON(fc)], { type: "application/geo+json" }), `${country}-stain.geojson`)}>GeoJSON</button>
+            onClick={() => download(new Blob([toGeoJSON(fc)], { type: "application/geo+json" }), `${country}-stain.geojson`)}>{t("technical.export.geojson")}</button>
         </div>
       </>}
     </div>
 
     <div className="tp-main">
       {err && <ErrorBox message={err} />}
-      {!up && <p className="muted">Load a screenshot and pick the country. The map is found automatically; draw a box on the image only if it picks the wrong thing.</p>}
+      {!up && <p className="muted">{t("technical.stain.empty")}</p>}
       {up && url && <div className="st-grid">
         <div className="st-left">
           <div className={`st-stage ${warpMode ? "warp" : ""}`} ref={stage} onPointerDown={onDown}
             onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onContextMenu={(e) => e.preventDefault()}>
             <div className="st-zoom" style={viewStyle(view)}>
-              <img src={url} alt="Uploaded map screenshot" draggable={false} />
+              <img src={url} alt={t("technical.stain.uploadAlt")} draggable={false} />
               {dbg && res?.debug && <img className="st-dbg" src={res.debug.edges} alt="" draggable={false} />}
               {res && <svg className="st-ov" viewBox={`0 0 ${res.size[0]} ${res.size[1]}`} preserveAspectRatio="none" aria-hidden="true">
                 <g transform={warpXf}>
@@ -423,97 +429,96 @@ export default function StainTool() {
           </div>
           {det && det.found != null && <p className="st-detect">
             {det.found
-              ? <><b className="yes">Map detected</b></>
-              : <><b className="no">No map detected</b> <span className="muted">· {det.ms} ms. Matching is skipped; draw a box around the map to search anyway.</span></>}
+              ? <><b className="yes">{t("technical.stain.detected")}</b></>
+              : <><b className="no">{t("technical.stain.notDetected")}</b> <span className="muted">{t("technical.stain.notDetectedHint", { ms: det.ms })}</span></>}
           </p>}
           <div className="st-bar">
-            <button type="button" className="btn ghost" disabled={!crop} onClick={() => setCrop(null)}>Auto (search the whole image)</button>
+            <button type="button" className="btn ghost" disabled={!crop} onClick={() => setCrop(null)}>{t("technical.stain.auto")}</button>
             <button type="button" className="btn ghost" aria-pressed={warpMode} disabled={!res}
-              onClick={toggleWarp}>{warpMode ? "Manual warp: on" : "Manual warp"}</button>
+              onClick={toggleWarp}>{warpMode ? t("technical.stain.manualWarpOn") : t("technical.stain.manualWarp")}</button>
             <ViewBar view={view} onZoom={zoomView} onReset={resetView} />
-            {res && <span className="st-legend"><span><i />Country outline, placed</span>{res.fit.borders != null && <span><i className="b" />Known admin borders</span>}</span>}
+            {res && <span className="st-legend"><span><i />{t("technical.stain.legendOutline")}</span>{res.fit.borders != null && <span><i className="b" />{t("technical.stain.legendBorders")}</span>}</span>}
           </div>
-          <p className="st-hint muted">Wheel to zoom · right-drag to pan{warpMode ? " · drag the outline to move it" : ""}</p>
+          <p className="st-hint muted">{t("technical.stain.hint")}{warpMode ? t("technical.stain.hintWarp") : ""}</p>
           <div className="st-status">
-            {noMap ? <span className="muted">No map in this image, so there is nothing to match. Draw a box around it to try anyway.</span>
-              : !country ? <span className="muted">Pick the country to match against.</span>
-              : busy ? <span className="muted">Computing…</span>
-              : res ? <span><b className={vk}>{vl}</b>
+            {noMap ? <span className="muted">{t("technical.stain.noMap")}</span>
+              : !country ? <span className="muted">{t("technical.stain.pickCountry")}</span>
+              : busy ? <span className="muted">{t("technical.shared.computing")}</span>
+              : res ? <span><b className={vk}>{t(vl)}</b>
                 {res.fit.outline_match
-                  ? <> · {matchText("Outline", res.fit.outline_match)}{res.fit.borders_match && <> · {matchText("Regions", res.fit.borders_match)}</>}</>
-                  : <> · outline {Math.round(res.fit.outline * 100)}%{res.fit.borders != null && ` · borders ${Math.round(res.fit.borders * 100)}%`}</>}
-                {" "}· {res.fit.projection} · aspect {res.fit.aspect.toFixed(2)}
-                {Math.abs(res.fit.rotation_deg) >= 0.1 && ` · rotated ${res.fit.rotation_deg}°`}
-                {Math.abs(res.fit.skew_deg) >= 0.1 && ` · skew ${res.fit.skew_deg}°`}
-                {res.fit.confidence < 0.35 && <span className="muted"> · draw a box around the map to help the search</span>}</span> : null}
+                  ? <>{matchText(t, t("technical.stain.match.outline"), res.fit.outline_match)}{res.fit.borders_match && <>{matchText(t, t("technical.stain.match.regions"), res.fit.borders_match)}</>}</>
+                  : <>{t("technical.stain.status.outline", { pct: Math.round(res.fit.outline * 100) })}{res.fit.borders != null && t("technical.stain.status.borders", { pct: Math.round(res.fit.borders * 100) })}</>}
+                {t("technical.stain.status.aspect", { projection: res.fit.projection, aspect: res.fit.aspect.toFixed(2) })}
+                {Math.abs(res.fit.rotation_deg) >= 0.1 && t("technical.stain.status.rotated", { deg: res.fit.rotation_deg })}
+                {Math.abs(res.fit.skew_deg) >= 0.1 && t("technical.stain.status.skew", { deg: res.fit.skew_deg })}
+                {res.fit.confidence < 0.35 && <span className="muted">{t("technical.stain.status.drawBox")}</span>}</span> : null}
           </div>
 
-          {res && <section className="st-warp" aria-label="Manual fit">
+          {res && <section className="st-warp" aria-label={t("technical.stain.manualFit.title")}>
             <div className="st-warp-head">
-              <h3>Manual fit</h3>
+              <h3>{t("technical.stain.manualFit.title")}</h3>
               <button type="button" className="btn ghost" aria-pressed={warpMode} onClick={toggleWarp}>
-                {warpMode ? "Warp on" : "Try a manual warp"}</button>
+                {warpMode ? t("technical.stain.manualFit.warpOn") : t("technical.stain.manualFit.try")}</button>
             </div>
-            {!warpMode && <p className="muted">Move and scale the placed outline by hand. It applies an extra independent X/Y scale and
-              translation on top of the automatic fit, and rescoring tells us whether the search or the metric is at fault.</p>}
+            {!warpMode && <p className="muted">{t("technical.stain.manualFit.hint")}</p>}
             {warpMode && <>
               <div className="st-warp-grid">
                 <label>
-                  <span>Scale X</span>
+                  <span>{t("technical.stain.manualFit.scaleX")}</span>
                   <span className="st-step">
-                    <button type="button" className="btn ghost" title="0.1% smaller" onClick={() => bump("sx", -0.001, 0.7, 1.4)}>−</button>
+                    <button type="button" className="btn ghost" title={t("technical.stain.manualFit.smaller")} onClick={() => bump("sx", -0.001, 0.7, 1.4)}>−</button>
                     <b>{(warp.sx * 100).toFixed(1)}%</b>
-                    <button type="button" className="btn ghost" title="0.1% larger" onClick={() => bump("sx", 0.001, 0.7, 1.4)}>+</button>
+                    <button type="button" className="btn ghost" title={t("technical.stain.manualFit.larger")} onClick={() => bump("sx", 0.001, 0.7, 1.4)}>+</button>
                   </span>
                   <input type="range" min={0.7} max={1.4} step={0.001} value={warp.sx}
                     onChange={(e) => setWarp((w) => ({ ...w, sx: Number(e.target.value) }))} />
                 </label>
                 <label>
-                  <span>Scale Y</span>
+                  <span>{t("technical.stain.manualFit.scaleY")}</span>
                   <span className="st-step">
-                    <button type="button" className="btn ghost" title="0.1% smaller" onClick={() => bump("sy", -0.001, 0.7, 1.4)}>−</button>
+                    <button type="button" className="btn ghost" title={t("technical.stain.manualFit.smaller")} onClick={() => bump("sy", -0.001, 0.7, 1.4)}>−</button>
                     <b>{(warp.sy * 100).toFixed(1)}%</b>
-                    <button type="button" className="btn ghost" title="0.1% larger" onClick={() => bump("sy", 0.001, 0.7, 1.4)}>+</button>
+                    <button type="button" className="btn ghost" title={t("technical.stain.manualFit.larger")} onClick={() => bump("sy", 0.001, 0.7, 1.4)}>+</button>
                   </span>
                   <input type="range" min={0.7} max={1.4} step={0.001} value={warp.sy}
                     onChange={(e) => setWarp((w) => ({ ...w, sy: Number(e.target.value) }))} />
                 </label>
                 <label>
-                  <span>Shift X</span>
+                  <span>{t("technical.stain.manualFit.shiftX")}</span>
                   <span className="st-step">
-                    <button type="button" className="btn ghost" title="0.1 px left" onClick={() => bump("dx", -0.1, -dxMax, dxMax)}>−</button>
+                    <button type="button" className="btn ghost" title={t("technical.stain.manualFit.left")} onClick={() => bump("dx", -0.1, -dxMax, dxMax)}>−</button>
                     <b>{shift(warp.dx)}</b>
-                    <button type="button" className="btn ghost" title="0.1 px right" onClick={() => bump("dx", 0.1, -dxMax, dxMax)}>+</button>
+                    <button type="button" className="btn ghost" title={t("technical.stain.manualFit.right")} onClick={() => bump("dx", 0.1, -dxMax, dxMax)}>+</button>
                   </span>
                   <input type="range" min={-dxMax} max={dxMax} step={0.1} value={warp.dx}
                     onChange={(e) => setWarp((w) => ({ ...w, dx: Number(e.target.value) }))} />
                 </label>
                 <label>
-                  <span>Shift Y</span>
+                  <span>{t("technical.stain.manualFit.shiftY")}</span>
                   <span className="st-step">
-                    <button type="button" className="btn ghost" title="0.1 px up" onClick={() => bump("dy", -0.1, -dyMax, dyMax)}>−</button>
+                    <button type="button" className="btn ghost" title={t("technical.stain.manualFit.up")} onClick={() => bump("dy", -0.1, -dyMax, dyMax)}>−</button>
                     <b>{shift(warp.dy)}</b>
-                    <button type="button" className="btn ghost" title="0.1 px down" onClick={() => bump("dy", 0.1, -dyMax, dyMax)}>+</button>
+                    <button type="button" className="btn ghost" title={t("technical.stain.manualFit.down")} onClick={() => bump("dy", 0.1, -dyMax, dyMax)}>+</button>
                   </span>
                   <input type="range" min={-dyMax} max={dyMax} step={0.1} value={warp.dy}
                     onChange={(e) => setWarp((w) => ({ ...w, dy: Number(e.target.value) }))} />
                 </label>
               </div>
               <div className="st-warp-actions">
-                <button type="button" className="btn ghost" onClick={() => setWarp({ sx: 1, sy: 1, dx: 0, dy: 0 })}>Reset warp</button>
+                <button type="button" className="btn ghost" onClick={() => setWarp({ sx: 1, sy: 1, dx: 0, dy: 0 })}>{t("technical.stain.manualFit.reset")}</button>
                 <button type="button" className="btn ghost" disabled={scanBusy || !res?.fit?.box}
-                  title="Absolute grid: Scale X/Y 98–102%, Shift X/Y −2..+2, step 0.1; 2,825,761 configurations, about 13 minutes"
-                  onClick={scanReport}>{scanBusy ? "Scanning absolute ±2%…" : "Download absolute ±2% scan"}</button>
-                {warpBusy ? <span className="muted">Scoring…</span> : warpRes ? <span className="muted">Scored</span> : null}
+                  title={t("technical.stain.manualFit.scanTitle")}
+                  onClick={scanReport}>{scanBusy ? t("technical.stain.manualFit.scanning") : t("technical.stain.manualFit.scan")}</button>
+                {warpBusy ? <span className="muted">{t("technical.stain.manualFit.scoring")}</span> : warpRes ? <span className="muted">{t("technical.stain.manualFit.scored")}</span> : null}
               </div>
               {scanErr && <p className="st-warn">{scanErr}</p>}
-              {scanBusy && <p className="muted">Building the full grid. Keep this tab open; it can take several minutes.</p>}
+              {scanBusy && <p className="muted">{t("technical.stain.manualFit.scanHint")}</p>}
               {warpErr && <p className="st-warn">{warpErr}</p>}
               {!!cmp.length && <table className="st-cmp">
-                <thead><tr><th>Metric</th><th>Auto</th><th>Manual</th></tr></thead>
+                <thead><tr><th>{t("technical.stain.table.metric")}</th><th>{t("technical.stain.table.auto")}</th><th>{t("technical.stain.table.manual")}</th></tr></thead>
                 <tbody>{cmp.map(([label, a, m]) => <tr key={label}><td>{label}</td><td>{a}</td><td>{m}</td></tr>)}</tbody>
               </table>}
-              <p className="muted">Only the outline is rescored; the stains and GeoJSON still use the automatic fit.</p>
+              <p className="muted">{t("technical.stain.manualFit.rescoreHint")}</p>
             </>}
           </section>}
         </div>
