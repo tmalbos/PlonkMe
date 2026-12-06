@@ -264,6 +264,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
       relations,
       files,
       remove: removedKinds(files),
+      map_only: scope === "reg" && !isImage,
     };
   };
 

@@ -5,9 +5,10 @@ The editor used to compute them in the browser; the backend owns the rule now.
 """
 
 import json
+import math
 
 from src.explore.country_clues.clues import STAGING
-from src.explore.country_clues.edit_mode.auto_fillers.ease import count_concepts, ease
+from src.explore.country_clues.edit_mode.auto_fillers.ease import _rate, count_concepts, ease
 from src.explore.country_clues.edit_mode.auto_fillers.frequency import frequency
 from src.explore.country_clues.edit_mode.auto_fillers.reliability import reliability
 
@@ -47,6 +48,7 @@ def auto_ratings(
     relations=(),
     stats: dict | None = None,
     from_mapmaking: bool = False,
+    map_only: bool = False,
 ) -> dict[str, str]:
     """{frequency, ease, reliability} for a new clue, the same values the editor shows."""
     out = {"frequency": "", "ease": "", "reliability": ""}
@@ -55,7 +57,9 @@ def auto_ratings(
     regional = scope == "reg"
 
     concepts = count_concepts(info)
-    if concepts:
+    if map_only and stats and stats["polygons"]:
+        out["ease"] = _rate(10 - math.log2(stats["polygons"]))
+    elif concepts:
         out["ease"] = ease(
             concepts=concepts,
             similar=similar,
@@ -64,7 +68,11 @@ def auto_ratings(
             shades=stats["shades"] if stats else None,
         )
 
-    if not regional:
+    groups = stats.get("group_components") if stats and map_only else None
+    if groups:
+        scores = [int(reliability(regional=True, components=c)) for c in groups]
+        out["reliability"] = str(sum(scores) // len(scores))
+    elif not regional:
         out["reliability"] = reliability(regional=False, same_as=same_as)
     else:
         out["reliability"] = reliability(

@@ -279,7 +279,7 @@ def _process_geo(
             cols.get("extra_blur"),
             cols.get("extra_max_height"),
         ),
-        "stats": region_stats(parts, shades, kind),  # pre-fills the ratings of a new clue
+        "stats": region_stats(parts, shades, kind, cols.get("name")),  # pre-fills the ratings
     }
 
 
@@ -314,16 +314,24 @@ def _sample(part) -> np.ndarray:
     return shapely.get_coordinates(shapely.line_interpolate_point(line, at))
 
 
-def region_stats(parts: np.ndarray, shades: np.ndarray, kind: str) -> dict | None:
+def _components(parts: np.ndarray, kind: str) -> list:
+    merged = parts if kind == "points" else shapely.buffer(parts, MERGE_TOL_DEG)
+    return [c for c in shapely.get_parts(shapely.union_all(merged)) if not c.is_empty]
+
+
+def region_stats(parts: np.ndarray, shades: np.ndarray, kind: str, names=None) -> dict | None:
     if not len(parts):
         return None
-    merged = parts if kind == "points" else shapely.buffer(parts, MERGE_TOL_DEG)
-    comps = [c for c in shapely.get_parts(shapely.union_all(merged)) if not c.is_empty]
+    comps = _components(parts, kind)
     if not comps:
         return None
     step = max(1, len(comps) // MAX_COMPONENTS)
     spreads = [_mean_pairwise(_km(_sample(c))) for c in comps[::step]]
+    groups = None
+    if names is not None:
+        groups = [len(_components(parts[names == n], kind)) for n in dict.fromkeys(names)]
     return {
+        "group_components": groups,
         "polygons": len(parts) if kind == "polygons" else 0,
         "shades": len(np.unique(shades)) if len(shades) else 0,
         "components": len(comps),

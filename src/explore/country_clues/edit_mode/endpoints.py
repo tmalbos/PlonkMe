@@ -337,6 +337,7 @@ def add_clue(cc: str, body: ClueBody, request: Request):
         relations=body.relations,
         stats=stats,
         from_mapmaking=from_mapmaking,
+        map_only=body.scope == "reg" and "image" not in body.files,
     )
     frequency = _filled(body.frequency, auto["frequency"])
     ease = _filled(body.ease, auto["ease"])
@@ -461,6 +462,7 @@ class PreviewBody(BaseModel):
     relations: list[RelationIn] = []
     files: dict[str, str] = {}  # kind -> staging token
     remove: list[str] = []  # kinds of the clue's own files to delete
+    map_only: bool = False  # regional clue without a photo: rated from its areas, not its text
 
 
 @router.post("/clues/{cc}/preview")
@@ -480,6 +482,7 @@ def preview_clue(cc: str, body: PreviewBody, request: Request):
         relations=body.relations,
         stats=stats,
         from_mapmaking=from_mapmaking,
+        map_only=body.map_only,
     )
     sent = {"frequency": body.frequency, "ease": body.ease, "reliability": body.reliability}
     ratings = {k: str(v) if v is not None else auto[k] for k, v in sent.items()}
