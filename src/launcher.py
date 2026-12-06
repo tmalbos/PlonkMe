@@ -4,9 +4,11 @@ Used by the desktop shortcut. It runs without a console window (pythonw), so whe
 the output goes to data/app.log instead.
 """
 
+import json
 import os
 import socket
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -36,16 +38,54 @@ def _running() -> bool:
         return s.connect_ex((HOST, PORT)) == 0
 
 
-def _open_when_up() -> None:
+def _wait_for(path: str) -> bool:
+    """True once the app answers 200 on that path (/api/health: up, /api/ready: everything loaded)."""
     deadline = time.time() + WAIT_S
     while time.time() < deadline:
         try:
-            with urllib.request.urlopen(f"{URL}/api/health", timeout=2) as r:
+            with urllib.request.urlopen(f"{URL}{path}", timeout=2) as r:
                 if r.status == 200:
-                    webbrowser.open(URL)
-                    return
+                    return True
         except OSError:
-            time.sleep(0.5)
+            pass
+        time.sleep(0.5)
+    return False
+
+
+def _first_run_clues() -> None:
+    """Load the clues chosen in the installer (data/first_run.json), once, before the browser opens."""
+    flag = ROOT / "data" / "first_run.json"
+    if not flag.is_file():
+        return
+    try:
+        from src import setup_data
+
+        source = json.loads(flag.read_text(encoding="utf-8"))["clues"]
+        if not _wait_for("/api/ready"):
+            msg = "the app did not finish starting"
+            raise RuntimeError(msg)
+        with tempfile.TemporaryDirectory(prefix="plonkme-") as tmp:
+            pack = setup_data.fetch_cluepack(source, Path(tmp))
+            req = urllib.request.Request(
+                f"{URL}/api/clue-pack/import",
+                data=pack.read_bytes(),
+                method="POST",
+                headers={"Content-Type": "application/octet-stream"},
+            )
+            with urllib.request.urlopen(req, timeout=3600) as r:
+                print("Clue pack imported:", r.read().decode(), flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(
+            f"Could not load the first clues: {e} Use Import on the world map instead.", flush=True
+        )
+    finally:
+        flag.unlink(missing_ok=True)
+
+
+def _open_when_up() -> None:
+    if _wait_for("/api/health"):
+        _first_run_clues()
+        webbrowser.open(URL)
 
 
 def main() -> None:
