@@ -2552,66 +2552,6 @@ def _import_fill_source(ds: dict, raw: bytes, filename: str) -> dict:
     return {"name": filename, "kind": kind, "count": len(geoms)}
 
 
-def _unnamed_source(ds: dict, data: dict, levels: list[int]) -> dict:
-    """What the imported fill source holds for each level's "Unnamed" polygons: the points inside them, or the
-    polygons that lie mostly (MOSTLY_INSIDE) inside them.
-    """
-    src = ds.get("fill_source")
-    if src is None:
-        raise HTTPException(422, "Import a fill source first.")
-    geoms, names = src["geoms"], src["names"]
-    points = src["kind"] == "points"
-    parts, owner = shapely.get_parts(geoms, return_index=True) if points else (None, None)
-    tree = None if points else shapely.STRtree(geoms)
-    feats = []
-    with _LAND:
-        for level in levels:
-            if level not in data["by_level"]:
-                continue
-            item = _current(data, level)
-            gaps = [
-                g for g, p in zip(item["geoms"], item["props"], strict=True) if p.get("unnamed")
-            ]
-            if not gaps:
-                continue
-            area = shapely.union_all(gaps)
-            shapely.prepare(area)
-            found = []  # (geometry, source index, share inside)
-            if points:
-                inside = shapely.contains_xy(area, shapely.get_x(parts), shapely.get_y(parts))
-                found = [(parts[i], int(owner[i]), None) for i in np.flatnonzero(inside).tolist()]
-            else:
-                cand = tree.query(area, predicate="intersects")
-                whole = np.asarray(shapely.contains(area, geoms[cand]), dtype=bool)
-                for i, full in zip(cand.tolist(), whole.tolist(), strict=True):
-                    g = geoms[i]
-                    if g.area <= 0:
-                        continue
-                    share = 1.0
-                    if not full:  # only the part of the unnamed area around this polygon is cut (a big one is very slow)
-                        local = shapely.clip_by_rect(area, *g.bounds)
-                        share = _safe(shapely.intersection, g, local).area / g.area
-                    if share >= MOSTLY_INSIDE:
-                        found.append((g, i, round(share, 3)))
-            for g, i, share in found:
-                label = names[i] or f"{src['kind']} {i + 1}"
-                feats.append(
-                    {
-                        "type": "Feature",
-                        "properties": {
-                            "name": label,
-                            "level": level,
-                            "tag": f"ADM{level} · {label}",
-                            "color": "#ffd23f",
-                            "shade": 0,
-                            **({"share": share} if share is not None else {}),
-                        },
-                        "geometry": json.loads(shapely.to_geojson(g)),
-                    }
-                )
-    return {"type": "FeatureCollection", "features": feats}
-
-
 @router.post("/technical/pbf/fill-source")
 async def fill_source_pbf(request: Request, token: str, filename: str = "source.json"):
     """A file of only polygons or only points to fill the unnamed polygons with."""
@@ -2620,14 +2560,6 @@ async def fill_source_pbf(request: Request, token: str, filename: str = "source.
     if not raw:
         raise HTTPException(422, "Empty file")
     return await run_in_threadpool(_import_fill_source, ds, raw, filename)
-
-
-@router.post("/technical/pbf/unnamed-source")
-async def unnamed_source_pbf(body: ExtractBody):
-    """The imported fill source that lies inside an "Unnamed" polygon of the chosen levels."""
-    ds = _dataset(body.token)
-    data = await run_in_threadpool(_load, ds, body.country)
-    return await run_in_threadpool(_unnamed_source, ds, data, _levels(body.levels))
 
 
 def _expand_gap(part, owners: dict[int, object]) -> dict[int, object]:
@@ -2836,9 +2768,144 @@ def _expand_source(data: dict, levels: list[int]) -> list[int]:
     return changed
 
 
+def _split_by_points(region, seeds: np.ndarray) -> list:
+    """Bounded Voronoi of `region` (lon/lat) around `seeds` (n x 2, lon/lat): one cell per seed, cut to the region
+    (None when a seed gets nothing). src/maps/voronoi.py works in drawing units, so, as in _expand_gap, it runs on a
+    copy scaled to about 1000 units across, with its outline simplified.
+    """
+    from shapely.affinity import affine_transform
+
+    from src.maps.voronoi import voronoi_cells_in_boundary
+
+    x0, y0, x1, y1 = region.bounds
+    kx = max(math.cos(math.radians((y0 + y1) / 2)), 1e-6)
+    k = 1000 / max((x1 - x0) * kx, y1 - y0, 1e-9)
+    fwd = [kx * k, 0, 0, k, -x0 * kx * k, -y0 * k]
+    back = [1 / (kx * k), 0, 0, 1 / k, x0, y0]
+    wide = shapely.buffer(
+        shapely.simplify(affine_transform(region, fwd), 0.5), 1.0, join_style="mitre"
+    )
+    scaled = [((x - x0) * kx * k, (y - y0) * k) for x, y in seeds.tolist()]
+    out = []
+    for cell in voronoi_cells_in_boundary(scaled, wide):
+        if cell is None or cell.is_empty:
+            out.append(None)
+        else:
+            out.append(_polys(_safe(shapely.intersection, affine_transform(cell, back), region)))
+    return out
+
+
+def _apply_points(
+    ds: dict, data: dict, levels: list[int], contain: dict[int, int | None]
+) -> list[int]:
+    """Fill the "Unnamed" polygons of each level from the imported points. Every point becomes a polygon with a
+    bounded Voronoi inside the unnamed part of the polygon that holds it (a polygon of the level chosen in `contain`),
+    so a polygon never spreads past its container. No level chosen = the whole unnamed polygon.
+    Returns the levels that changed (one undo snapshot each).
+    """
+    src = ds.get("fill_source")
+    if src is None or src["kind"] != "points":
+        raise HTTPException(422, "Import a points file first.")
+    parts, owner = shapely.get_parts(src["geoms"], return_index=True)
+    px, py = shapely.get_x(parts), shapely.get_y(parts)
+    names = src["names"]
+    changed: list[int] = []
+    with _LAND:
+        for level in levels:
+            if level not in data["by_level"]:
+                continue
+            item = _current(data, level)
+            todo = [i for i, p in enumerate(item["props"]) if p.get("unnamed")]
+            if not todo:
+                continue
+            holder = contain.get(level)
+            holders = None
+            if holder in data["by_level"] and holder != level:
+                holders = _current(data, holder)["geoms"]
+            htree = shapely.STRtree(holders) if holders is not None else None
+            out = list(item["geoms"])
+            added: dict[int, list] = {}
+            drop: set[int] = set()
+            for i in todo:
+                gap = out[i]
+                regions: list = []
+                if holders is None:
+                    regions.append(gap)
+                else:
+                    for h in sorted(htree.query(gap, predicate="intersects").tolist()):
+                        local = shapely.clip_by_rect(gap, *holders[h].bounds)
+                        r = _polys(_safe(shapely.intersection, holders[h], local))
+                        if r is not None and regions:
+                            near = [q for q in regions if q.intersects(r)]
+                            if (
+                                near
+                            ):  # containers that overlap each other: the first one keeps the area
+                                r = _polys(_safe(shapely.difference, r, shapely.union_all(near)))
+                        if r is not None and r.area >= MIN_PIECE:
+                            regions.append(r)
+                pieces: list[tuple[int, object]] = []
+                for region in regions:
+                    x0, y0, x1, y1 = region.bounds
+                    hit = np.flatnonzero((px >= x0) & (px <= x1) & (py >= y0) & (py <= y1))
+                    if not len(hit):
+                        continue
+                    shapely.prepare(region)
+                    hit = hit[shapely.contains_xy(region, px[hit], py[hit])]
+                    if not len(hit):
+                        continue
+                    cells = _split_by_points(region, np.column_stack([px[hit], py[hit]]))
+                    pieces.extend(
+                        (int(owner[k]), c)
+                        for k, c in zip(hit.tolist(), cells, strict=True)
+                        if c is not None
+                    )
+                if not pieces:
+                    continue
+                for si, q in pieces:
+                    added.setdefault(si, []).append(q)
+                left = _safe(shapely.difference, gap, shapely.union_all([q for _, q in pieces]))
+                rest = [
+                    q
+                    for q in shapely.get_parts(left)
+                    if q.geom_type == "Polygon" and q.area >= MIN_PIECE
+                ]
+                if rest:
+                    out[i] = rest[0] if len(rest) == 1 else shapely.multipolygons(rest)
+                else:
+                    drop.add(i)
+            if not added:
+                continue
+            _snapshot(data, level, item)
+            keep = [i for i in range(len(out)) if i not in drop]
+            props = [item["props"][i] for i in keep]
+            new = [out[i] for i in keep]
+            for si in sorted(added):
+                g = _polys(shapely.union_all(added[si]))
+                if g is not None:
+                    props.append(
+                        {
+                            "name": names[si] or f"points {si + 1}",
+                            "admin_level": level,
+                            "osm_id": "",
+                            "iso": "",
+                            "from_file": True,
+                        }
+                    )
+                    new.append(g)
+            arr = np.empty(len(new), dtype=object)
+            arr[:] = new
+            data["land"][level] = {"props": props, "geoms": arr}
+            _drop_preview(data, level)
+            changed.append(level)
+    return changed
+
+
 class ApplySourceBody(CountryBody):
     levels: list[int] = Field(default_factory=list)
     expand: bool = False  # False: put the imported polygons in the gaps. True: give them the land left empty next to them.
+    contain: dict[int, int | None] = Field(
+        default_factory=dict
+    )  # points file: level -> level whose polygons hold its points
 
 
 @router.post("/technical/pbf/apply-source")
@@ -2847,6 +2914,9 @@ async def apply_source_pbf(body: ApplySourceBody):
     ds = _dataset(body.token)
     data = await run_in_threadpool(_load, ds, body.country)
     levels = _levels(body.levels)
+    src = ds.get("fill_source")
+    if src is not None and src["kind"] == "points":
+        return {"levels": await run_in_threadpool(_apply_points, ds, data, levels, body.contain)}
     if body.expand:
         return {"levels": await run_in_threadpool(_expand_source, data, levels)}
     return {"levels": await run_in_threadpool(_apply_source, ds, data, levels)}

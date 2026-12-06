@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ErrorBox from "../../components/ErrorBox.jsx";
 import StatusIcon from "../../components/StatusIcon.jsx";
 import { api, errorText } from "../../lib/api.js";
+import ContainDialog from "./ContainDialog.jsx";
 import { useI18n } from "../../lib/i18n.jsx";
 import ExportDialog from "./ExportDialog.jsx";
 import ExtractPanel, { MODES } from "./ExtractPanel.jsx";
@@ -58,6 +59,7 @@ export default function AdminExtractor() {
   const [applying, setApplying] = useState(false);
   const [srcFile, setSrcFile] = useState(null); // { name, kind, count } of the imported fill source
   const [srcLoading, setSrcLoading] = useState(false);
+  const [pointsAsk, setPointsAsk] = useState(false);
   const [over, setOver] = useState(false);
   const [err, setErr] = useState("");
   const [ver, setVer] = useState(0);
@@ -105,6 +107,7 @@ export default function AdminExtractor() {
       const f = await r.json();
       setSrcFile(f);
       if (f.kind === "polygons") await runSource(false);
+      else setPointsAsk(true);
     } catch (e) { setErr(e.message); } finally { setSrcLoading(false); }
   };
 
@@ -157,8 +160,8 @@ export default function AdminExtractor() {
   }, [ds, country, levels, pct, ver]);
 
   // Imported polygons: step false puts them in the unnamed gaps (on upload), step true expands them with Voronoi (button).
-  const runSource = async (step) => {
-    const r = await api("/technical/pbf/apply-source", { method: "POST", body: { token: ds.token, country, levels, expand: step } });
+  const runSource = async (step, contain) => {
+    const r = await api("/technical/pbf/apply-source", { method: "POST", body: { token: ds.token, country, levels, expand: step, contain } });
     if (!step && !r.levels.length) setErr(t("technical.admin.noGapMatch"));
     for (const l of r.levels) {
       const key = `${ds.token}|${country}|${l}|${pct}`;
@@ -516,6 +519,8 @@ export default function AdminExtractor() {
 
     <div className="tp-main">
       {exportOpen && info && <ExportDialog ds={ds} levels={info.levels} selected={levels} onClose={() => setExportOpen(false)} onExport={exportTopo} />}
+      {pointsAsk && info && <ContainDialog levels={[...new Set(unnamed.map((p) => p.admin_level))].sort((a, b) => a - b)} info={info.levels}
+        onClose={() => setPointsAsk(false)} onConfirm={(contain) => runSource(false, contain).then(() => setPointsAsk(false))} />}
       {err && <ErrorBox message={err} />}
       {admin && (extracting || busy) && <p className="muted" role="status"><StatusIcon kind="wait" />{extracting ? t("technical.admin.buildingThis") : t("technical.admin.loadingLevel")}</p>}
       {admin && ds && country && <PolyMap features={fc} fitKey={fc ? `${ds.token}|${country}` : null} onPick={onPick} selected={sel} marked={marks} focus={focus} />}

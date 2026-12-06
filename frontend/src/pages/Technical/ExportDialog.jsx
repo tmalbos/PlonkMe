@@ -6,7 +6,7 @@ const MAX_ADM = 5; // no country has more official levels than this
 
 /** OSM admin_level -> suggested ADM number. Walking from the coarsest level, a level gets the next ADM number only
  *  when it has more polygons than any level before it; otherwise it shares the previous number. Capped at MAX_ADM. */
-function suggestAdm(levels) {
+export function suggestAdm(levels) {
   const out = {};
   let biggest = 0;
   let adm = -1;
