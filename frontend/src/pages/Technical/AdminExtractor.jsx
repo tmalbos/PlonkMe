@@ -160,8 +160,8 @@ export default function AdminExtractor() {
   }, [ds, country, levels, pct, ver]);
 
   // Imported polygons: step false puts them in the unnamed gaps (on upload), step true expands them with Voronoi (button).
-  const runSource = async (step, contain) => {
-    const r = await api("/technical/pbf/apply-source", { method: "POST", body: { token: ds.token, country, levels, expand: step, contain } });
+  const runSource = async (step, contain, nameField) => {
+    const r = await api("/technical/pbf/apply-source", { method: "POST", body: { token: ds.token, country, levels, expand: step, contain, name_field: nameField || undefined } });
     if (!step && !r.levels.length) setErr(t("technical.admin.noGapMatch"));
     for (const l of r.levels) {
       const key = `${ds.token}|${country}|${l}|${pct}`;
@@ -519,8 +519,8 @@ export default function AdminExtractor() {
 
     <div className="tp-main">
       {exportOpen && info && <ExportDialog ds={ds} levels={info.levels} selected={levels} onClose={() => setExportOpen(false)} onExport={exportTopo} />}
-      {pointsAsk && info && <ContainDialog levels={[...new Set(unnamed.map((p) => p.admin_level))].sort((a, b) => a - b)} info={info.levels}
-        onClose={() => setPointsAsk(false)} onConfirm={(contain) => runSource(false, contain).then(() => setPointsAsk(false))} />}
+      {pointsAsk && info && <ContainDialog levels={[...new Set(unnamed.map((p) => p.admin_level))].sort((a, b) => a - b)} info={info.levels} fields={srcFile?.fields ?? []}
+        onClose={() => setPointsAsk(false)} onConfirm={(contain, field) => runSource(false, contain, field).then(() => setPointsAsk(false))} />}
       {err && <ErrorBox message={err} />}
       {admin && (extracting || busy) && <p className="muted" role="status"><StatusIcon kind="wait" />{extracting ? t("technical.admin.buildingThis") : t("technical.admin.loadingLevel")}</p>}
       {admin && ds && country && <PolyMap features={fc} fitKey={fc ? `${ds.token}|${country}` : null} onPick={onPick} selected={sel} marked={marks} focus={focus} />}
