@@ -7,6 +7,7 @@ Layout under data/geo/ (built with scripts/convert_geo.py):
     countries.parquet               code, name, geometry = the country OUTLINE (only countries with admin data)
     admin/{CC}.parquet              admin1..N (raw levels), country_km2, geometry (lazy-loaded)
     borders/{CC}.parquet            one row: the first-level borders as lines (geometry may be empty)
+    coast/{CC}.parquet              one row: the coastline as lines, aligned with the outline (optional)
 Everything is already simplified at that resolution: nothing here dissolves or simplifies at runtime.
 """
 
@@ -95,6 +96,7 @@ class LocalGeo:
         self._admin: dict[str, gpd.GeoDataFrame | None] = {}
         self._bounds: dict[tuple[str, str], tuple | None] = {}
         self._borders: dict[str, object | None] = {}
+        self._coast: dict[str, object | None] = {}
         self._lock = threading.Lock()
 
     def _read(self, name: str, required: bool = True, shared: bool = False):
@@ -134,6 +136,19 @@ class LocalGeo:
                         geom = col.iat[0]
                 self._borders[code] = geom
             return self._borders[code]
+
+    def coast(self, code: str):
+        """The coastline as lines at this resolution (cached), or None when it isn't stored."""
+        with self._lock:
+            if code not in self._coast:
+                path = self.dir / "coast" / f"{code}.parquet"
+                geom = None
+                if path.exists():
+                    col = gpd.read_parquet(path).geometry
+                    if len(col) and col.iat[0] is not None and not col.iat[0].is_empty:
+                        geom = col.iat[0]
+                self._coast[code] = geom
+            return self._coast[code]
 
     def _admin_layer(self, code: str):
         with self._lock:

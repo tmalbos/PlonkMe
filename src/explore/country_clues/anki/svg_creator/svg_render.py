@@ -129,6 +129,13 @@ def render_national(geom, country_name, lon0, cos_lat0, scale, off_x, off_y) -> 
     return f'<g id="Country" {style_attrs("national")}>{path}</g>'
 
 
+def render_national_lines(geom, country_name, lon0, cos_lat0, scale, off_x, off_y) -> str:
+    d = line_geometry_to_path_d(mapping(geom), lon0, cos_lat0, scale, off_x, off_y)
+    vector_style = ' style="vector-effect: non-scaling-stroke;"'
+    path = f'<path id="{country_name}.Border"{vector_style} d="{d}"/>'
+    return f'<g id="Country" {style_attrs("national")}>{path}</g>'
+
+
 def render_fine_group(country, feats, name_chains, group_id, lon0, cos_lat0, scale, off_x, off_y):
     if not feats:
         return ""

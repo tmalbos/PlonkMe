@@ -30,11 +30,14 @@ from src.explore.country_clues.anki.svg_creator.svg_render import (
     line_geometry_to_path_d,
     project_point,
     render_fine_group,
-    render_national,
+    render_national_lines,
     style_attrs,
 )
 
 _LOCK = threading.Lock()
+COAST_STRIP_DEG = (
+    1e-5  # ~1 m: how far the stored coast reaches over the lines drawn from the same outline
+)
 
 
 class BaseMapError(Exception):
@@ -110,17 +113,15 @@ def build_base_svg(cc: str, local) -> str:
         msg = f"No base map for {cc}: its admin parquet (data/geo/<resolution>/admin/{cc}.parquet) is missing."
         raise BaseMapError(msg)
 
-    levels = sorted(
-        (c for c in layer.columns if c.startswith("admin") and c[5:].isdigit()),
-        key=lambda c: int(c[5:]),
-    )
+    states = layer["state"].fillna("").astype(str)  # state = admin1
     feats, chains, geoms = [], [], []
-    for row in layer[[*levels, "geometry"]].itertuples(index=False):
-        *names, geom = row
-        if geom is None or geom.is_empty:
+    for state, group in layer.groupby(states, sort=True):
+        parts = [g for g in group.geometry if g is not None and not g.is_empty]
+        if not parts:
             continue
+        geom = shapely.union_all(parts)
         feats.append({"geometry": clean_to_geojson_dict(geom)})
-        chains.append([n if isinstance(n, str) and n else None for n in names])
+        chains.append([state or None])
         geoms.append(geom)
     if not feats:
         msg = f"No base map for {cc}: its admin parquet has no geometries."
@@ -130,6 +131,13 @@ def build_base_svg(cc: str, local) -> str:
     if outline is None or outline.is_empty:
         outline = shapely.union_all(geoms)
     borders = local.borders(cc)
+    coast = local.coast(cc)
+    cut = shapely.buffer(coast, COAST_STRIP_DEG) if coast is not None else None
+    national = shapely.boundary(outline)
+    if cut is not None:
+        national = shapely.difference(national, cut)
+        if borders is not None:
+            borders = shapely.difference(borders, cut)
 
     proj = compute_projection(feats)
     layers = [render_fine_group(name, feats, chains, "Land", *proj.args)]
@@ -140,7 +148,8 @@ def build_base_svg(cc: str, local) -> str:
             layers.append(
                 f'<g id="Provinces" {style_attrs("province")}><path id="{name}.Borders"{vector_style} d="{d}"/></g>'
             )
-    layers.append(render_national(outline, name, *proj.args))
+    if not national.is_empty:
+        layers.append(render_national_lines(national, name, *proj.args))
     return assemble_svg(layers, proj.width, name, proj)
 
 
