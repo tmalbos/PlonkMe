@@ -168,6 +168,20 @@ def render_province_group(pair_arcs, decoded_arcs, group_id, lon0, cos_lat0, sca
     return f'<g id="{group_id}" {style_attrs("province")}>' + "".join(paths) + "</g>"
 
 
+def render_province_edges(edges, group_id, lon0, cos_lat0, scale, off_x, off_y):
+    """Like render_province_group(), for edges already built as geometry: [(name_a, name_b, lines)]."""
+    if not edges:
+        return ""
+    vector_style = ' style="vector-effect: non-scaling-stroke;"'
+    edges = sorted(edges, key=lambda e: (unidecode(e[0]).lower(), unidecode(e[1]).lower()))
+    paths = []
+    for name_a, name_b, geom in edges:
+        d = line_geometry_to_path_d(mapping(geom), lon0, cos_lat0, scale, off_x, off_y)
+        fid = f"{slugify(name_a)}.{slugify(name_b)}.Border"
+        paths.append(f'<path id="{fid}"{vector_style} d="{d}"/>')
+    return f'<g id="{group_id}" {style_attrs("province")}>' + "".join(paths) + "</g>"
+
+
 def render_glaciers_group(clipped_pairs, group_id, lon0, cos_lat0, scale, off_x, off_y):
     if not clipped_pairs:
         return ""

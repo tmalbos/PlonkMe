@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import shapely
-from shapely.geometry import mapping
 
 from src.explore.country_clues.anki.svg_creator.constants import (
     COUNTRIES_COLORS,
@@ -27,11 +26,10 @@ from src.explore.country_clues.anki.svg_creator.geometry import (
     get_national_frame,
 )
 from src.explore.country_clues.anki.svg_creator.svg_render import (
-    line_geometry_to_path_d,
     project_point,
     render_fine_group,
     render_national_lines,
-    style_attrs,
+    render_province_edges,
 )
 
 _LOCK = threading.Lock()
@@ -99,6 +97,27 @@ def assemble_svg(layers, width, country: str, proj) -> str:
     )
 
 
+def _state_edges(names, geoms) -> list:
+    """[(name_a, name_b, lines)]: the edge each pair of neighbouring first-level divisions shares."""
+    bounds = [shapely.boundary(g) for g in geoms]
+    left, right = shapely.STRtree(geoms).query(geoms, predicate="intersects")
+    edges = []
+    for i, j in zip(left, right, strict=True):
+        if i >= j or not (names[i] and names[j]):
+            continue
+        shared = shapely.intersection(bounds[i], bounds[j])
+        lines = [
+            p
+            for g in shapely.get_parts(shared)
+            for p in shapely.get_parts(g)
+            if p.geom_type == "LineString" and p.length > 0
+        ]
+        if lines:
+            a, b = sorted((names[i], names[j]), key=str.lower)
+            edges.append((a, b, shapely.line_merge(shapely.MultiLineString(lines))))
+    return edges
+
+
 def build_base_svg(cc: str, local) -> str:
     """The base SVG of a country, drawn from its admin parquet, outline and first-level borders."""
     cc = cc.upper()
@@ -130,24 +149,18 @@ def build_base_svg(cc: str, local) -> str:
     outline = local.outline(cc)
     if outline is None or outline.is_empty:
         outline = shapely.union_all(geoms)
-    borders = local.borders(cc)
     coast = local.coast(cc)
-    cut = shapely.buffer(coast, COAST_STRIP_DEG) if coast is not None else None
     national = shapely.boundary(outline)
-    if cut is not None:
-        national = shapely.difference(national, cut)
-        if borders is not None:
-            borders = shapely.difference(borders, cut)
+    if coast is not None:
+        national = shapely.difference(national, shapely.buffer(coast, COAST_STRIP_DEG))
 
     proj = compute_projection(feats)
     layers = [render_fine_group(name, feats, chains, "Land", *proj.args)]
-    if borders is not None and not borders.is_empty:
-        d = line_geometry_to_path_d(mapping(borders), *proj.args)
-        if d:
-            vector_style = ' style="vector-effect: non-scaling-stroke;"'
-            layers.append(
-                f'<g id="Provinces" {style_attrs("province")}><path id="{name}.Borders"{vector_style} d="{d}"/></g>'
-            )
+    provinces = render_province_edges(
+        _state_edges([c[0] for c in chains], geoms), "Provinces", *proj.args
+    )
+    if provinces:
+        layers.append(provinces)
     if not national.is_empty:
         layers.append(render_national_lines(national, name, *proj.args))
     return assemble_svg(layers, proj.width, name, proj)
