@@ -2264,16 +2264,21 @@ def _export(
             if lay is not None:
                 layers[spec.adm] = lay
     field = f"{_NAME_PREFIX}{adm}"
+    full = range(1, adm + 1)
     feats = []
     feat_levels = []
     shapes = []
     for lv in chosen:
         item = _current(data, lv)
         shape = _simplified(data, lv, simplify)
-        shapes.append(_clean_shapes(shape) if clean else shape)
+        shape = _clean_shapes(shape) if clean else shape
         names = _export_names(item["props"])
         up = _parent_fields(item["geoms"], adm, layers)
-        for p, label, coarser in zip(item["props"], names, up, strict=True):
+        keep = []
+        for i, (p, label, coarser) in enumerate(zip(item["props"], names, up, strict=True)):
+            names_by_level = {**coarser, adm: label}
+            if adm and any(not names_by_level.get(k) for k in full):
+                continue  # no full subdivision hierarchy: silently left out
             feats.append(
                 {
                     "COUNTRY": data["country"],
@@ -2283,6 +2288,9 @@ def _export(
                 }
             )
             feat_levels.append(lv)
+            keep.append(i)
+        if keep:
+            shapes.append(shape[keep])
 
     if not feats:
         raise HTTPException(422, "Nothing of these levels is on land.")
