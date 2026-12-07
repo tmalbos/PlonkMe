@@ -52,7 +52,7 @@ def load_country(path, layer, name_field, name):
     return unary_union(gdf.geometry.values)
 
 
-def road_classes(ref, digits):
+def road_classes(ref, digits, letter_as_digit=False):
     """'R812' -> ['8'];  'R812;N4' -> ['8', '4'];  no number -> []."""
     if not isinstance(ref, str):
         return []
@@ -60,16 +60,16 @@ def road_classes(ref, digits):
     for part in ref.split(";"):
         m = re.search(r"\d+", part)
         if m:
-            out.add(m.group()[:digits])
+            out.add(part[:digits] if letter_as_digit else m.group()[:digits])
     return sorted(out)
 
 
-def load_roads(path, ref_field, digits):
+def load_roads(path, ref_field, digits, letter_as_digit=False):
     roads = gpd.read_file(path)
     if roads.crs is None:
         roads = roads.set_crs(4326)
     roads = roads.to_crs(4326)
-    roads["cls"] = roads[ref_field].map(lambda r: road_classes(r, digits))
+    roads["cls"] = roads[ref_field].map(lambda r: road_classes(r, digits, letter_as_digit))
     roads = roads.explode("cls").dropna(subset=["cls"])
     roads = roads[~roads.geometry.is_empty]
     return roads[["cls", "geometry"]]
@@ -182,6 +182,11 @@ def main() -> None:
         "--digits", type=int, default=1, help="leading digits of the number that define the class"
     )
     ap.add_argument(
+        "--letter-as-digit",
+        action="store_true",
+        help="treat a leading letter as occupying a digit slot (A1 -> 'A' at --digits 1)",
+    )
+    ap.add_argument(
         "--sigma-percentage",
         type=float,
         default=2,
@@ -200,7 +205,7 @@ def main() -> None:
     args = ap.parse_args()
 
     country_ll = load_country(args.countries, args.layer, args.name_field, args.name)
-    roads_ll = load_roads(args.roads, args.ref_field, args.digits)
+    roads_ll = load_roads(args.roads, args.ref_field, args.digits, args.letter_as_digit)
     print(f"{len(roads_ll)} road segments, classes: {sorted(roads_ll['cls'].unique())}")
 
     # Local equal-area projection so distances are in metres
