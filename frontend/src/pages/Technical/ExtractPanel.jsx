@@ -20,7 +20,7 @@ export const PRESETS = [
   { id: "parks", label: "technical.modes.parks", layer: "multipolygons", base: [{ key: "boundary", values: [] }],
     pick: { key: "boundary", label: "technical.extract.pick.parks", defaults: ["national_park"], suggest: ["national_park", "protected_area"] },
     fields: ["name", "boundary"] },
-  { id: "coast", label: "technical.modes.coast", layer: "lines", base: [{ key: "natural", values: ["coastline"] }], pick: null, fields: [] },
+  { id: "coast", label: "technical.modes.coast", layer: "coast", base: [{ key: "natural", values: ["coastline"] }], pick: null, fields: [] },
 ];
 
 export const MODES = [
@@ -167,6 +167,6 @@ export default function ExtractPanel({ ds, mode, onView }) {
     {scan?.partial && <p className="muted">{t("technical.extract.sampled", { n: scan.sampled.toLocaleString() })}</p>}
 
     <h3>{t("technical.shared.export")}</h3>
-    <button type="button" className="btn ghost" disabled={exporting} onClick={exportFile}>{exporting ? t("technical.shared.building") : t("technical.export.topojson")}</button>
+    <button type="button" className="btn ghost" disabled={exporting} onClick={exportFile}>{exporting ? t("technical.shared.building") : mode === "coast" ? "GeoJSON" : "TopoJSON"}</button>
   </>;
 }

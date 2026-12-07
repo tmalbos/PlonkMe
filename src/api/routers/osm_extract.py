@@ -79,7 +79,7 @@ SKIP_VALUES = {
 }  # listed as fields, but their values are not useful as filters
 GEOM_OK = [0, 1, 3, 4, 5, 6]  # point, line, polygon and their multi versions
 PALETTE = ("#6cc0e5", "#ff7357", "#cdbf93", "#3fb97a", "#b07aa1", "#edc948", "#76b7b2", "#f28e2b")
-LAYER_IDS = {"multipolygons", "lines", "multilinestrings", "points"}
+LAYER_IDS = {"multipolygons", "lines", "multilinestrings", "points", "coast"}
 TERRITORY_MIN_OVERLAP = (
     0.05  # a territory is cut out of a country when at least this share of it lies inside
 )
@@ -294,6 +294,8 @@ class FieldsBody(TokenBody):
 async def fields_osm(body: FieldsBody):
     ds = _dataset(body.token)
     _check_layer(body.layer)
+    if body.layer == "coast":
+        return {"fields": [], "sampled": 0, "partial": False}
     return await run_in_threadpool(
         _guard, "scan this layer", _scan_fields, ds, body.layer, body.sample
     )
@@ -311,6 +313,8 @@ class ViewBody(TokenBody):
 
 
 def _preview(ds: dict, body: ViewBody, gen: int) -> str:
+    if body.layer == "coast":
+        return _preview_coast(ds, gen)
     keys = list(dict.fromkeys(["name", *[f.key for f in body.filters]]))
     with _GDAL:
         if gen != ds.get("gen"):  # a newer request replaced this one: skip the pass over the file
@@ -347,6 +351,100 @@ def _export(ds: dict, body: ViewBody) -> Path:
     return path
 
 
+# ── coastline: read from the small cached geometry file (like the admin tool), clipped to the country ──
+
+_COAST_LOCK = threading.Lock()
+
+
+def _country_area(ds: dict):
+    """Union of the countries whose whole boundary is in the file (None when there is none), widened a little so a
+    coastline that runs along the boundary is not lost.
+    """
+    rels = ds["rels"]
+    cands = [c for c in ds["countries"] if int(c["id"]) in rels]
+    wanted: set[int] = set()
+    for c in cands:
+        wanted.update(rels[int(c["id"])]["outer"])
+        wanted.update(rels[int(c["id"])]["inner"])
+    ways = _read_ways(ds["geo_path"], wanted) if wanted else {}
+    geoms = []
+    for c in cands:
+        try:
+            g = _assemble(rels[int(c["id"])], ways)
+        except Exception:
+            log.warning("Could not assemble the boundary of %s", c["name"], exc_info=True)
+            g = None
+        if g is not None and not g.is_empty:
+            geoms.append(g)
+    if not geoms:
+        return None
+    return shapely.buffer(shapely.union_all(geoms), pbf.COUNTRY_SLACK_DEG, quad_segs=2)
+
+
+def _coast_lines(ds: dict) -> np.ndarray:
+    """The natural=coastline ways of the file that lie in the country, merged into long lines (cached)."""
+    with _COAST_LOCK:
+        hit = ds.get("coast_lines")
+        if hit is not None:
+            return hit
+        ways, _ids = pbf._read_coast(ds["geo_path"])  # noqa: SLF001
+        area = _country_area(ds)
+        if area is not None and len(ways):
+            shapely.prepare(area)
+            near = ways[shapely.STRtree(ways).query(area, predicate="intersects")]
+            inside = np.asarray(shapely.contains(area, near), dtype=bool)
+            cut = list(near[inside])
+            for w in near[~inside]:
+                local = shapely.clip_by_rect(area, *w.bounds)
+                cut.append(pbf._safe(shapely.intersection, w, local))  # noqa: SLF001
+            ways = np.empty(len(cut), dtype=object)
+            ways[:] = cut
+        parts = shapely.get_parts(ways)
+        parts = parts[(shapely.get_type_id(parts) == 1) & ~shapely.is_empty(parts)]
+        hit = (
+            shapely.get_parts(shapely.line_merge(shapely.multilinestrings(parts)))
+            if len(parts)
+            else parts
+        )
+        ds["coast_lines"] = hit
+        return hit
+
+
+def _preview_coast(ds: dict, gen: int) -> str:
+    if gen != ds.get("gen"):  # a newer request replaced this one
+        return '{"stale":true}'
+    lines = _coast_lines(ds)
+    if len(lines):
+        w, s, e, n = shapely.total_bounds(lines)
+        lines = shapely.simplify(lines, max(e - w, n - s) / 4000, preserve_topology=False)
+    feats = [
+        _feature({"tag": "coastline", "color": PALETTE[0], "shade": 0}, g)
+        for g in shapely.to_geojson(lines)
+    ]
+    return (
+        '{"count":%d,"truncated":false,"geojson":{"type":"FeatureCollection","features":[%s]}}'
+        % (
+            len(feats),
+            ",".join(feats),
+        )
+    )
+
+
+def _export_coast(ds: dict) -> Path:
+    lines = _coast_lines(ds)
+    if not len(lines):
+        raise HTTPException(422, "Nothing matches this selection.")
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix="export-", suffix=".geojson", dir=CACHE_DIR)
+    os.close(fd)
+    path = Path(name)
+    geom = shapely.to_geojson(shapely.multilinestrings(lines))
+    path.write_text(
+        '{"type":"FeatureCollection","features":[' + _feature({}, geom) + "]}", encoding="utf-8"
+    )
+    return path
+
+
 @router.post("/technical/osm/preview")
 async def preview_osm(body: ViewBody):
     ds = _dataset(body.token)
@@ -360,6 +458,14 @@ async def preview_osm(body: ViewBody):
 async def export_osm(body: ViewBody):
     ds = _dataset(body.token)
     _check_layer(body.layer)
+    if body.layer == "coast":
+        path = await run_in_threadpool(_guard, "export the coastline", _export_coast, ds)
+        return FileResponse(
+            path,
+            media_type="application/geo+json",
+            headers={"Content-Disposition": 'attachment; filename="coastline.geojson"'},
+            background=BackgroundTask(path.unlink, missing_ok=True),
+        )
     path = await run_in_threadpool(_guard, "export this layer", _export, ds, body)
     filename = f"{_safe(_stem(ds['path']))}-{_safe(body.name)}.topojson"
     return FileResponse(
