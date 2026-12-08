@@ -6,6 +6,7 @@ import ClueImage from "./ClueImage.jsx";
 import ClueMap from "../map/ClueMap.jsx";
 import DrawMap from "./draw/DrawMap.jsx";
 import { Preview } from "./FilePicker.jsx";
+import MapmakingPicker from "./MapmakingPicker.jsx";
 import RelatePicker from "./RelatePicker.jsx";
 import RichEditor from "./RichEditor.jsx";
 import { useCountries } from "../countries.js";
@@ -79,7 +80,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   const [projection, setProjection] = useState(clue?.projection ?? "flat"); // the country's rule from Settings (not editable per clue)
   const [img, setImg] = useState({ has: !!clue?.image, sig: ":0" }); // reported by ClueImage
   const { media, setMedia, area, mediaErr, mediaBusy, incoming, imageGone, noRegion,
-    takeMedia, takeArea, takeDrawn, removeMedia, stageInput, storedMedia, storedArea } = useMediaStage({ cc, clue, prefill });
+    takeMedia, takeArea, takeDrawn, removeMedia, stageInput, mm, setMm, storedMedia, storedArea } = useMediaStage({ cc, clue, prefill });
   const [ovEl, setOvEl] = useState(null); // the map box on the photo, where the region is drawn
   const [chkEl, setChkEl] = useState(null); // slot next to "Show category names" where Draw puts its own checkbox
   const [source, setSource] = useState(clue?.source ?? prefill?.source ?? "");
@@ -112,7 +113,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   const modeToggle = scope === "reg" && (tab === "draw" || !isImage)
     ? <div className="ed-mode" role="group" aria-label="Region source">
         {[["import", "Import"], ["draw", "Draw"]].map(([k, l]) =>
-          <button key={k} type="button" aria-pressed={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
+          <button key={k} type="button" aria-pressed={tab === k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); if (k === "draw") setMm(null); }}>{l}</button>)}
       </div>
     : null;
 
@@ -352,6 +353,8 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
             blur={blur} onBlur={setBlur} maxH={maxH} onMaxH={setMaxH} trailing={modeToggle}
             onState={(h, sig) => setImg((p) => (p.has === h && p.sig === sig ? p : { has: h, sig }))} />}
           {mediaErr && <p className="err">{mediaErr}</p>}
+          {/* A mapmaking export has no region of its own until a tag is picked; that tag becomes the clue's geometry. */}
+          {mm && <MapmakingPicker key={mm.token} cc={cc} mm={mm} stage={stageInput} onPick={takeDrawn} onClose={() => setMm(null)} />}
           {namedAreas && <div className="chk-line">
             <label className="chk-row"><input type="checkbox" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} />
               Show categories</label>

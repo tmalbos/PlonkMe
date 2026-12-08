@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { streetViewAvailable } from "../../../../lib/mapProviders.js";
 import { discardStaged, stageFile, stagePath } from "./imageTools.js";
 import { kindOfFile, kindOfName, resolveStreetView, streetViewShot } from "./mediaKinds.js";
+import { loadMapmaking } from "./mapmaking.js";
 
 export const GEOM_FIELDS = ["polygons", "lines", "points"];
 export const geoKindOf = (c) => (c ? GEOM_FIELDS.find((k) => c[k]) : undefined);
@@ -34,6 +35,7 @@ export default function useMediaStage({ cc, clue, prefill }) {
   const [mediaErr, setMediaErr] = useState(prefill?.mediaError ?? "");
   const [mediaBusy, setMediaBusy] = useState(false);
   const [stagedKind] = useState(() => ({ media: initialMedia(clue).kind, area: initialArea(clue).kind }));
+  const [mm, setMm] = useState(null); // a mapmaking export waiting for a tag: it becomes the clue's geometry
 
   // Anything pasted into the media slot ends up here, except plain images (ClueImage edits those itself).
   const stageInput = async (input) => {
@@ -47,6 +49,11 @@ export default function useMediaStage({ cc, clue, prefill }) {
     }
     const kind = input.file ? kindOfFile(input.file) : kindOfName(raw);
     if (!kind) throw new Error("That file isn't an image, SVG, CSV or geometry file.");
+    // A .json may be a mapmaking.app export: it needs a tag picked before it can be staged (see `mm`).
+    if (/\.json$/i.test(input.file ? input.file.name : raw)) {
+      const data = await loadMapmaking(cc, { file: input.file, path: raw });
+      if (data) return { kind: "mapmaking", mm: data };
+    }
     const endpoint = kind === "geometry" ? "geometry" : kind;
     const areasOf = kind === "csv" || (kind === "geometry" && input.named) ? cc : undefined; // a CSV becomes named, colored areas; a geometry in the main box is clipped to the country
     const up = input.file ? await stageFile(input.file, endpoint, areasOf, input.named) : await stagePath(raw, endpoint, areasOf, input.named);
@@ -56,7 +63,9 @@ export default function useMediaStage({ cc, clue, prefill }) {
   const takeMedia = async (input, { quiet = false } = {}) => {
     setMediaErr(""); setMediaBusy(true);
     try {
+      setMm(null);
       const up = await stageInput({ ...input, named: true });
+      if (up.kind === "mapmaking") { setMm(up.mm); return true; }
       if (up.kind === "image") {
         setIncoming(up);
         setImageGone(false);
@@ -114,7 +123,7 @@ export default function useMediaStage({ cc, clue, prefill }) {
 
   return {
     media, setMedia, area, setArea, mediaErr, mediaBusy, incoming, imageGone, noRegion,
-    takeMedia, takeArea, takeDrawn, removeMedia, stageInput,
+    takeMedia, takeArea, takeDrawn, removeMedia, stageInput, mm, setMm,
     storedMedia: stagedKind.media, storedArea: stagedKind.area,
   };
 }

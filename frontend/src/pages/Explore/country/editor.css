@@ -22,7 +22,9 @@
 @media (max-width: 900px) { .modal.wide { width: 100%; } }
 .modal-head .tabs { margin: 0; }
 .ed-clue { padding-top: 4px; }
-.ed-left { min-width: 0; display: grid; gap: 8px; align-content: start; }
+.ed-left { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
+/* An error is often a long path: it must not widen the column over the text editor. */
+.ed-left .err { overflow-wrap: anywhere; }
 .ed-body { min-width: 0; }
 .ed-body .tag-pop { left: 0; right: auto; }
 .ed-body .tag-empty { min-width: 0; display: inline-grid; place-items: center; padding: 4px 14px; }
