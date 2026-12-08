@@ -48,7 +48,6 @@ export function AreaThumb({ spot, href }) {
   const h = spot.h.toFixed(1);
   return <g style={{ pointerEvents: "none" }}>
     <image href={href} x={x} y={y} width={w} height={h} preserveAspectRatio="none" />
-    <rect x={x} y={y} width={w} height={h} fill="none" stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
   </g>;
 }
 
