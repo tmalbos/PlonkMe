@@ -14,7 +14,7 @@ import shapely
 from fastapi import HTTPException
 
 COUNTRY_SLACK_DEG = (
-    0.01  # ~1 km: a location on the coast still counts as inside the (simplified) outline
+    0.001  # ~100 m: a location on the coast still counts as inside the (simplified) outline
 )
 
 _COMPUTE = threading.Lock()  # one polygon computation at a time (they are CPU-bound)

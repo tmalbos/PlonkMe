@@ -23,7 +23,7 @@ from shapely.geometry import Point, box
 
 RESOLUTIONS = ("full", "high", "medium", "low", "minimal")
 DEFAULT_RESOLUTION = "high"
-COUNTRY_TOL_DEG = 0.01  # ~1 km: absorbs simplification gaps without stealing neighbours' points
+COUNTRY_TOL_DEG = 0.001  # ~100 m: absorbs simplification gaps without stealing neighbours' points
 ADMIN_TOL_DEG = 0.05  # ~5 km: coasts / gaps between admin polygons, already inside the country
 
 

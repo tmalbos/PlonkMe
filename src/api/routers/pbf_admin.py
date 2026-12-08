@@ -625,7 +625,7 @@ def _build_points(rels: dict[int, dict], polygons: set[int], nodes: dict[int, di
     return {"relation": relation, "place": place}
 
 
-COUNTRY_SLACK_DEG = 0.01  # ~1 km: a boundary on the coast still counts as inside the country
+COUNTRY_SLACK_DEG = 0.001  # ~100 m: a boundary on the coast still counts as inside the country
 
 
 COUNTRY_PAD = 1.0  # degrees of the file kept around a country when it gets a file of its own
