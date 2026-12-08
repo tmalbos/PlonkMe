@@ -1,6 +1,7 @@
 name: Release
 
-# Push a tag like v1.0.0 and this builds the frontend and publishes the release.
+# Push a tag like v1.0.0: this builds the frontend, the Windows installer and the Linux package,
+# and publishes them as a GitHub release.
 on:
   push:
     tags: ["v*"]
@@ -9,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,17 +27,81 @@ jobs:
 
       - name: Package the app
         run: |
+          test -f uv.lock || { echo "uv.lock is missing. Run 'uv lock' and commit it."; exit 1; }
           mkdir stage
           git archive HEAD | tar -x -C stage
           rm -rf stage/.github stage/tests stage/frontend
           mkdir -p stage/frontend
           cp -r frontend/dist stage/frontend/dist
-          (cd stage && zip -qr ../PlonkMe.zip .)
+          mkdir -p linux/PlonkMe
+          cp -r stage/. linux/PlonkMe/
+          cp installer/linux/install.sh linux/PlonkMe/install.sh
+          rm -rf linux/PlonkMe/installer stage/installer
+          tar -czf stage.tar.gz -C stage .
+          tar -czf PlonkMe-linux.tar.gz -C linux PlonkMe
 
-      - name: Publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: |
+            stage.tar.gz
+            PlonkMe-linux.tar.gz
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Prepare the installer files
+        shell: bash
+        run: |
+          mkdir installer/windows/stage
+          tar -xzf packages/stage.tar.gz -C installer/windows/stage
+          curl -fsSL -o uv.zip https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip
+          7z x uv.zip -ouvx
+          cp "$(find uvx -name uv.exe | head -1)" installer/windows/uv.exe
+
+      - name: Build PlonkMe.exe
+        shell: bash
+        run: |
+          pip install pyinstaller
+          pyinstaller --onefile --noconsole --name PlonkMe installer/windows/plonkme_stub.py
+          cp dist/PlonkMe.exe installer/windows/PlonkMe.exe
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installer\windows\PlonkMe.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: installer/windows/Output/PlonkMe-Setup.exe
+
+  publish:
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            PlonkMe.zip installer/install.ps1 installer/Install-PlonkMe.cmd \
+            out/windows/PlonkMe-Setup.exe out/packages/PlonkMe-linux.tar.gz \
             --title "$GITHUB_REF_NAME" --generate-notes

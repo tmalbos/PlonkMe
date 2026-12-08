@@ -1,33 +1,51 @@
-# Installing PlonkMe (Windows)
+# Installing PlonkMe
 
-1. Go to the [latest release](https://github.com/tmalbos/PlonkMe/releases/latest) and download **Install-PlonkMe.cmd**.
-2. Double-click it. If Windows SmartScreen warns you, click **More info**, then **Run anyway**
-   (the file only downloads and runs the installer from this repository).
-3. Wait. The first install downloads Python, the app and the data (a few hundred MB). When it finishes, PlonkMe opens
-   in your browser and a **PlonkMe** shortcut appears on your desktop and in the Start menu.
+Download the installer for your system from the [latest release](https://github.com/tmalbos/PlonkMe/releases/latest).
+
+## Windows
+
+1. Download **PlonkMe-Setup.exe** and double-click it. If Windows SmartScreen warns you, click **More info**, then
+   **Run anyway** (the installer is not code-signed).
+2. Follow the wizard: install folder, shortcuts, and which clues to start with:
+   - the default clue pack (recommended),
+   - a `.cluepack` file from your computer,
+   - a link to a `.cluepack` file (`https://...`),
+   - or none.
+3. The installer downloads Python and the map data, so it needs an internet connection and takes a few minutes.
+4. Open **PlonkMe** from the Start menu or the desktop. The first start loads your clues before the browser opens.
+
+PlonkMe installs for your user only and needs no administrator rights. To update, run the newer `PlonkMe-Setup.exe`:
+your games, settings and clues are kept. To uninstall, use *Apps* in Windows Settings; it asks whether to keep your data.
+
+## Linux
+
+```bash
+tar -xzf PlonkMe-linux.tar.gz
+cd PlonkMe
+./install.sh            # asks which clues to start with
+```
+
+It installs to `~/.local/share/PlonkMe`, adds an applications-menu entry and a `plonkme` command. Needs `curl` and `tar`.
+To update, run `./install.sh` from a newer download. To skip the question: `./install.sh --clues default|none|FILE|URL`.
 
 ## First run
 
 Open **Settings** and fill in:
 
-- **GeoGuessr cookie**: press *Get it from my browser* (works with Chrome, Edge and Brave on Windows), or paste it by hand.
+- **GeoGuessr cookie**: press *Get it from my browser* (Chrome, Edge and Brave on Windows), or paste it by hand.
+  On Linux, paste it by hand.
 - **GeoGuessr user ID**: the long code in your profile address, `geoguessr.com/user/<this part>`.
 
 Then press **Sync games**. Anki is optional: open it with the AnkiConnect add-on to create cards.
 
-## Updating
+## Adding clues later
 
-Run **Install-PlonkMe.cmd** again. It updates the app and keeps your games, settings and the clues you edited.
-If a clue you edited was also changed in a new data release, the new version replaces yours.
+On the world map, use the **Import** button and pick a `.cluepack` file. Several packs can be combined.
 
 ## Where things are
 
-Everything lives in `%LOCALAPPDATA%\PlonkMe`. Your games and settings are in its `data` folder
-(`geoguessr.db`, `local_settings.json`). The app writes a log to `data\app.log`.
-
-## Uninstalling
-
-Delete the `%LOCALAPPDATA%\PlonkMe` folder and the PlonkMe shortcuts. Nothing else is installed on your computer.
+Your games and settings live in the `data` folder inside the install folder (`geoguessr.db`, `local_settings.json`).
+The app writes a log to `data/app.log`, and the installer to `data/setup.log`.
 
 ## Not accepting contributions
 
