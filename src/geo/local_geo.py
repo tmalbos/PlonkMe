@@ -3,6 +3,7 @@
 Layout under data/geo/ (built with scripts/convert_geo.py):
     biomes.parquet                  BIOME_NAME, geometry
     urban.parquet                   geometry
+    coastline.txt                   [island] / [landlocked] country codes: they need no coast file (optional)
   and, once per resolution ({res} = full / high / medium / low / minimal), under data/geo/{res}/:
     countries.parquet               code, name, geometry = the country OUTLINE (only countries with admin data)
     admin/{CC}.parquet              admin1..N (raw levels), country_km2, geometry (lazy-loaded)
@@ -85,6 +86,39 @@ def area_types(lats, lons, urban_gdf) -> list[str]:
     return ["urban" if i in urban else "rural" for i in range(len(pts))]
 
 
+def coastline_kinds(geo_dir: Path) -> dict[str, str]:
+    """{CC: "island" | "landlocked"} from data/geo/coastline.txt (empty when the file isn't there).
+
+    Sections are [island] and [landlocked]; codes are separated by spaces, commas or new lines; # starts a comment.
+    """
+    path = Path(geo_dir) / "coastline.txt"
+    if not path.is_file():
+        return {}
+    out: dict[str, str] = {}
+    kind = None
+    for n, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("["):
+            kind = line.strip("[] ").lower()
+            if kind not in {"island", "landlocked"}:
+                msg = f"coastline.txt line {n}: unknown section [{kind}]"
+                raise ValueError(msg)
+            continue
+        for code in re.split(r"[\s,;]+", line):
+            if not code:
+                continue
+            if kind is None:
+                msg = f"coastline.txt line {n}: '{code}' is before any [section]"
+                raise ValueError(msg)
+            if not re.fullmatch(r"[A-Za-z]{2}", code):
+                msg = f"coastline.txt line {n}: '{code}' is not a 2-letter code"
+                raise ValueError(msg)
+            out[code.upper()] = kind
+    return out
+
+
 class LocalGeo:
     def __init__(self, geo_dir: Path, resolution: str = DEFAULT_RESOLUTION) -> None:
         self.root = Path(geo_dir)
@@ -149,6 +183,10 @@ class LocalGeo:
                         geom = col.iat[0]
                 self._coast[code] = geom
             return self._coast[code]
+
+    def coastline_kind(self, code: str) -> str | None:
+        """ "island", "landlocked" or None, as listed in data/geo/coastline.txt (read on every call: it is tiny)."""
+        return coastline_kinds(self.root).get(code)
 
     def _admin_layer(self, code: str):
         with self._lock:

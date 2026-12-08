@@ -149,7 +149,10 @@ def build_base_svg(cc: str, local) -> str:
     outline = local.outline(cc)
     if outline is None or outline.is_empty:
         outline = shapely.union_all(geoms)
-    coast = local.coast(cc)
+    kind = local.coastline_kind(
+        cc
+    )  # island: no land border to draw. landlocked: the whole border is land.
+    coast = None if kind else local.coast(cc)
     national = shapely.boundary(outline)
     if coast is not None:
         national = shapely.difference(national, shapely.buffer(coast, COAST_STRIP_DEG))
@@ -161,7 +164,7 @@ def build_base_svg(cc: str, local) -> str:
     )
     if provinces:
         layers.append(provinces)
-    if not national.is_empty:
+    if kind != "island" and not national.is_empty:
         layers.append(render_national_lines(national, name, *proj.args))
     return assemble_svg(layers, proj.width, name, proj)
 
