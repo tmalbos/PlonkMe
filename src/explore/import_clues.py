@@ -8,17 +8,19 @@ import re
 import zipfile
 from pathlib import Path
 
+import pyarrow.parquet as pq
 import yaml
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from src.api.deps import get_ctx
 from src.explore.country_clues import decks as deck_store
-from src.explore.country_clues.category_images import image_paths, rehome_images
+from src.explore.country_clues.category_images import image_files, image_paths, rehome_images
 from src.explore.country_clues.clue_relations import _set_rels, _sync_relations
 from src.explore.country_clues.clues import (
     _LOCK,
     ASSET_RE,
+    CATEGORY_IMG_RE,
     CLUES_DIR,
     GEOM_KINDS,
     KINDS,
@@ -66,6 +68,43 @@ def _file_h(path: Path) -> str | None:
         return None
 
 
+def _combine(main: bytes, images: list[bytes | None]) -> str:
+    """Hash of a geometry file together with the category images it points at (none = same as the file alone)."""
+    h = hashlib.sha256(main)
+    for img in images:
+        h.update(b"|" + (hashlib.sha256(img).digest() if img is not None else b"-"))
+    return h.hexdigest()
+
+
+def _pack_images(z: zipfile.ZipFile, cc: str, data: bytes) -> list[bytes | None]:
+    """The bytes of the category images a polygons file of the pack points at (by name order)."""
+    try:
+        extras = pq.read_table(io.BytesIO(data), columns=["extra"]).column("extra").to_pylist()
+    except Exception:  # noqa: BLE001
+        return []
+    names = sorted({v for v in extras if isinstance(v, str) and CATEGORY_IMG_RE.fullmatch(v)})
+    return [_pack_file(z, cc, n) for n in names]
+
+
+def _geo_h(path: Path) -> str | None:
+    """Same hash for a polygons file on this computer: the file plus its category image files."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    try:
+        names = image_files(path)
+    except Exception:  # noqa: BLE001
+        names = []
+    images = []
+    for n in names:
+        try:
+            images.append((path.parent / n).read_bytes())
+        except OSError:
+            images.append(None)
+    return _combine(data, images)
+
+
 def _load_state() -> dict:
     try:
         data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
@@ -89,7 +128,10 @@ def _pack_fp(c: dict, cc: str, z: zipfile.ZipFile) -> dict:
         name = c.get(kind)
         ok = isinstance(name, str) and ASSET_RE.fullmatch(name) and ".overlay." not in name
         data = _pack_file(z, cc, name) if ok else None
-        fp[kind] = None if data is None else hashlib.sha256(data).hexdigest()
+        if data is None:
+            fp[kind] = None
+        else:
+            fp[kind] = _combine(data, _pack_images(z, cc, data) if kind == "polygons" else [])
     return fp
 
 
@@ -99,7 +141,10 @@ def _current(old: dict, folder: Path) -> dict:
     for kind in KINDS:
         name = old.get(kind)
         ok = isinstance(name, str) and ASSET_RE.fullmatch(name)
-        cur[kind] = _file_h(folder / name) if ok else None
+        if not ok:
+            cur[kind] = None
+        else:
+            cur[kind] = (_geo_h if kind == "polygons" else _file_h)(folder / name)
     return cur
 
 
