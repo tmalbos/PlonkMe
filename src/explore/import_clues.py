@@ -1,5 +1,6 @@
 """import_clues.py — import a `.cluepack` file, replacing clues of the same country + id or adding them."""
 
+import hashlib
 import io
 import json
 import logging
@@ -45,6 +46,104 @@ ID_RE = re.compile(r"[\w-]{1,100}")
 REL_TYPES = {"same_as", "similar_to", "group"}
 LEGACY_TAGS = {"Topography": "Landscape"}  # tags of packs made before the rename
 
+# What the pack last gave each clue, so a later import can merge field by field instead of overwriting.
+# Per clue ("CC/id"): {"pack": hash of each field as the pack had it, "disk": hash of each field as installed}.
+STATE_FILE = Path(__file__).parents[2] / "data" / "clue_pack_state.json"
+FIELDS = [k for k in KEEP if k != "id"] + list(KINDS)
+UNKNOWN = "?"  # baseline of something we can't vouch for: it always counts as edited by the user
+
+
+def _h(value) -> str | None:
+    if value is None:
+        return None
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _file_h(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def _load_state() -> dict:
+    try:
+        data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    clues = data.get("clues") if isinstance(data, dict) else None
+    return clues if isinstance(clues, dict) else {}
+
+
+def _save_state(clues: dict) -> None:
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"clues": clues}), encoding="utf-8")
+    tmp.replace(STATE_FILE)
+
+
+def _pack_fp(c: dict, cc: str, z: zipfile.ZipFile) -> dict:
+    """What the pack says about a clue, per field: a hash of each value and of each file's bytes."""
+    fp = {f: _h(c.get(f)) for f in FIELDS if f not in KINDS}
+    for kind in KINDS:
+        name = c.get(kind)
+        ok = isinstance(name, str) and ASSET_RE.fullmatch(name) and ".overlay." not in name
+        data = _pack_file(z, cc, name) if ok else None
+        fp[kind] = None if data is None else hashlib.sha256(data).hexdigest()
+    return fp
+
+
+def _current(old: dict, folder: Path) -> dict:
+    """The same hashes for a clue as it is on this computer now."""
+    cur = {f: _h(old.get(f)) for f in FIELDS if f not in KINDS}
+    for kind in KINDS:
+        name = old.get(kind)
+        ok = isinstance(name, str) and ASSET_RE.fullmatch(name)
+        cur[kind] = _file_h(folder / name) if ok else None
+    return cur
+
+
+def _assumed_disk(entry: dict) -> dict:
+    """A clue that exists but was never tracked: its plain fields count as edited when they differ from
+    the pack's, and its files are always protected (their installed bytes are unknown).
+    """
+    out = {f: _h(entry.get(f)) for f in FIELDS if f not in KINDS}
+    out.update(dict.fromkeys(KINDS, UNKNOWN))
+    return out
+
+
+def _merge(old, entry, groups, fp, pack_base, disk_base, folder):
+    """Field by field: the pack's value is taken only where the pack changed it AND the user did not.
+    Returns (merged clue, fields taken from the pack, old files the merge replaces).
+    """
+    cur = _current(old, folder)
+    final = dict(old)
+    taken: set[str] = set()
+    gone: list[Path] = []
+    for f in FIELDS:
+        if fp[f] == pack_base.get(f, UNKNOWN) or cur[f] != disk_base.get(f, UNKNOWN):
+            continue  # the pack didn't change it, or the user did: the user's version stays
+        taken.add(f)
+        if f in KINDS:
+            name = old.get(f)
+            if isinstance(name, str) and ASSET_RE.fullmatch(name):
+                gone.append(folder / name)
+            if f in GEOM_KINDS:  # the overlay is drawn from the geometry: it gets rebuilt
+                over = old.get("overlay")
+                if isinstance(over, str) and ASSET_RE.fullmatch(over):
+                    gone.append(folder / over)
+                final.pop("overlay", None)
+            if f == "polygons":
+                gone += [folder / n for n in (old.get("levels") or {}).values()]
+                final.pop("levels", None)
+                if name:
+                    gone += image_paths(folder, Path(name).stem)
+        if entry.get(f) is None:
+            final.pop(f, None)
+        else:
+            final[f] = entry[f]
+    return final, taken, gone
+
 
 def _rels(raw) -> list[dict]:
     out = []
@@ -69,8 +168,12 @@ def _pack_file(z: zipfile.ZipFile, cc: str, name: str) -> bytes | None:
         return None
 
 
-def _build(c: dict, cc: str, z: zipfile.ZipFile, folder: Path) -> tuple[dict, list[Path]] | None:
-    """A clue of the pack as a local entry, its files copied into `folder` under new names."""
+def _build(
+    c: dict, cc: str, z: zipfile.ZipFile, folder: Path
+) -> tuple[dict, list[Path], dict[str, list[Path]]] | None:
+    """A clue of the pack as a local entry, its files copied into `folder` under new names.
+    Also returns the files of each kind (the polygons' own images travel with the polygons).
+    """
     cid, scope = c.get("id"), c.get("scope")
     tags = c.get("tags") if isinstance(c.get("tags"), list) else []
     tags = [LEGACY_TAGS.get(t, t) if isinstance(t, str) else t for t in tags]
@@ -104,6 +207,7 @@ def _build(c: dict, cc: str, z: zipfile.ZipFile, folder: Path) -> tuple[dict, li
     folder.mkdir(parents=True, exist_ok=True)
     num = _next_num(folder, scope, gen[0])  # one number for every file of this clue
     mine: list[Path] = []
+    groups: dict[str, list[Path]] = {}
     for kind in KINDS:
         name = c.get(kind)
         if not isinstance(name, str) or not ASSET_RE.fullmatch(name) or ".overlay." in name:
@@ -118,16 +222,18 @@ def _build(c: dict, cc: str, z: zipfile.ZipFile, folder: Path) -> tuple[dict, li
         out.write_bytes(data)
         mine.append(out)
         entry[kind] = out.name
+        groups[kind] = [out]
         if kind == "polygons":
             images = rehome_images(out, folder, out.stem, lambda n: _pack_file(z, cc, n))
             mine += [folder / n for n in images]
+            groups[kind] += [folder / n for n in images]
     if not _valid(entry):
         for p in mine:
             p.unlink(missing_ok=True)
         return None
     if "image" not in entry:
         entry.pop("blur", None)
-    return entry, mine
+    return entry, mine, groups
 
 
 def _import(raw: bytes, request: Request) -> dict:
@@ -162,6 +268,10 @@ def _import(raw: bytes, request: Request) -> dict:
         ] = []  # (country, new entry, relations it had before)
         books: dict[str, list[dict]] = {}
         seen: set[tuple] = set()
+        plan: dict[
+            tuple, tuple[dict, set, dict]
+        ] = {}  # (cc, id) -> (pack hashes, fields taken, old baseline)
+        redo: set[tuple] = set()  # clues whose overlay / levels must be drawn again
 
         def items_of(code: str) -> list[dict]:
             if code not in books:
@@ -169,39 +279,61 @@ def _import(raw: bytes, request: Request) -> dict:
             return books[code]
 
         with _LOCK:
+            state = _load_state()
+            new_state = dict(state)
             try:
                 for cc, clues in packs.items():
                     folder = CLUES_DIR / cc
                     items = items_of(cc)
                     for c in clues:
                         key = (cc, c.get("id"))
-                        built = None if key in seen else _build(c, cc, z, folder)
+                        if key in seen:
+                            counts["skipped"] += 1
+                            continue
                         seen.add(key)
+                        at = next((i for i, o in enumerate(items) if o.get("id") == key[1]), None)
+                        fp = _pack_fp(c, cc, z)
+                        base = state.get(f"{cc}/{key[1]}")
+                        if base is not None and (at is None or base.get("pack") == fp):
+                            continue  # deleted by the user, or untouched by the pack: leave it alone
+                        built = _build(c, cc, z, folder)
                         if built is None:
                             counts["skipped"] += 1
                             continue
-                        entry, files = built
-                        written += files
-                        at = next(
-                            (i for i, o in enumerate(items) if o.get("id") == entry["id"]), None
-                        )
+                        entry, files, groups = built
                         if at is None:
+                            written += files
                             items.append(entry)
                             counts["added"] += 1
                             before: list[dict] = []
+                            redo.add(key)
+                            plan[key] = (fp, set(FIELDS), {})
                         else:
                             old = items[at]
-                            items[at] = entry
+                            prev = (base or {}).get("disk") or _assumed_disk(entry)
+                            final, taken, gone = _merge(
+                                old, entry, groups, fp, (base or {}).get("pack") or {}, prev, folder
+                            )
+                            used = [p for f in taken if f in KINDS for p in groups.get(f, [])]
+                            if taken and not _valid(final):
+                                counts["skipped"] += 1
+                                for p in files:
+                                    p.unlink(missing_ok=True)
+                                continue
+                            for p in files:
+                                if p not in used:
+                                    p.unlink(missing_ok=True)
+                            plan[key] = (fp, taken, prev)
+                            if not taken:
+                                continue  # the pack changed things, but only ones the user also changed
+                            written += used
+                            stale += gone
+                            items[at] = final
                             counts["updated"] += 1
                             before = list(old.get("relations") or [])
-                            stale += [
-                                folder / old[k]
-                                for k in (*KINDS, "overlay")
-                                if old.get(k) and ASSET_RE.fullmatch(old[k])
-                            ]
-                            stale += [folder / n for n in (old.get("levels") or {}).values()]
-                            if old.get("polygons"):
-                                stale += image_paths(folder, Path(old["polygons"]).stem)
+                            entry = final
+                            if taken & set(GEOM_KINDS):
+                                redo.add(key)
                         touched.append((cc, entry, before))
 
                 # Relations may only point at clues that exist now, then the other ends are brought in line.
@@ -220,6 +352,9 @@ def _import(raw: bytes, request: Request) -> dict:
                 # Overlay pictures and medals are rebuilt, never imported.
                 for cc, entry, _ in touched:
                     folder = CLUES_DIR / cc
+                    if (cc, entry["id"]) not in redo:
+                        _apply_medal(cc, entry, request, folder)
+                        continue
                     geo = next((k for k in GEOM_KINDS if entry.get(k)), None)
                     if entry["scope"] == "reg" and geo:
                         svg = _render_overlay(cc, folder / entry[geo], local, projection_for(cc))
@@ -233,6 +368,17 @@ def _import(raw: bytes, request: Request) -> dict:
                         written += [folder / n for n in levels.values()]
                     _apply_medal(cc, entry, request, folder)
 
+                # What the pack gave each clue is remembered, so the next import can tell edits from untouched fields.
+                for (cc, cid), (fp, taken, prev) in plan.items():
+                    mine = next((o for o in items_of(cc) if o.get("id") == cid), None)
+                    if mine is None:
+                        continue
+                    now = _current(mine, CLUES_DIR / cc)
+                    new_state[f"{cc}/{cid}"] = {
+                        "pack": fp,
+                        "disk": {f: now[f] if f in taken else prev.get(f, UNKNOWN) for f in FIELDS},
+                    }
+
                 for code, its in books.items():
                     _save(code, its)
                     _set_has(code, its)
@@ -242,6 +388,10 @@ def _import(raw: bytes, request: Request) -> dict:
                 raise
             for p in stale:
                 p.unlink(missing_ok=True)
+            try:
+                _save_state(new_state)
+            except OSError:
+                logger.warning("Could not save the clue pack state", exc_info=True)
 
         listed = manifest.get("decks") if isinstance(manifest.get("decks"), list) else []
         deck_store.add([*listed, *(e.get("deck") for _, e, _ in touched)])
