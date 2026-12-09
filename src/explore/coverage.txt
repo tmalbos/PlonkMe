@@ -1,0 +1,33 @@
+# Coverage states for the Explore world map.
+# Put 2-letter country codes under a section. Separate them with spaces, commas or new lines.
+# Anything after a # is ignored, so you can write the country name next to the code.
+#
+# Sections: [trekker]  [unofficial]  [speculated]  [official]  [no_coverage]
+#
+# You normally only need trekker / unofficial / speculated.
+# Countries not listed here are "Official coverage" if they have clues, otherwise "No coverage".
+# [official] / [no_coverage] force that state even when the clues say otherwise.
+#
+# Example:
+# [trekker]
+# BW   # Botswana
+
+[trekker]
+AQ
+BY
+CN
+FK
+GS
+
+[unofficial]
+AG
+AI
+AW
+AZ
+
+[speculated]
+AM
+
+[official]
+
+[no_coverage]

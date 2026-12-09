@@ -21,7 +21,7 @@ let saved = null;
 // Static geometry: React never re-renders this except when `has` / `cov` arrive.
 // All zooming happens by editing the <g> transform directly.
 // Coverage color: only countries with at least one clue are painted with their coverage state
-// (data/coverage.txt, else "official"). Countries without clues always look like "none".
+// (src/explore/coverage.txt, else "official"). Countries without clues always look like "none".
 // If the clue list could not be loaded (has = null), fall back to the coverage state alone.
 const Shapes = memo(function Shapes({ world, has, cov, labels }) {
   return <>
@@ -49,7 +49,7 @@ export default function WorldMap({ onSelect }) {
   // Set of ISO codes with clues. Comes from an in-memory cache, so after the first visit it is known immediately.
   const [has, setHas] = useState(clueCountriesCached);
   const [hasFailed, setHasFailed] = useState(false); // couldn't load it: show the map without dimming
-  const [cov, setCov] = useState(coverageCached); // { CC: state } from data/coverage.txt
+  const [cov, setCov] = useState(coverageCached); // { CC: state } from src/explore/coverage.txt
   const [covFailed, setCovFailed] = useState(false);
   const [err, setErr] = useState("");
   const box = useRef(null);

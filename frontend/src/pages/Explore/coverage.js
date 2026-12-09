@@ -7,7 +7,7 @@ export const COVERAGE_STATES = ["none", "official", "trekker", "unofficial", "sp
 export const coverageLabels = (t) =>
   Object.fromEntries(COVERAGE_STATES.map((state) => [state, t(`explore.coverage.${state}`)]));
 
-// Explicit states from data/coverage.txt ({ CC: state }). Fetched once per page load and kept in memory.
+// Explicit states from src/explore/coverage.txt ({ CC: state }). Fetched once per page load and kept in memory.
 let cached = null;
 let pending = null;
 

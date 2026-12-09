@@ -1,7 +1,7 @@
 """endpoints.py — Explore-wide lookups: the coverage state of each country and the quick facts the
 Explore sidebar shows for one.
 
-Coverage comes from data/coverage.txt (edit it by hand). Everything else is read from the country table.
+Coverage comes from src/explore/coverage.txt (edit it by hand). Everything else is read from the country table.
 """
 
 import json
@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from src.api.deps import get_ctx
 
-COVERAGE_FILE = Path(__file__).parents[2] / "data" / "coverage.txt"
+COVERAGE_FILE = Path(__file__).parent / "coverage.txt"
 SECTIONS = {"no_coverage": "none", "official": "official", "trekker": "trekker",
             "unofficial": "unofficial", "speculated": "speculated"}  # fmt: skip
 
