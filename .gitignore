@@ -8,7 +8,7 @@ frontend/dist/*
 maps/*
 scripts/*
 src/maps/fabdem/*
-src/maps/srtm_global/*
+src/maps/utilities/*
 tools/*
 venv/*
 *.egg-info/*
