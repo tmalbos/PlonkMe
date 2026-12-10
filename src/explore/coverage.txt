@@ -16,6 +16,7 @@
 AQ
 BY
 CN
+EG
 FK
 GS
 
