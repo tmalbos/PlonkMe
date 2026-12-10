@@ -448,7 +448,7 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
 
   // The map's height on the card is the height of this box: drag the bottom handle to set it (the card then shows the same).
   const cap = maxH ?? DEFAULT_H;
-  const fullH = () => { const r = svg.current?.getBoundingClientRect(); return r && proj ? Math.round((r.width * proj.H) / W) : 9999; };
+  const fullH = () => { const r = svg.current?.getBoundingClientRect(); const k = locked ? locked.k / (locked.kh ?? locked.k) : 1; return r && proj ? Math.round((r.width * proj.H * k) / W) : 9999; };
   const hDown = (e) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -477,7 +477,7 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
             <button key={l} type="button" className={level === v ? "on" : ""} aria-pressed={level === v} onClick={() => setLevel(v)}>{l}</button>)}
         </div>
         <svg ref={svg} className="dm-svg" viewBox={`${view.x} ${view.y} ${view.w} ${(view.w * proj.H) / W}`} role="img" aria-label={t("country.edit.draw.mapAria")}
-          style={{ cursor: painting ? "crosshair" : undefined, maxHeight: tiles ? undefined : cap }} onContextMenu={(e) => e.preventDefault()}
+          style={{ cursor: painting ? "crosshair" : undefined, maxHeight: tiles ? undefined : cap, height: locked && !tiles && svgBox[0] ? Math.min(cap, Math.round((svgBox[0] * proj.H * locked.k) / ((locked.kh ?? locked.k) * W))) : undefined }} onContextMenu={(e) => e.preventDefault()}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <path className="cl-r" d={landD} fillRule="evenodd" />
           <Units paths={unitPaths} click={tool === "fill"} onPick={onPick} />
