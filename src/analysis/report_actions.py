@@ -26,7 +26,6 @@ No clues found = the sentence and the link are still returned, with an empty clu
 import csv
 import io
 import logging
-from pathlib import Path
 
 import geopandas as gpd
 import shapely
@@ -36,6 +35,7 @@ from shapely.ops import unary_union
 from src.analysis.replay_stages import PINPOINT_KM
 from src.analysis.scoring import dist_to_score
 from src.geo.admin_terms import with_term
+from src.shared.paths import DATA_DIR
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -48,7 +48,7 @@ AREA_WEIGHT = 10.0  # the biggest polygon adds this much (the three ratings add 
 SEARCH_AREA_SHARE = 0.5  # replay region clues must be this share of the searched area or smaller
 PINPOINT_URL: str | None = None  # where to send people to practise pinpointing (not decided yet)
 PINPOINT_LABEL = "Practice pinpointing"
-CLUES_DIR = Path(__file__).parents[2] / "data" / "clues"
+CLUES_DIR = DATA_DIR / "clues"
 
 _LOC = {"urban": "Urban", "rural": "Rural"}
 

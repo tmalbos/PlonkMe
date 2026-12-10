@@ -2,7 +2,9 @@
 
 import pathlib
 
-COOKIE_FILE = "geoguessr_cookie.txt"
+from src.shared.paths import DATA_DIR
+
+COOKIE_FILE = DATA_DIR / "geoguessr_cookie.txt"
 
 
 def load_cookie() -> str | None:
@@ -16,4 +18,5 @@ def load_cookie() -> str | None:
 
 
 def save_cookie(cookie: str) -> None:
+    pathlib.Path(COOKIE_FILE).parent.mkdir(parents=True, exist_ok=True)
     pathlib.Path(COOKIE_FILE).write_text(cookie, encoding="utf-8")

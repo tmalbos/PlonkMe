@@ -6,7 +6,7 @@ Download the installer for your system from the [latest release](https://github.
 
 1. Download **PlonkMe-Setup.exe** and double-click it. If Windows SmartScreen warns you, click **More info**, then
    **Run anyway** (the installer is not code-signed).
-2. Follow the wizard: install folder, shortcuts, and which clues to start with:
+2. Follow the wizard: app and data folders, shortcuts, and which clues to start with:
    - the default clue pack (recommended),
    - a `.cluepack` file from your computer,
    - a link to a `.cluepack` file (`https://...`),
@@ -25,8 +25,9 @@ cd PlonkMe
 ./install.sh            # asks which clues to start with
 ```
 
-It installs to `~/.local/share/PlonkMe`, adds an applications-menu entry and a `plonkme` command. Needs `curl` and `tar`.
+It installs the app to `~/.local/opt/PlonkMe` and keeps your data in `~/.local/share/PlonkMe`, adds an applications-menu entry and a `plonkme` command. Needs `curl` and `tar`.
 To update, run `./install.sh` from a newer download. To skip the question: `./install.sh --clues default|none|FILE|URL`.
+To use other folders: `PLONKME_HOME=/app/folder PLONKME_DATA=/data/folder ./install.sh`.
 
 ## First run
 
@@ -44,8 +45,16 @@ On the world map, use the **Import** button and pick a `.cluepack` file. Several
 
 ## Where things are
 
-Your games and settings live in the `data` folder inside the install folder (`geoguessr.db`, `local_settings.json`).
-The app writes a log to `data/app.log`, and the installer to `data/setup.log`.
+The app and your data are in separate folders:
+
+| | App (default) | Data (default) |
+|---|---|---|
+| Windows | `%LOCALAPPDATA%\Programs\PlonkMe` | `%LOCALAPPDATA%\PlonkMe` |
+| Linux | `~/.local/opt/PlonkMe` | `~/.local/share/PlonkMe` |
+
+The data folder holds your games (`geoguessr.db`), settings (`local_settings.json`), GeoGuessr cookie, clues and maps.
+The app writes its log to `app.log` there, and the Windows installer to `setup.log`. The app finds the folder through
+`data_dir.txt` in the app folder. A source checkout has no such file and uses `./data`.
 
 ## Not accepting contributions
 

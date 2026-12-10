@@ -2,7 +2,6 @@
 
 import base64
 import html
-from pathlib import Path
 
 import geopandas as gpd
 import shapely
@@ -11,10 +10,9 @@ from fastapi import HTTPException
 from src.explore.country_clues.anki.svg_creator.base_map import BaseMapError, ensure_base_svg
 from src.explore.country_clues.anki.svg_map import hide_regions, highlight
 from src.explore.country_clues.clues import CLUES_DIR
+from src.shared.paths import DATA_DIR
 
-MAPS_DIR = (
-    Path(__file__).parents[5] / "data" / "maps"
-)  # base country maps: {CC}.svg (made by country_to_svg)
+MAPS_DIR = DATA_DIR / "maps"  # base country maps: {CC}.svg (made by country_to_svg)
 
 # category tag -> how it reads after "these"
 THINGS = {

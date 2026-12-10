@@ -1,7 +1,6 @@
 """app_context.py — Owns all long-lived resources (pool, http clients, geo layers, cookie)."""
 
 import asyncio
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx
@@ -14,11 +13,12 @@ from src.geo.enrichment_service import GeoEnrichClient
 from src.geo.local_geo import DEFAULT_RESOLUTION, LocalGeo
 from src.geoguessr.cookie_store import load_cookie
 from src.shared import prefs
+from src.shared.paths import DATA_DIR
 
 if TYPE_CHECKING:
     from src.db.pool import Pool
 
-_GEO_DIR = Path(__file__).parents[1] / "data" / "geo"
+_GEO_DIR = DATA_DIR / "geo"
 
 
 class AppContext:

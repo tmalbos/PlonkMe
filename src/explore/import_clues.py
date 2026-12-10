@@ -40,6 +40,7 @@ from src.explore.country_clues.edit_mode.auto_fillers.tags import GENERAL_TAGS, 
 from src.explore.country_clues.projection_rules import projection_for
 from src.explore.country_clues.regional_map_overlay import _render_overlay
 from src.explore.export_clues import FORMAT, KEEP
+from src.shared.paths import DATA_DIR
 
 logger = logging.getLogger("uvicorn.error")
 router = APIRouter()
@@ -50,7 +51,7 @@ LEGACY_TAGS = {"Topography": "Landscape"}  # tags of packs made before the renam
 
 # What the pack last gave each clue, so a later import can merge field by field instead of overwriting.
 # Per clue ("CC/id"): {"pack": hash of each field as the pack had it, "disk": hash of each field as installed}.
-STATE_FILE = Path(__file__).parents[2] / "data" / "clue_pack_state.json"
+STATE_FILE = DATA_DIR / "clue_pack_state.json"
 FIELDS = [k for k in KEEP if k != "id"] + list(KINDS)
 UNKNOWN = "?"  # baseline of something we can't vouch for: it always counts as edited by the user
 

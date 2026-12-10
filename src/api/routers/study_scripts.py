@@ -3,15 +3,16 @@
 import json
 import re
 from datetime import datetime
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-DATA_DIR = Path(__file__).parents[3] / "data" / "study" / "scripts"
-GEONAMES_DIR = DATA_DIR / "geonames"
-SESSIONS_FILE = DATA_DIR / "sessions.json"
+from src.shared.paths import DATA_DIR
+
+SCRIPTS_DIR = DATA_DIR / "study" / "scripts"
+GEONAMES_DIR = SCRIPTS_DIR / "geonames"
+SESSIONS_FILE = SCRIPTS_DIR / "sessions.json"
 
 router = APIRouter()
 

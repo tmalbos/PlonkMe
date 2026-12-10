@@ -21,10 +21,11 @@ from src.explore.country_clues.prefix_groups import build_levels
 from src.explore.country_clues.regional_stain_areas import _borders, _outline
 from src.geo.local_geo import CountryAreaMissingError
 from src.geo.pinpoint import area_km2
+from src.shared.paths import DATA_DIR
 
 logger = logging.getLogger("uvicorn.error")
 
-CLUES_DIR = Path(__file__).parents[3] / "data" / "clues"
+CLUES_DIR = DATA_DIR / "clues"
 STAGING = CLUES_DIR / ".staging"
 
 KINDS = ("image", "svg", "csv", "polygons", "lines", "points")

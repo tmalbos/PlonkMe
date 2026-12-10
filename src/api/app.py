@@ -32,9 +32,10 @@ from src.explore.country_clues.edit_mode import endpoints as clue_edit
 from src.explore.country_clues.edit_mode.uploads.map_making_files import endpoints as technical
 from src.i18n.lang import load as load_lang
 from src.shared import prefs
+from src.shared.paths import DATA_DIR
 
 DIST = Path(__file__).parents[2] / "frontend" / "dist"
-DEFAULT_DB = Path(__file__).parents[2] / "data" / "geoguessr.db"
+DEFAULT_DB = DATA_DIR / "geoguessr.db"
 
 
 @asynccontextmanager

@@ -20,3 +20,4 @@ __pycache__/
 
 .env
 geoguessr_cookie.txt
+data_dir.txt

@@ -1,13 +1,14 @@
 """prefs.py — Small local preferences file (map source, Google API key).
 
-Lives in data/local_settings.json. It holds a secret (the API key): keep it out of git.
+Lives in local_settings.json in the data folder. It holds a secret (the API key): keep it private.
 """
 
 import json
 import threading
-from pathlib import Path
 
-PREFS_FILE = Path(__file__).parents[2] / "data" / "local_settings.json"
+from src.shared.paths import DATA_DIR
+
+PREFS_FILE = DATA_DIR / "local_settings.json"
 _LOCK = threading.Lock()
 
 

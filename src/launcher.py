@@ -1,7 +1,7 @@
 """launcher.py — Start the app and open it in the browser. Run: python -m src.launcher.
 
 Used by the desktop shortcut. It runs without a console window (pythonw), so when there is no console
-the output goes to data/app.log instead.
+the output goes to app.log in the data folder.
 """
 
 import json
@@ -15,6 +15,8 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+from src.shared.paths import DATA_DIR
+
 ROOT = Path(__file__).resolve().parents[1]
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("PLONKME_PORT", "8000"))
@@ -26,7 +28,7 @@ def _log_to_file() -> None:
     """Pythonw has no stdout / stderr: give the loggers a file to write to."""
     if sys.stdout is not None and sys.stderr is not None:
         return
-    log = ROOT / "data" / "app.log"
+    log = DATA_DIR / "app.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     stream = log.open("a", encoding="utf-8", buffering=1)
     sys.stdout = sys.stderr = stream
@@ -53,8 +55,8 @@ def _wait_for(path: str) -> bool:
 
 
 def _first_run_clues() -> None:
-    """Load the clues chosen in the installer (data/first_run.json), once, before the browser opens."""
-    flag = ROOT / "data" / "first_run.json"
+    """Load the installer's clue choice (first_run.json), once, before the browser opens."""
+    flag = DATA_DIR / "first_run.json"
     if not flag.is_file():
         return
     try:

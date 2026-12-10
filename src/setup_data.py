@@ -2,7 +2,7 @@
 
 Shared by the Windows installer, the Linux installer and the launcher. Standard library only.
 
-    python -m src.setup_data maps            download or update the map data into ./data
+    python -m src.setup_data maps            download or update the map data in the data folder
     python -m src.setup_data clues SOURCE    remember which clues to load on the first start
         SOURCE: default | none | a .cluepack file | an https:// link to a .cluepack
 """
@@ -17,8 +17,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data"
+from src.shared.paths import DATA_DIR as DATA
 
 MAPS_REPO = "tmalbos/PlonkMe-maps"
 CLUES_REPO = "tmalbos/PlonkMe-clues"
