@@ -187,6 +187,29 @@ def _read_geo(data: bytes, suffix: str, tmp_dir: Path) -> gpd.GeoDataFrame:
         tmp.unlink(missing_ok=True)
 
 
+def _flatten(geoms) -> tuple[np.ndarray, np.ndarray]:
+    """Every simple part of `geoms`, opening Multi* and collections all the way down.
+
+    Returns (parts, index) where index[k] is the position in `geoms` that part k came from.
+    shapely.get_parts only opens one level, so the MultiPolygon that make_valid / intersection
+    leaves inside a GeometryCollection would otherwise survive whole and be dropped as a kind.
+    """
+    parts: list = []
+    index: list[int] = []
+    for i, g in enumerate(geoms):
+        stack = [g]
+        while stack:
+            x = stack.pop()
+            if x.geom_type.startswith("Multi") or x.geom_type == "GeometryCollection":
+                stack.extend(x.geoms)
+            else:
+                parts.append(x)
+                index.append(i)
+    out = np.empty(len(parts), dtype=object)
+    out[:] = parts
+    return out, np.array(index, dtype=int)
+
+
 def _process_geo(
     data: bytes, suffix: str, out: Path, outline=None, named: bool = False
 ) -> tuple[str, dict]:
@@ -200,7 +223,7 @@ def _process_geo(
     shades = np.column_stack(
         [_shades_of(gdf)[present], np.flatnonzero(present)]
     )  # shade, source row
-    parts, src = shapely.get_parts(arr, return_index=True)
+    parts, src = _flatten(arr)
     shades = shades[src]
     keep = ~shapely.is_empty(parts)
     parts, shades = parts[keep], shades[keep]
@@ -220,7 +243,7 @@ def _process_geo(
         raise HTTPException(422, msg)
 
     if kind == "polygons":
-        parts, src = shapely.get_parts(shapely.make_valid(parts), return_index=True)
+        parts, src = _flatten(shapely.make_valid(parts))
         shades = shades[src]
         keep = ~shapely.is_empty(parts)
         parts, shades = parts[keep], shades[keep]
@@ -231,9 +254,7 @@ def _process_geo(
     keep = ~shapely.is_empty(parts)
     parts, shades = parts[keep], shades[keep]
     if outline is not None and not outline.is_empty:
-        clipped, src = shapely.get_parts(
-            shapely.intersection(parts, shapely.make_valid(outline)), return_index=True
-        )
+        clipped, src = _flatten(shapely.intersection(parts, shapely.make_valid(outline)))
         shades = shades[src]
         keep = np.array([GEOM_KIND.get(g.geom_type) == kind for g in clipped], dtype=bool)
         parts, shades = clipped[keep], shades[keep]
