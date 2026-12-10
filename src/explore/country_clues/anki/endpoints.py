@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from src.api.deps import get_ctx
 from src.explore.country_clues.anki.anki_connect import AnkiNotRunningError
 from src.explore.country_clues.anki.cards.national import national_card
-from src.explore.country_clues.anki.cards.regional import _add_regional, _plain, regional_card
+from src.explore.country_clues.anki.cards.regional import _add_regional, regional_card
 from src.explore.country_clues.clues import CLUES_DIR, _cc, _load
 from src.explore.country_clues.edit_mode.auto_fillers.tags import GENERAL_TAGS
 from src.i18n.lang import t
@@ -83,7 +83,6 @@ async def _card(request: Request, cc: str, clue_id: str, invert: bool) -> dict:
         f"Category::{k_tag}",
     ]
     if reg:
-        question = await t("anki.regional_question", country=country, info=_plain(clue["info"]))
         return await run_in_threadpool(
             regional_card,
             cc,
@@ -91,7 +90,7 @@ async def _card(request: Request, cc: str, clue_id: str, invert: bool) -> dict:
             tags,
             clue,
             get_ctx(request).local_geo,
-            question,
+            cat,
             await t("anki.no_polygons"),
         )
     what = await t(f"anki.tags.{cat.lower()}") if cat else ""

@@ -27,6 +27,7 @@ export default function AnkiExport({ cc, clue }) {
   const [deck, setDeck] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [back, setBack] = useState(false); // which side of the card the preview shows
 
   useEffect(() => {
     if (!open) return undefined;
@@ -43,6 +44,7 @@ export default function AnkiExport({ cc, clue }) {
     if (!open) return undefined;
     let off = false;
     setCard(null);
+    setBack(false);
     api(`/anki/preview/${cc}/${clue.id}?invert=${invert}`).then((c) => { if (!off) { setCard(c); setQ(c.question); setA(c.answer); } }).catch((e) => !off && setErr(errorText(e)));
     return () => { off = true; };
   }, [open, invert, cc, clue.id]);
@@ -50,38 +52,59 @@ export default function AnkiExport({ cc, clue }) {
   const send = async () => {
     setBusy(true); setErr("");
     try {
-      await api("/anki/export", { method: "POST", body: { cc, clue_id: clue.id, invert, highlight, deck, question: q, answer: invert || reg ? a : undefined } });
+      await api("/anki/export", { method: "POST", body: { cc, clue_id: clue.id, invert, highlight, deck, question: q, answer: invert ? a : undefined } });
       toast.push(t("anki.added"), { kind: "ok" });
       setOpen(false);
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   };
 
+  const map = back ? card?.answer_svg : card?.svg;
+
   return <>
     <button type="button" className="anki-btn" aria-label={t("anki.title")} title={t("anki.title")} onClick={() => setOpen(true)}><Icon /></button>
     {open && createPortal(<div className="confirm-back" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
-      <div className="confirm anki-dlg" role="dialog" aria-modal="true" aria-label={t("anki.title")}>
-        <h3>{t("anki.title")}</h3>
-        <label htmlFor="anki-deck">{t("anki.deck")}</label>
-        <select id="anki-deck" value={deck} disabled={!decks} onChange={(e) => setDeck(e.target.value)}>
-          {(decks ?? []).map((d) => <option key={d} value={d}>{d}</option>)}
-        </select>
-        {reg
-          ? <label className="anki-inv"><input type="checkbox" checked={highlight} onChange={(e) => setHighlight(e.target.checked)} /> {t("anki.highlight")}</label>
-          : <label className="anki-inv"><input type="checkbox" checked={invert} onChange={(e) => setInvert(e.target.checked)} /> {t("anki.invert")}</label>}
-        {card && <div className="anki-prev">
-          <input value={q} aria-label={t("anki.question")} onChange={(e) => setQ(e.target.value)} />
-          {card.image && <img src={fileUrl(card.cc, card.image)} alt="" />}
-          {card.svg && <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(card.svg)}`} alt="" />}
-          <hr />
-          {invert || reg
-            ? <textarea value={a} aria-label={t("anki.answer")} rows={4} onChange={(e) => setA(e.target.value)} />
-            : <p><RichText text={card.answer} /></p>}
-        </div>}
-        {err && <p className="err">{err}</p>}
-        <div className="confirm-actions">
+      <div className="anki-dlg" role="dialog" aria-modal="true" aria-label={t("anki.title")}>
+        <header className="anki-head">
+          <h3>{t("anki.title")}</h3>
+          <button type="button" className="anki-x" aria-label={t("anki.cancel")} onClick={() => setOpen(false)}>×</button>
+        </header>
+        <div className="anki-body">
+          <div className="anki-side">
+            <label htmlFor="anki-deck">{t("anki.deck")}</label>
+            <select id="anki-deck" value={deck} disabled={!decks} onChange={(e) => setDeck(e.target.value)}>
+              {(decks ?? []).map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+            {reg
+              ? <label className="anki-inv"><input type="checkbox" checked={highlight} onChange={(e) => setHighlight(e.target.checked)} /> {t("anki.highlight")}</label>
+              : <label className="anki-inv"><input type="checkbox" checked={invert} onChange={(e) => setInvert(e.target.checked)} /> {t("anki.invert")}</label>}
+            {card?.answers && <>
+              <label>{t("anki.answer")}</label>
+              <div className="anki-ids">{card.answers.map((x) => <span key={x} className="chip neutral">{x}</span>)}</div>
+            </>}
+          </div>
+          <div className="anki-stage">
+            <div className="tabs" role="group">
+              <button type="button" className={back ? "" : "on"} aria-pressed={!back} onClick={() => setBack(false)}>{t("anki.question")}</button>
+              <button type="button" className={back ? "on" : ""} aria-pressed={back} onClick={() => setBack(true)}>{t("anki.answer")}</button>
+            </div>
+            {card && <div className="anki-prev">
+              <textarea value={q} aria-label={t("anki.question")} rows={2} onChange={(e) => setQ(e.target.value)} />
+              {card.image && <img src={fileUrl(card.cc, card.image)} alt="" />}
+              {map && <img className="anki-map" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(map)}`} alt="" />}
+              {back && !reg && <>
+                <hr />
+                {invert
+                  ? <textarea value={a} aria-label={t("anki.answer")} rows={4} onChange={(e) => setA(e.target.value)} />
+                  : <p><RichText text={card.answer} /></p>}
+              </>}
+            </div>}
+          </div>
+        </div>
+        <footer className="anki-foot">
+          {err && <p className="err">{err}</p>}
           <button type="button" className="btn ghost" onClick={() => setOpen(false)}>{t("anki.cancel")}</button>
           <button type="button" className="btn" disabled={busy || !card || !decks} onClick={send}>{busy ? t("anki.adding") : t("anki.add")}</button>
-        </div>
+        </footer>
       </div>
     </div>, document.body)}
   </>;
