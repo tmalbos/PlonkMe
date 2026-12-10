@@ -28,14 +28,18 @@ from src.explore.country_clues.anki.svg_creator.geometry import (
 from src.explore.country_clues.anki.svg_creator.svg_render import (
     project_point,
     render_fine_group,
+    render_glaciers_group,
+    render_lakes_group,
     render_national_lines,
     render_province_edges,
 )
+from src.explore.country_clues.regional_stain_areas import _drop_far_islands, _outline
 
 _LOCK = threading.Lock()
 COAST_STRIP_DEG = (
     1e-5  # ~1 m: how far the stored coast reaches over the lines drawn from the same outline
 )
+BASE_RESOLUTION = "medium"  # base SVGs are always drawn from this resolution, whatever the app uses
 
 
 class BaseMapError(Exception):
@@ -118,6 +122,20 @@ def _state_edges(names, geoms) -> list:
     return edges
 
 
+def _water(local, name: str, outline, tol: float) -> list:
+    """[(feature, geometry)] of a world layer (glaciers / lakes) clipped to the outline, as svg_render takes them."""
+    layer = local.water(name) if local is not None else None
+    if layer is None or layer.empty:
+        return []
+    idx = layer.sindex.query(outline, predicate="intersects")
+    if not len(idx):
+        return []
+    clipped = shapely.simplify(shapely.intersection(layer.geometry.to_numpy()[idx], outline), tol)
+    return [
+        ({"properties": {}}, g) for g in clipped if g is not None and not g.is_empty and g.area > 0
+    ]
+
+
 def build_base_svg(cc: str, local) -> str:
     """The base SVG of a country, drawn from its admin parquet, outline and first-level borders."""
     cc = cc.upper()
@@ -127,15 +145,29 @@ def build_base_svg(cc: str, local) -> str:
             f"No base map for {cc}: the country is not in COUNTRY_CODES (svg_creator/constants.py)."
         )
         raise BaseMapError(msg)
-    layer = local._admin_layer(cc) if local is not None else None  # noqa: SLF001
+    base = local.at_resolution(BASE_RESOLUTION) if local is not None else None
+    layer = base._admin_layer(cc) if base is not None else None  # noqa: SLF001
     if layer is None or layer.empty:
-        msg = f"No base map for {cc}: its admin parquet (data/geo/<resolution>/admin/{cc}.parquet) is missing."
+        msg = f"No base map for {cc}: its admin parquet (data/geo/{BASE_RESOLUTION}/admin/{cc}.parquet) is missing."
         raise BaseMapError(msg)
+
+    outline = _outline(base, cc)  # without the far-away small islands
+    if outline is None or outline.is_empty:
+        outline = _drop_far_islands(
+            shapely.union_all([g for g in layer.geometry if g is not None and not g.is_empty])
+        )
+    shapely.prepare(outline)
 
     states = layer["state"].fillna("").astype(str)  # state = admin1
     feats, chains, geoms = [], [], []
     for state, group in layer.groupby(states, sort=True):
-        parts = [g for g in group.geometry if g is not None and not g.is_empty]
+        parts = [
+            p
+            for g in group.geometry
+            if g is not None and not g.is_empty
+            for p in shapely.get_parts(g)
+            if outline.intersects(p.representative_point())
+        ]
         if not parts:
             continue
         geom = shapely.union_all(parts)
@@ -146,19 +178,24 @@ def build_base_svg(cc: str, local) -> str:
         msg = f"No base map for {cc}: its admin parquet has no geometries."
         raise BaseMapError(msg)
 
-    outline = local.outline(cc)
-    if outline is None or outline.is_empty:
-        outline = shapely.union_all(geoms)
-    kind = local.coastline_kind(
+    kind = base.coastline_kind(
         cc
     )  # island: no land border to draw. landlocked: the whole border is land.
-    coast = None if kind else local.coast(cc)
+    coast = None if kind else base.coast(cc)
     national = shapely.boundary(outline)
     if coast is not None:
-        national = shapely.difference(national, shapely.buffer(coast, COAST_STRIP_DEG))
+        national = shapely.difference(
+            national, shapely.buffer(coast, COAST_STRIP_DEG, cap_style="flat")
+        )
 
     proj = compute_projection(feats)
-    layers = [render_fine_group(name, feats, chains, "Land", *proj.args)]
+    _, y0, _, y1 = shapely.total_bounds(outline)
+    tol = (y1 - y0) / HEIGHT  # about one pixel
+    layers = [
+        render_fine_group(name, feats, chains, "Land", *proj.args),
+        render_glaciers_group(_water(local, "glaciers", outline, tol), "Glaciers", *proj.args),
+        render_lakes_group(name, _water(local, "lakes", outline, tol), "Lakes", *proj.args),
+    ]
     provinces = render_province_edges(
         _state_edges([c[0] for c in chains], geoms), "Provinces", *proj.args
     )

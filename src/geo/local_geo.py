@@ -131,6 +131,8 @@ class LocalGeo:
         self._bounds: dict[tuple[str, str], tuple | None] = {}
         self._borders: dict[str, object | None] = {}
         self._coast: dict[str, object | None] = {}
+        self._water: dict[str, gpd.GeoDataFrame | None] = {}
+        self._other: dict[str, LocalGeo] = {}
         self._lock = threading.Lock()
 
     def _read(self, name: str, required: bool = True, shared: bool = False):
@@ -187,6 +189,24 @@ class LocalGeo:
     def coastline_kind(self, code: str) -> str | None:
         """ "island", "landlocked" or None, as listed in data/geo/coastline.txt (read on every call: it is tiny)."""
         return coastline_kinds(self.root).get(code)
+
+    def at_resolution(self, resolution: str) -> "LocalGeo":
+        """The same data on another resolution; only the per-country layers (outline, admin, borders, coast) are read."""
+        if resolution == self.resolution:
+            return self
+        with self._lock:
+            if resolution not in self._other:
+                other = LocalGeo(self.root, resolution)
+                other.countries = other._read("countries.parquet", required=False)
+                self._other[resolution] = other
+            return self._other[resolution]
+
+    def water(self, name: str):
+        """data/geo/{name}.parquet ("glaciers" / "lakes"), the same for every resolution, or None when it isn't there."""
+        with self._lock:
+            if name not in self._water:
+                self._water[name] = self._read(f"{name}.parquet", required=False, shared=True)
+            return self._water[name]
 
     def _admin_layer(self, code: str):
         with self._lock:
