@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import ConfirmDialog from "../../../../components/ConfirmDialog.jsx";
 import { api, errorText } from "../../../../lib/api.js";
+import { useI18n } from "../../../../lib/i18n.jsx";
 import AreaPicker from "./AreaPicker.jsx";
 import ClueImage from "./ClueImage.jsx";
 import ClueMap from "../map/ClueMap.jsx";
@@ -44,6 +45,7 @@ const LinkIcon = () => <svg {...ico}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0
  *  text, the relations and the region until the user sets that rating by hand (× on a rating gives it back to the
  *  automation). Each rating is independent. Editing an existing clue never touches its ratings. */
 export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, onSkip, skipTo }) {
+  const { t } = useI18n();
   const { nameOf } = useCountries();
   const drawBusy = useDrawBusy(); // a drawing is still being built: saving now would lose its last changes
   const [scope, setScope] = useState(clue?.scope ?? prefill?.scope ?? "nat");
@@ -111,8 +113,8 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   // named, colored areas (drawn here, or a stored drawn clue): they can show their names on the map
   const namedAreas = scope === "reg" && !isImage && (drawing || (media.upload ? !!media.upload.geojson?.colors : mainKind === "geometry" && !!clue?.polygons));
   const modeToggle = scope === "reg" && (tab === "draw" || !isImage)
-    ? <div className="ed-mode" role="group" aria-label="Region source">
-        {[["import", "Import"], ["draw", "Draw"]].map(([k, l]) =>
+    ? <div className="ed-mode" role="group" aria-label={t("country.edit.editor.regionSource")}>
+        {[["import", t("country.edit.editor.import")], ["draw", t("country.edit.editor.draw")]].map(([k, l]) =>
           <button key={k} type="button" aria-pressed={tab === k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); if (k === "draw") setMm(null); }}>{l}</button>)}
       </div>
     : null;
@@ -219,14 +221,14 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   };
 
   const problems = [];
-  if (!info.trim()) problems.push("Write what the clue teaches.");
-  if (!general || !location) problems.push("Add a tag.");
-  if (scope === "nat" && !isImage) problems.push("Add an image.");
-  if (scope === "reg" && !mainKind) problems.push("Add an image, SVG map, CSV, geometry file or Street View link.");
-  if (showArea && !area.kind) problems.push("Add the region for the photo: an SVG map, a CSV, a geometry file or a picture of the map.");
-  if (source.trim() && !URL_OK.test(source.trim())) problems.push("The source must be a link starting with http:// or https://.");
-  for (const t of NOTE_TYPES) if (present(t) && !note(t).text.trim()) problems.push(`Finish the "${REL_LABEL[t]}" sentence.`);
-  if (drawBusy) problems.push("The drawing is still being saved. Wait a moment.");
+  if (!info.trim()) problems.push(t("country.edit.editor.problems.info"));
+  if (!general || !location) problems.push(t("country.edit.editor.problems.tags"));
+  if (scope === "nat" && !isImage) problems.push(t("country.edit.editor.problems.image"));
+  if (scope === "reg" && !mainKind) problems.push(t("country.edit.editor.problems.media"));
+  if (showArea && !area.kind) problems.push(t("country.edit.editor.problems.region"));
+  if (source.trim() && !URL_OK.test(source.trim())) problems.push(t("country.edit.editor.problems.source"));
+  for (const type of NOTE_TYPES) if (present(type) && !note(type).text.trim()) problems.push(t("country.edit.editor.problems.sentence", { relation: REL_LABEL[type] ? t(`country.edit.relate.types.${type}`) : type }));
+  if (drawBusy) problems.push(t("country.edit.editor.problems.drawing"));
 
   const payload = (imageToken) => {
     const num = (v) => (v === "" ? null : Number(v));
@@ -298,10 +300,10 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
     : live ? (live.medal ? { medal: live.medal, score: live.score } : null)
       : clue?.medal ? { medal: clue.medal, score: clue.score } : null;
   const badges = <div className="clue-badges ed-badges">
-    {medal && <img className="cb-img medal" src={`/medals/${medal.medal}.png`} alt={`${medal.medal} medal`}
-      title={`${medal.medal[0].toUpperCase()}${medal.medal.slice(1)} medal · ${medal.score}/10`} />}
-    {present("same_as") && <span className="cb" role="img" aria-label="Same clue in other countries" title="Same clue in other countries (from relations)">⚠️</span>}
-    {present("similar_to") && <span className="cb" role="img" aria-label="Similar clue in other countries" title="Similar clue in other countries (from relations)">ℹ️</span>}
+    {medal && <img className="cb-img medal" src={`/medals/${medal.medal}.png`} alt={t("country.edit.editor.medalAlt", { medal: medal.medal })}
+      title={t("country.edit.editor.medalTitle", { medal: medal.medal, score: medal.score })} />}
+    {present("same_as") && <span className="cb" role="img" aria-label={t("country.edit.editor.sameTitle")} title={t("country.edit.editor.sameTitle")}>⚠️</span>}
+    {present("similar_to") && <span className="cb" role="img" aria-label={t("country.edit.editor.similarTitle")} title={t("country.edit.editor.similarTitle")}>ℹ️</span>}
   </div>;
 
   // What the media box shows when it is not a picture. A stored CSV / geometry is drawn on its country.
@@ -315,9 +317,9 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
 
   // The region a stored photo already has. It is drawn on the photo (AreaPicker), so the slot only names it.
   const areaCurrent = clue && showArea
-    ? area.kind === "svg" && clue.svg ? { text: "Current SVG" }
-      : area.kind === "csv" && clue.csv ? { text: `Current CSV${clue.csv_rows ? ` (${clue.csv_rows.length - 1} rows)` : ""}` }
-        : area.kind === "geometry" && geoKindOf(clue) ? { text: `Current geometry (${geoKindOf(clue)})` } : null
+    ? area.kind === "svg" && clue.svg ? { text: t("country.edit.editor.currentSvg") }
+      : area.kind === "csv" && clue.csv ? { text: `${t("country.edit.editor.currentCsv")}${clue.csv_rows ? t("country.edit.editor.csvRows", { n: clue.csv_rows.length - 1 }) : ""}` }
+        : area.kind === "geometry" && geoKindOf(clue) ? { text: t("country.edit.editor.currentGeometry", { kind: geoKindOf(clue) }) } : null
     : null;
 
   // National clues only take an image: switching back drops an SVG / CSV / geometry picked for a region.
@@ -334,11 +336,11 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   const keepSel = (e) => e.preventDefault();
 
   return <div className="modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
-    <div className="modal wide" role="dialog" aria-modal="true" aria-label={`${clue ? "Edit" : "Add"} clue for ${name}`}>
+    <div className="modal wide" role="dialog" aria-modal="true" aria-label={clue ? t("country.edit.editor.editAria", { name }) : t("country.edit.editor.addAria", { name })}>
       <div className="modal-head">
-        <h3>{clue ? "Edit clue" : "Add clue"} · {name}{prefill?.progress ? ` · ${prefill.progress}` : ""}</h3>
-        <div className="tabs" role="group" aria-label="Scope">
-          {[["nat", "National"], ["reg", "Regional"]].map(([k, l]) =>
+        <h3>{clue ? t("country.edit.editor.editTitle") : t("country.edit.editor.addTitle")} · {name}{prefill?.progress ? ` · ${prefill.progress}` : ""}</h3>
+        <div className="tabs" role="group" aria-label={t("country.edit.editor.scope")}>
+          {[["nat", t("country.sections.national")], ["reg", t("country.sections.regional")]].map(([k, l]) =>
             <button key={k} type="button" aria-pressed={scope === k} className={scope === k ? "on" : ""} disabled={!!clue && scope !== k} onClick={() => changeScope(k)}>{l}</button>)}
         </div>
       </div>
@@ -357,11 +359,11 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
           {mm && <MapmakingPicker key={mm.token} cc={cc} mm={mm} stage={stageInput} onPick={takeDrawn} onClose={() => setMm(null)} />}
           {namedAreas && <div className="chk-line">
             <label className="chk-row"><input type="checkbox" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} />
-              Show categories</label>
+              {t("country.edit.editor.showCategories")}</label>
             <span ref={setChkEl} />
           </div>}
           {namedAreas && <label className="chk-row"><input type="checkbox" checked={prefixColors} onChange={(e) => setPrefixColors(e.target.checked)} />
-            Color by prefix</label>}
+            {t("country.edit.editor.colorByPrefix")}</label>}
           {/* A photo can't say which region it is: the region is mandatory in that case. It is drawn on the photo above. */}
           {showArea && <AreaPicker cc={cc} value={area.upload} current={areaCurrent} onChange={takeArea} stage={stageInput}
             initialPicture={prefill?.areaFile} overlayEl={ovEl} clue={clue} loading={!!prefill?.pending} reserve={prefill?.aspect ?? (importRegion ? [16, 9] : undefined)} view={view} onView={setView} projection={projection} />}
@@ -372,13 +374,13 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
             pickCategory={pickCategory} pickLocation={pickLocation} slotRef={slot} />
 
           {/* Bold / italic / underline show formatted as you type; only links stay as [text](url). */}
-          <RichEditor ref={textEd} value={info} onChange={setInfo} label="Info" placeholder="What does this clue teach?" />
+          <RichEditor ref={textEd} value={info} onChange={setInfo} label={t("country.edit.editor.infoLabel")} placeholder={t("country.edit.editor.infoPlaceholder")} />
           <div className="rt-row">
-            <div className="rt-bar" role="toolbar" aria-label="Text formatting">
-              <button type="button" title="Bold (Ctrl+B)" aria-label="Bold" onMouseDown={keepSel} onClick={() => textEd.current.format("bold")}><b>B</b></button>
-              <button type="button" title="Italic (Ctrl+I)" aria-label="Italic" onMouseDown={keepSel} onClick={() => textEd.current.format("italic")}><i>I</i></button>
-              <button type="button" title="Underline (Ctrl+U)" aria-label="Underline" onMouseDown={keepSel} onClick={() => textEd.current.format("underline")}><u>U</u></button>
-              <button type="button" title="Link" aria-label="Link" onMouseDown={keepSel} onClick={() => textEd.current.link()}><LinkIcon /></button>
+            <div className="rt-bar" role="toolbar" aria-label={t("country.edit.editor.formatting")}>
+              <button type="button" title={t("country.edit.editor.boldKey")} aria-label={t("country.edit.editor.bold")} onMouseDown={keepSel} onClick={() => textEd.current.format("bold")}><b>B</b></button>
+              <button type="button" title={t("country.edit.editor.italicKey")} aria-label={t("country.edit.editor.italic")} onMouseDown={keepSel} onClick={() => textEd.current.format("italic")}><i>I</i></button>
+              <button type="button" title={t("country.edit.editor.underlineKey")} aria-label={t("country.edit.editor.underline")} onMouseDown={keepSel} onClick={() => textEd.current.format("underline")}><u>U</u></button>
+              <button type="button" title={t("country.edit.editor.link")} aria-label={t("country.edit.editor.link")} onMouseDown={keepSel} onClick={() => textEd.current.link()}><LinkIcon /></button>
             </div>
             <Source source={source} onChange={setSource} />
           </div>
@@ -392,14 +394,14 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
       {err && <p className="err">{err}</p>}
       <div className="ed-foot">
         {problems.length > 0 && <p className="muted problems">{problems[0]}</p>}
-        <button type="button" className="btn ghost" onClick={requestClose}>Cancel</button>
+        <button type="button" className="btn ghost" onClick={requestClose}>{t("common.actions.cancel")}</button>
         {onSkip && <SkipMenu onSkip={onSkip} skipTo={skipTo} saving={saving} open={skipOpen} setOpen={setSkipOpen} wrapRef={skipRef} />}
-        <button type="button" className="btn" title={problems[0]} disabled={saving || problems.length > 0} onClick={save}>{saving ? "Saving…" : "Save clue"}</button>
+        <button type="button" className="btn" title={problems[0]} disabled={saving || problems.length > 0} onClick={save}>{saving ? t("country.edit.editor.saving") : t("country.edit.editor.save")}</button>
       </div>
     </div>
     {picking && <RelatePicker cc={cc} clueId={clue?.id ?? null} tags={{ general, location }} taken={relations}
       onPick={addRelation} onClose={() => setPicking(false)} />}
-    {confirm && <ConfirmDialog title={clue ? "Discard your changes?" : "Discard this clue?"} body="What you entered won't be saved."
-      confirmLabel="Discard" cancelLabel="Keep editing" danger onConfirm={onClose} onCancel={() => setConfirm(false)} />}
+    {confirm && <ConfirmDialog title={clue ? t("country.edit.editor.discardTitleEdit") : t("country.edit.editor.discardTitleNew")} body={t("country.edit.editor.discardBody")}
+      confirmLabel={t("country.edit.editor.discard")} cancelLabel={t("country.edit.editor.keepEditing")} danger onConfirm={onClose} onCancel={() => setConfirm(false)} />}
   </div>;
 }
