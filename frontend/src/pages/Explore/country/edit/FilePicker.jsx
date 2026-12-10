@@ -67,6 +67,7 @@ export default function FilePicker({ kind, label, hint, accept, value, onChange,
   const [text, setText] = useState("");
   const attempted = useRef("");
   const input = useRef(null);
+  const { t } = useI18n();
 
   const run = async (job, shown) => {
     attempted.current = shown;
@@ -108,20 +109,20 @@ export default function FilePicker({ kind, label, hint, accept, value, onChange,
     {inside}
     {value && (preview ?? <Preview kind={value.kind ?? kind} v={value} cc={cc} />)}
     {!value && current && <div className="fp-prev">
-      {current.node ?? (current.src && <img className="fp-img" src={current.src} alt="Current file" />)}
-      <div className="muted">{current.text} · pick another to replace it</div>
+      {current.node ?? (current.src && <img className="fp-img" src={current.src} alt={t("country.edit.file.currentAlt")} />)}
+      <div className="muted">{t("country.edit.file.replaceHint", { name: current.text })}</div>
     </div>}
     <div className="fp-row">
-      <input value={text} disabled={busy} placeholder="Type a path, or paste a path, file or image" aria-label={`${label} path`}
+      <input value={text} disabled={busy} placeholder={t("country.edit.file.pathPlaceholder")} aria-label={t("country.edit.file.pathAria", { label })}
         onChange={(e) => setText(e.target.value)} onPaste={onPaste}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); fromPath(text); } }}
         onBlur={() => { if (text.trim() && text !== attempted.current && !busy) fromPath(text); }} />
-      <button type="button" className="btn ghost fp-browse" disabled={busy} title="Browse files" aria-label={`Browse for ${label}`}
+      <button type="button" className="btn ghost fp-browse" disabled={busy} title={t("country.edit.file.browse")} aria-label={t("country.edit.file.browseAria", { label })}
         onClick={() => input.current.click()}><FolderIcon /></button>
-      {value && <button type="button" className="btn ghost" onClick={() => { discardStaged(value.token); onChange(null); setText(""); attempted.current = ""; }}>Remove</button>}
+      {value && <button type="button" className="btn ghost" onClick={() => { discardStaged(value.token); onChange(null); setText(""); attempted.current = ""; }}>{t("common.actions.remove")}</button>}
       <input ref={input} type="file" accept={accept} hidden onChange={(e) => { upload(e.target.files[0]); e.target.value = ""; }} />
     </div>
-    {busy && <p className="muted">Processing…</p>}
+    {busy && <p className="muted">{t("country.edit.file.processing")}</p>}
     {err && <p className="err">{err}</p>}
   </div>;
 }

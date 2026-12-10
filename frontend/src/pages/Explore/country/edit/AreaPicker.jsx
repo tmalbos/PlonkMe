@@ -11,9 +11,9 @@ import RegionPreview from "../map/RegionPreview.jsx";
 import { beep, partsOf, shadesOf, stainsOf } from "../map/stain.js";
 import { fileUrl } from "../url.js";
 import MapmakingPicker from "./MapmakingPicker.jsx";
+import { useI18n } from "../../../../lib/i18n.jsx";
 
 const ACCEPT = ".svg,.csv,.geojson,.json,.topojson,.gpkg,.zip,.parquet,.kml,image/*";
-const HINT = "The part of the country the clue applies to: an SVG map, a CSV of subdivisions, a geometry file, a mapmaking.app export (one tag becomes the region), or a picture of the map (the areas are then picked out of it)";
 const MIN_BOX = 0.04;
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
@@ -32,6 +32,7 @@ const rect = (r) => r && { left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width:
  *  which the editor uses to rate the frequency.
  *  `clue` = the clue being edited (its stored region is drawn when nothing new was picked). */
 export default function AreaPicker({ cc, value, current, onChange, stage, initialPicture, overlayEl, clue, loading, reserve, view, onView, projection }) {
+  const { t } = useI18n();
   const [pic, setPic] = useState(null);     // { url, token? } — the picture shown right away
   const [up, setUp] = useState(null);       // { token, map, ... } — the picture once the stain tool has it
   const [crop, setCrop] = useState(null);   // [x0, y0, x1, y1] as fractions of the picture, drawn by hand
@@ -109,18 +110,18 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
     if (up.map?.found === false && !crop) { setRes(null); setBusy(false); return undefined; }
     let stale = false;
     setBusy(true); setErr("");
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       api("/technical/stain/analyze", { method: "POST", body: { token: up.token, country: cc, crop } })
         .then((r) => {
           if (stale) return;
-          if (!stainsOf(r).length) throw new Error("No coloured areas were found in that picture.");
+          if (!stainsOf(r).length) throw new Error(t("country.edit.area.noStains"));
           setOff([]);
           setRes(r);
         })
         .catch((e) => { if (!stale) { setErr(errorText(e)); setRes(null); } })
         .finally(() => { if (!stale) setBusy(false); });
     }, 250);
-    return () => { stale = true; clearTimeout(t); };
+    return () => { stale = true; clearTimeout(timer); };
   }, [up, crop, cc]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Every polygon of every stain, each one switchable on its own.
@@ -133,7 +134,7 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
     if (!active.length) return undefined; // the last polygon can't be switched off (see toggleStain)
     const shade = shadesOf(parts, off);
     let stale = false;
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       try {
         const features = active.map((p) => ({
           type: "Feature",
@@ -148,7 +149,7 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
         changeRef.current(next);
       } catch (e) { if (!stale) setErr(errorText(e)); }
     }, 150);
-    return () => { stale = true; clearTimeout(t); };
+    return () => { stale = true; clearTimeout(timer); };
   }, [res, parts, off]);
 
   const toggleStain = (id) => {
@@ -218,12 +219,16 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
   };
 
   let status;
-  if (warn) status = "At least one stain required";
-  else if (busy) status = up ? "Looking for the map…" : "Loading the picture…";
+  if (warn) status = t("country.edit.area.needOneStain");
+  else if (busy) status = up ? t("country.edit.area.lookingForMap") : t("country.edit.area.loadingPicture");
   else if (err) status = err;
-  else if (res) status = "Drag a box on the picture to search again. Click a stain to toggle it.";
-  else status = "The map wasn't found: drag a box around it.";
-  const count = res && !busy && !err ? `${parts.length - off.length}${off.length ? ` of ${parts.length}` : ""} areas included` : null;
+  else if (res) status = t("country.edit.area.dragBox");
+  else status = t("country.edit.area.mapNotFound");
+  const count = res && !busy && !err
+    ? off.length
+      ? t("country.edit.area.areasIncludedOf", { n: parts.length - off.length, total: parts.length })
+      : t("country.edit.area.areasIncluded", { n: parts.length - off.length })
+    : null;
 
   const holding = !!reserve && !pic && !err && (loading || !!initialPicture); // keep the picture's box while it downloads
   const inside = <>
@@ -231,7 +236,7 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
       onClose={() => setMm(null)} />}
     {pic && <div className="ar-stain">
       <div className="ar-shot" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
-        <img src={pic.url} alt="The picture the areas are read from" draggable={false} style={reserve ? { aspectRatio: `auto ${reserve[0]} / ${reserve[1]}` } : undefined} />
+        <img src={pic.url} alt={t("country.edit.area.pictureAlt")} draggable={false} style={reserve ? { aspectRatio: `auto ${reserve[0]} / ${reserve[1]}` } : undefined} />
         {rect(draft ?? crop) && <div className="ar-box" style={rect(draft ?? crop)} />}
       </div>
       <div className="ar-row">
@@ -243,18 +248,18 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
     {loading && !pic && !holding && <StatusIcon kind="wait" />}
   </>;
 
-  const toggle = <div className="ed-mode" role="group" aria-label="Region source" style={{ marginLeft: count ? 8 : "auto" }}>
-    {[["import", "Import"], ["draw", "Draw"]].map(([k, l]) =>
+  const toggle = <div className="ed-mode" role="group" aria-label={t("country.edit.area.regionSource")} style={{ marginLeft: count ? 8 : "auto" }}>
+    {[["import", t("country.edit.area.import")], ["draw", t("country.edit.area.draw")]].map(([k, l]) =>
       <button key={k} type="button" aria-pressed={mode === k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); if (k !== "draw") onView?.(null); }}>{l}</button>)}
   </div>;
 
   return <div className="ar">
     {mode === "draw"
       ? <div className="fp">
-          <div className="fp-head"><b>Region</b>{toggle}</div>
+          <div className="fp-head"><b>{t("country.edit.area.region")}</b>{toggle}</div>
           <ShadeDraw cc={cc} stage={stage} onResult={onChange} stored={clue?.polygons ?? null} storedView={view} onView={onView} projection={projection} />
         </div>
-      : <FilePicker kind="geometry" label="Region" hint={HINT} accept={ACCEPT} value={value} current={current}
+      : <FilePicker kind="geometry" label={t("country.edit.area.region")} hint={t("country.edit.area.hint")} accept={ACCEPT} value={value} current={current}
           onChange={onChange} stage={stageArea} onImage={takePicture} cc={cc} preview={note} inside={inside}
           extra={<>{count && <span className="muted" style={{ marginLeft: "auto" }}>{count}</span>}{toggle}</>} />}
     {overlayEl && overlayNode && createPortal(overlayNode, overlayEl)}

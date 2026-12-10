@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "../../../../lib/api.js";
+import { useI18n } from "../../../../lib/i18n.jsx";
 import { discardStaged } from "./imageTools.js";
 import ShapeControls, { SHAPE_DEFAULTS } from "../../../Technical/ShapeControls.jsx";
 
@@ -9,6 +10,7 @@ import ShapeControls, { SHAPE_DEFAULTS } from "../../../Technical/ShapeControls.
  *  `stage` ({ file }) -> the staged upload; `onPick(upload)` = what to do with the staged shape;
  *  `onClose` = give up (the caller drops `mm`). */
 export default function MapmakingPicker({ cc, mm, stage, onPick, onClose }) {
+  const { t } = useI18n();
   const [sel, setSel] = useState("");       // the one tag picked
   const [params, setParams] = useState(SHAPE_DEFAULTS);
   const [busy, setBusy] = useState(false);
@@ -23,11 +25,11 @@ export default function MapmakingPicker({ cc, mm, stage, onPick, onClose }) {
     if (!sel) return undefined;
     let stale = false;
     setBusy(true); setErr("");
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       try {
         const r = await api("/technical/polygonize/base", { method: "POST", body: { token: mm.token, tags: [sel], ...params, code: cc.toUpperCase() } });
         if (stale) return;
-        if (!r.features.features.length) throw new Error("Nothing of that tag falls inside this country.");
+        if (!r.features.features.length) throw new Error(t("country.edit.area.noTagInside"));
         const file = new File([JSON.stringify(r.features)], "mapmaking.geojson", { type: "application/geo+json" });
         const next = await stageRef.current({ file });
         if (stale) { discardStaged(next?.token); return; }
@@ -36,25 +38,27 @@ export default function MapmakingPicker({ cc, mm, stage, onPick, onClose }) {
         pickRef.current(withSpread);
       } catch (e) { if (!stale) setErr(errorText(e)); } finally { if (!stale) setBusy(false); }
     }, 400);
-    return () => { stale = true; clearTimeout(t); };
+    return () => { stale = true; clearTimeout(timer); };
   }, [mm, sel, params, cc]);
 
   return <div className="ar-stain">
-    <div className="clue-chips" role="group" aria-label="Tag" style={{ maxHeight: 150, overflowY: "auto" }}>
+    <div className="clue-chips" role="group" aria-label={t("country.edit.area.tagAria")} style={{ maxHeight: 150, overflowY: "auto" }}>
       {mm.tags.map((t) => <button key={t.name} type="button" className={`fchip ${sel === t.name ? "on" : ""}`} aria-pressed={sel === t.name}
         onClick={() => setSel(t.name)}>{t.name}<span className="count">{t.count.toLocaleString()}</span></button>)}
     </div>
     <details>
-      <summary style={{ cursor: "pointer", fontSize: 13 }}>Customize</summary>
+      <summary style={{ cursor: "pointer", fontSize: 13 }}>{t("country.edit.area.customize")}</summary>
       <ShapeControls params={params} onChange={setParams} />
     </details>
     <div className="ar-row">
       <span className="muted">
-        {busy ? "Drawing…" : err ? err
-          : sel ? `Region set from “${sel}”`
-            : `${mm.name} · ${(mm.total - mm.outside).toLocaleString()} locations in this country${mm.outside ? ` (${mm.outside.toLocaleString()} outside ignored)` : ""}. Pick a tag.`}
+        {busy ? t("country.edit.area.drawing") : err ? err
+          : sel ? t("country.edit.area.regionSet", { tag: sel })
+            : mm.outside
+              ? t("country.edit.area.mmSummaryOutside", { name: mm.name, count: (mm.total - mm.outside).toLocaleString(), outside: mm.outside.toLocaleString() })
+              : t("country.edit.area.mmSummary", { name: mm.name, count: (mm.total - mm.outside).toLocaleString() })}
       </span>
-      <button type="button" className="btn ghost" onClick={onClose}>Close</button>
+      <button type="button" className="btn ghost" onClick={onClose}>{t("common.actions.close")}</button>
     </div>
   </div>;
 }
