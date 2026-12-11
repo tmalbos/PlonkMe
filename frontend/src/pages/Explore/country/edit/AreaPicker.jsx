@@ -9,12 +9,16 @@ import FilePicker from "./FilePicker.jsx";
 import ShadeDraw from "./draw/ShadeDraw.jsx";
 import RegionPreview from "../map/RegionPreview.jsx";
 import { beep, partsOf, shadesOf, stainsOf } from "../map/stain.js";
+import { bboxOf } from "../map/geoDraw.js";
+import { makeProjection } from "../map/projections.js";
+import { MAX_ZOOM, W, unitClamp } from "./draw/view.js";
 import { fileUrl } from "../url.js";
 import MapmakingPicker from "./MapmakingPicker.jsx";
 import { useI18n } from "../../../../lib/i18n.jsx";
 
 const ACCEPT = ".svg,.csv,.geojson,.json,.topojson,.gpkg,.zip,.parquet,.kml,image/*";
 const MIN_BOX = 0.04;
+const LOCK_PAD = 0.01; // a little room around the box the lock is framed on, as a share of the box (only within the map)
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const rect = (r) => r && { left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${(r[2] - r[0]) * 100}%`, height: `${(r[3] - r[1]) * 100}%` };
@@ -152,6 +156,46 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
     return () => { stale = true; clearTimeout(timer); };
   }, [res, parts, off]);
 
+  // The picture draws only part of the country: lock the view on that part (the box of what the stain tool matched).
+  const stainLock = useRef(null);
+  useEffect(() => {
+    const shown = res?.shown;
+    stainLock.current = null;
+    if (res && shown?.whole) onView?.(null);
+    if (!shown || shown.whole || !parts.length) return undefined;
+    let stale = false;
+    api(`/clues/${cc}/base`).then((b) => {
+      if (stale || !b.outline) return;
+      const geoms = [b.outline, ...parts.map((p) => p.geometry)];
+      const proj = makeProjection(projection, bboxOf({ type: "GeometryCollection", geometries: geoms }), false, geoms);
+      const [lo0, la0, lo1, la1] = shown.bbox;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = 0; i <= 24; i++) { // the box's edges, so a curved projection still gets the box it spans
+        const f = i / 24;
+        for (const c of [[lo0 + f * (lo1 - lo0), la0], [lo0 + f * (lo1 - lo0), la1], [lo0, la0 + f * (la1 - la0)], [lo1, la0 + f * (la1 - la0)]]) {
+          const [x, y] = proj.fwd(c);
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        }
+      }
+      const px = (x1 - x0) * LOCK_PAD;
+      const py = (y1 - y0) * LOCK_PAD;
+      const bx0 = Math.max(0, x0 - px), bx1 = Math.min(W, x1 + px);
+      const by0 = Math.max(0, y0 - py), by1 = Math.min(proj.H, y1 + py);
+      const w = Math.max(bx1 - bx0, W / MAX_ZOOM);
+      const h = Math.max(by1 - by0, proj.H / MAX_ZOOM);
+      const cx = Math.min(Math.max((bx0 + bx1) / 2, w / 2), W - w / 2);
+      const cy = Math.min(Math.max((by0 + by1) / 2, h / 2), proj.H - h / 2);
+      stainLock.current = {
+        k: Math.round((W / w) * 1000) / 1000,
+        kh: Math.round((proj.H / h) * 1000) / 1000,
+        fx: unitClamp(Math.round((cx / W) * 10000) / 10000),
+        fy: unitClamp(Math.round((cy / proj.H) * 10000) / 10000),
+      };
+      onView?.(stainLock.current);
+    }).catch(() => {});
+    return () => { stale = true; };
+  }, [res]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const toggleStain = (id) => {
     if (off.includes(id)) { setOff(off.filter((x) => x !== id)); return; }
     if (parts.length - off.length <= 1) { // at least one polygon stays on
@@ -177,7 +221,7 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
       shade: shade.get(p.tag) ?? 0,
       active: !off.includes(p.id),
     }));
-    overlayNode = <RegionPreview cc={cc} layers={[]} stains={stains} onStain={toggleStain} align="right" projection={projection} />;
+    overlayNode = <RegionPreview cc={cc} layers={[]} stains={stains} onStain={toggleStain} align="right" zoom={view} projection={projection} />;
   } else if (value) {
     if (value.kind === "svg") overlayNode = <img src={stagedUrl(value.token, "svg")} alt="" />;
     else if (value.kind === "csv") overlayNode = <ClueMap cc={cc} clue={{ id: value.token, csv_rows: value.rows, csv_levels: value.levels }} align="right" />;
@@ -185,6 +229,15 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
   } else if (current && clue) {
     overlayNode = clue.svg ? <img src={fileUrl(cc, clue.svg, clue.rev)} alt="" /> : <ClueMap cc={cc} clue={{ ...clue, view, projection }} align="right" />;
   }
+
+  // What the Draw view opens on when the region is not saved yet: the stains that are switched on, else the staged region.
+  const startWith = value && value.token === staged.current && parts.length
+    ? (() => {
+      const active = parts.filter((p) => !off.includes(p.id));
+      const shade = shadesOf(parts, off);
+      return { geometries: active.map((p) => p.geometry), shades: active.map((p) => shade.get(p.tag) ?? 0) };
+    })()
+    : value?.geojson ?? null;
 
   // The little note in the Region box (the map itself is on the photo).
   const note = value
@@ -250,14 +303,14 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
 
   const toggle = <div className="ed-mode" role="group" aria-label={t("country.edit.area.regionSource")} style={{ marginLeft: count ? 8 : "auto" }}>
     {[["import", t("country.edit.area.import")], ["draw", t("country.edit.area.draw")]].map(([k, l]) =>
-      <button key={k} type="button" aria-pressed={mode === k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); if (k !== "draw") onView?.(null); }}>{l}</button>)}
+      <button key={k} type="button" aria-pressed={mode === k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); if (k !== "draw") onView?.(value?.token === staged.current ? stainLock.current : null); }}>{l}</button>)}
   </div>;
 
   return <div className="ar">
     {mode === "draw"
       ? <div className="fp">
           <div className="fp-head"><b>{t("country.edit.area.region")}</b>{toggle}</div>
-          <ShadeDraw cc={cc} staged={!!value} onResult={onChange} stored={clue?.polygons ?? null} storedView={view} onView={onView} projection={projection} />
+          <ShadeDraw cc={cc} staged={!!value} onResult={onChange} stored={clue?.polygons ?? null} startWith={startWith} storedView={view} onView={onView} projection={projection} />
         </div>
       : <FilePicker kind="geometry" label={t("country.edit.area.region")} hint={t("country.edit.area.hint")} accept={ACCEPT} value={value} current={current}
           onChange={onChange} stage={stageArea} onImage={takePicture} cc={cc} preview={note} inside={inside}

@@ -202,6 +202,7 @@ SPECK_REASSIGN_PX = (
 )
 CLIP_PX = 3  # the stains may reach this many px past the app's own country outline
 BORDER_INSET_PX = 4  # work px: grey pixels this close to the country outline are not inner borders
+PART_SEEN_MIN = 0.5  # a part of the country (an island...) is in the picture when more than this share of it is exactly a map colour
 BORDER_WHITE_MIN = 235  # a grey this bright (brightest channel) is paper / white, not a border
 MIN_MAP_SIDE_PX = 100  # a placed map must be at least this wide AND this tall (work px)
 MIN_MAP_LONG_PX = 300  # ...and its longest side at least this long (work px)
@@ -2402,6 +2403,47 @@ def analyze(
             }
         )
 
+    # The part of the country the picture shows. The classifier fills every pixel inside the outline, so a part
+    # of the country the picture does not draw (the Canary Islands on a map of the peninsula) still comes out as
+    # base map or as a "stain" of whatever photo lies there. A drawn map is flat colour, a photo is not: a part is
+    # in the picture when most of its pixels are EXACTLY one of the map's colours (the base's or a stain's).
+    shown = None
+    try:
+        frame = shapely.box(0, 0, wid, hgt)
+        exact = np.zeros((hgt, wid), bool)
+        for colour in centers:
+            exact |= (img == colour.astype(img.dtype)).all(axis=2)
+        parts = [*shapely.get_parts(placed)]
+        if reg.get("placed_extra") is not None:
+            parts += [*shapely.get_parts(affine_transform(reg["placed_extra"], to_full))]
+        parts = [p for p in parts if p.geom_type == "Polygon" and not p.is_empty]
+        kept = []
+        for part in parts:
+            cut = _poly_only(shapely.intersection(part, frame))
+            if cut.is_empty:
+                continue
+            ax, ay, bx, by = cut.bounds
+            xa, ya = max(0, math.floor(ax)), max(0, math.floor(ay))
+            xb, yb = min(wid, math.ceil(bx)), min(hgt, math.ceil(by))
+            if xb <= xa or yb <= ya:
+                continue
+            inside_part = _raster(affine_transform(cut, [1, 0, 0, 1, -xa, -ya]), (yb - ya, xb - xa))
+            core = _erode(
+                inside_part, rad(BORDER_INSET_PX)
+            )  # the edge is anti-aliased: judge the inside
+            core = core if core.any() else inside_part
+            if core.any() and exact[ya:yb, xa:xb][core].mean() > PART_SEEN_MIN:
+                kept.append(cut)
+        if kept:
+            ll = shapely.union_all([shapely.transform(k, to_lonlat) for k in kept])
+            shown = {
+                "bbox": [round(float(v), 5) for v in ll.bounds],
+                "whole": len(kept) == len(parts) and all(frame.covers(p) for p in parts),
+            }
+    except Exception:
+        logger.exception("stain: could not work out the part of the country shown")
+        shown = None
+
     bx0, by0, bx1, by1 = reg["placed"].bounds
     padx, pady = 0.03 * (bx1 - bx0), 0.03 * (by1 - by0)
     col_x, col_y = amat[:, 0], amat[:, 1]  # where the plane's x / y axes go in the image
@@ -2439,6 +2481,8 @@ def analyze(
             "skew_deg": round(skew - 90.0, 2),
         },
         "classes": classes,
+        # The part of the country the picture draws: its lon/lat box, and whether that is the whole country.
+        "shown": shown,
         # The base map for the preview: the country's own outline and borders (never from the image).
         # (The API replaces `outline` with the one simplified together with the borders.)
         "base": {

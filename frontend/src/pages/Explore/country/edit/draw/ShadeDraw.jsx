@@ -31,7 +31,7 @@ const alpha = (shade) => 0.85 * shadeFactor(shade);
  *  Shift + wheel changes the shade. Nothing is named and nothing is clickable on the card, so there is no renaming or images.
  *  The drawing is built by the same endpoint as DrawMap, staged by the server with a `shade` per feature
  *  and handed to `onResult` (null when nothing is drawn). `staged` = a region was already staged when it opened. */
-export default function ShadeDraw({ cc, staged, onResult, stored, storedView, onView, projection }) {
+export default function ShadeDraw({ cc, staged, onResult, stored, startWith, storedView, onView, projection }) {
   const { t } = useI18n();
   const [base, setBase] = useState(null);
   const [err, setErr] = useState("");
@@ -113,6 +113,22 @@ export default function ShadeDraw({ cc, staged, onResult, stored, storedView, on
       .catch((e) => !off && setErr(errorText(e)));
     return () => { off = true; };
   }, [cc, stored]);
+
+  // A region that is not saved yet (just imported) opens the same way: as shapes, one per shade.
+  useEffect(() => {
+    if (stored || !startWith?.geometries?.length) return;
+    const byShade = new Map();
+    startWith.geometries.forEach((geom, i) => {
+      const polys = geom.type === "Polygon" ? [geom.coordinates] : geom.type === "MultiPolygon" ? geom.coordinates : [];
+      if (!polys.length) return;
+      const s = Math.min(SHADES - 1, startWith.shades?.[i] ?? 0);
+      byShade.set(s, [...(byShade.get(s) ?? []), ...polys]);
+    });
+    const loaded = [...byShade].sort((a, b) => a[0] - b[0])
+      .map(([slot, coordinates]) => ({ op: "shape", slot, gid: newGid(), geometry: { type: "MultiPolygon", coordinates } }));
+    pristine.current = loaded; // it is already the staged region: nothing to send until it is edited
+    setItems(loaded);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!items.length) {
@@ -217,7 +233,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, storedView, on
   useEffect(() => {
     if (!proj || !locked || viewApplied.current) return;
     viewApplied.current = true;
-    const w = W / locked.k;
+    const w = W / Math.min(locked.k, locked.kh ?? locked.k); // wide enough to show the whole locked box
     setView(clampView({ w, x: locked.fx * W - w / 2, y: locked.fy * proj.H - (w * proj.H) / W / 2 }, proj.H));
   }, [proj]); // eslint-disable-line react-hooks/exhaustive-deps
 
