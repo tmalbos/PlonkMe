@@ -47,9 +47,26 @@ moveTypes:
   no_move: No Move
   nmpz: NMPZ
 
+matchTypes:
+  daily: Daily
+  challenge: Challenge
+  duel: Duel
+
+timeLimit:
+  none: No limit
+  minutes: "{n} min"
+
 areas:
   urban: Urban
   rural: Rural
+
+shape:
+  link_km: Join points closer than
+  pad_km: Minimum radius per point
+  hole_km2: Fill holes smaller than
+  curve: Curviness
+  shades: Lighter shades for rarer areas
+  density_km: Density radius
 
 retry: Retry
 details: Details

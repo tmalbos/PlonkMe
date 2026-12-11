@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import ErrorBox from "../../components/ErrorBox.jsx";
 import { errorText } from "../../lib/api.js";
+import { useI18n } from "../../lib/i18n.jsx";
 import { suggestAdm } from "./ExportDialog.jsx";
 
 /** Points import: for each level with unnamed polygons, which coarser level holds the Voronoi cells of its points.
  *  levels = OSM levels to fill; info = [{ level, count }] of the country. onConfirm({ level: containing level | null }, name field | "") must throw on failure. */
 export default function ContainDialog({ levels, info, fields = [], onClose, onConfirm }) {
+  const { t } = useI18n();
   const suggested = useMemo(() => suggestAdm(info), [info]);
   const [chosen, setChosen] = useState({});
   const [nameField, setNameField] = useState("");
@@ -33,27 +35,27 @@ export default function ContainDialog({ levels, info, fields = [], onClose, onCo
   };
 
   return <div className="confirm-back" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-    <div className="confirm" role="dialog" aria-modal="true" aria-label="Place the points" style={{ width: "min(520px, 100%)", maxHeight: "90vh", overflowY: "auto" }}>
-      <h3>Place the points</h3>
-      <p className="muted">Each point grows (Voronoi) only inside the unnamed part of the polygon that holds it. Pick which level those polygons come from.</p>
+    <div className="confirm" role="dialog" aria-modal="true" aria-label={t("technical.containDialog.title")} style={{ width: "min(520px, 100%)", maxHeight: "90vh", overflowY: "auto" }}>
+      <h3>{t("technical.containDialog.title")}</h3>
+      <p className="muted">{t("technical.containDialog.body")}</p>
       {levels.map((l) => <div className="tp-field" key={l}>
-        <label htmlFor={`contain-${l}`}>Level {l} points are held by</label>
+        <label htmlFor={`contain-${l}`}>{t("technical.containDialog.heldBy", { level: l })}</label>
         <select id={`contain-${l}`} value={valueOf(l)} onChange={(e) => setChosen((c) => ({ ...c, [l]: e.target.value }))}>
-          <option value="">Nothing (the whole unnamed area)</option>
-          {info.filter((x) => x.level < l).map((x) => <option key={x.level} value={String(x.level)}>Level {x.level} · {x.count.toLocaleString()}</option>)}
+          <option value="">{t("technical.containDialog.nothing")}</option>
+          {info.filter((x) => x.level < l).map((x) => <option key={x.level} value={String(x.level)}>{t("technical.containDialog.levelCount", { level: x.level, count: x.count.toLocaleString() })}</option>)}
         </select>
       </div>)}
       <div className="tp-field">
-        <label htmlFor="contain-name">Name the polygons with</label>
+        <label htmlFor="contain-name">{t("technical.containDialog.nameWith")}</label>
         <select id="contain-name" value={nameField} onChange={(e) => setNameField(e.target.value)}>
-          <option value="">Point numbers (point_X)</option>
+          <option value="">{t("technical.containDialog.pointNumbers")}</option>
           {fields.map((f) => <option key={f} value={f}>{f}</option>)}
         </select>
       </div>
       {err && <ErrorBox message={err} />}
       <div className="confirm-actions">
-        <button type="button" className="btn ghost" disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="button" className="btn" disabled={busy} onClick={submit}>{busy ? "Placing…" : "Place points"}</button>
+        <button type="button" className="btn ghost" disabled={busy} onClick={onClose}>{t("common.actions.cancel")}</button>
+        <button type="button" className="btn" disabled={busy} onClick={submit}>{busy ? t("technical.containDialog.placing") : t("technical.containDialog.place")}</button>
       </div>
     </div>
   </div>;

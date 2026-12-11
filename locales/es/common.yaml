@@ -47,9 +47,26 @@ moveTypes:
   no_move: Sin movimiento
   nmpz: NMPZ
 
+matchTypes:
+  daily: Diaria
+  challenge: Reto
+  duel: Duelo
+
+timeLimit:
+  none: Sin límite
+  minutes: "{n} min"
+
 areas:
   urban: Urbano
   rural: Rural
+
+shape:
+  link_km: Unir puntos más cercanos que
+  pad_km: Radio mínimo por punto
+  hole_km2: Rellenar huecos menores que
+  curve: Curvatura
+  shades: Tonos más claros para zonas más raras
+  density_km: Radio de densidad
 
 retry: Reintentar
 details: Detalles

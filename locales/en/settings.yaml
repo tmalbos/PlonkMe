@@ -97,3 +97,5 @@ mapSource:
   keyPlaceholderNew: Paste your key
   googleNote: Needs a Google Cloud key with the Map Tiles API and the Street View Static API enabled. Usage is billed to your account by Google.
   removeKey: Remove saved key
+  osmLabel: OpenStreetMap (free, no key)
+  googleLabel: Google Maps (your API key)

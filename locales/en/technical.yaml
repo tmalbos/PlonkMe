@@ -241,3 +241,14 @@ exportDialog:
   levelOption: "Level {level} · {count} (ADM{adm})"
   suggestedSuffix: " (suggested)"
   import: Import
+
+containDialog:
+  title: Place the points
+  body: Each point grows (Voronoi) only inside the unnamed part of the polygon that holds it. Pick which level those polygons come from.
+  heldBy: "Level {level} points are held by"
+  nothing: Nothing (the whole unnamed area)
+  levelCount: "Level {level} · {count}"
+  nameWith: Name the polygons with
+  pointNumbers: Point numbers (point_X)
+  placing: Placing…
+  place: Place points

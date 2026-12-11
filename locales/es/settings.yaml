@@ -97,3 +97,5 @@ mapSource:
   keyPlaceholderNew: Pega tu clave
   googleNote: Necesita una clave de Google Cloud con la API de teselas de mapas y la API estática de Street View activadas. Google factura el uso a tu cuenta.
   removeKey: Quitar clave guardada
+  osmLabel: OpenStreetMap (gratis, sin clave)
+  googleLabel: Google Maps (tu clave de API)

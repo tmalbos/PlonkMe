@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { useI18n } from "../../../../lib/i18n.jsx";
 import "./rating-dots.css";
 
 /** 10 dots: click a dot to rate, click the same one again (or ×) to clear. Used in the clue editor only.
  *  While hovering, the current value stays solid and the dots a click would change (added or dropped) are lighter. */
 export default function RatingDots({ label, value, onChange, lo, hi }) {
+  const { t } = useI18n();
   const v = value === "" || value == null ? 0 : Number(value);
   const [hover, setHover] = useState(0);
   const key = (e) => {
@@ -25,6 +27,6 @@ export default function RatingDots({ label, value, onChange, lo, hi }) {
           className={state(i + 1)} onMouseEnter={() => setHover(i + 1)} onClick={() => onChange(v === i + 1 ? "" : String(i + 1))} />)}
     </div>
     {hi && <small className="muted">{hi}</small>}
-    <button type="button" className="rate-clear" aria-label={`Clear ${label}`} disabled={!v} onClick={() => onChange("")}>×</button>
+    <button type="button" className="rate-clear" aria-label={t("country.edit.ratings.clear", { label })} disabled={!v} onClick={() => onChange("")}>×</button>
   </div>;
 }

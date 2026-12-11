@@ -11,7 +11,7 @@ import "./scripts.css";
 
 // Seconds. 0 = no timer (free practice, nothing is saved).
 const LIMITS = [0, 60, 180, 300, 600, 900];
-const limitLabel = (t, s) => (s ? tlLabel(s) : t("study.scripts.noTimer"));
+const limitLabel = (t, s) => (s ? tlLabel(s, t) : t("study.scripts.noTimer"));
 // Language modules may carry i18n keys for their labels, or plain literals.
 const txt = (t, key, literal) => (key ? t(key) : literal);
 const reading = (t, value) => (value.startsWith("study.") ? t(value) : value);

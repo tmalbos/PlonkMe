@@ -205,6 +205,18 @@ edit:
       source: "The source must be a link starting with http:// or https://."
       sentence: 'Finish the "{relation}" sentence.'
       drawing: The drawing is still being saved. Wait a moment.
+  ratings:
+    hint: Ratings fill in by themselves until you set one. × gives it back to the automation.
+    clear: Clear {label}
+    frequency: Frequency
+    frequencyLo: rare
+    frequencyHi: common
+    ease: Ease
+    easeLo: hard
+    easeHi: easy
+    reliability: Reliability
+    reliabilityLo: shaky
+    reliabilityHi: solid
   draw:
     noMapData: This country has no local map data.
     unnamed: "Unnamed {n}"
