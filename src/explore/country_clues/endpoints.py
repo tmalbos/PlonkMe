@@ -3,7 +3,7 @@ subcontinents the world map and the relate picker use.
 """
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from src.explore.country_clues.clues import (
     CATEGORY_IMG_RE,
@@ -62,7 +62,7 @@ def list_clue_index(cc: str):
 @router.get("/clues/{cc}")
 def list_clues(cc: str, scope: str | None = None, ids: str | None = None):
     """The full clues of a country: all of them, only the national ones (scope=nat) or the given ids (ids=a,b)."""
-    return load_clues(_cc(cc), scope, ids.split(",") if ids is not None else None)
+    return JSONResponse(load_clues(_cc(cc), scope, ids.split(",") if ids is not None else None))
 
 
 @router.get("/clues/{cc}/files/{name}")

@@ -257,7 +257,7 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
     {mode === "draw"
       ? <div className="fp">
           <div className="fp-head"><b>{t("country.edit.area.region")}</b>{toggle}</div>
-          <ShadeDraw cc={cc} stage={stage} onResult={onChange} stored={clue?.polygons ?? null} storedView={view} onView={onView} projection={projection} />
+          <ShadeDraw cc={cc} staged={!!value} onResult={onChange} stored={clue?.polygons ?? null} storedView={view} onView={onView} projection={projection} />
         </div>
       : <FilePicker kind="geometry" label={t("country.edit.area.region")} hint={t("country.edit.area.hint")} accept={ACCEPT} value={value} current={current}
           onChange={onChange} stage={stageArea} onImage={takePicture} cc={cc} preview={note} inside={inside}

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../../../lib/api.js";
 import { useI18n } from "../../../../lib/i18n.jsx";
-import { bboxOf, shadeFactor, shapes } from "./geoDraw.js";
+import { bboxOf, shadeFactor, shapes, solidPath } from "./geoDraw.js";
 import { makeProjection } from "./projections.js";
 import { isImageExtra, loadDims, useImageDims } from "./dims.js";
 import { FOCUS_K, MAX_PINS, aloneSmall, centre, isSmall, mergePins, polyArea, splitPins, tiers } from "./pins.js";
@@ -30,6 +30,26 @@ const lighten = (hex, k) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.sli
 
 const SETTLE_MS = 200; // labels are laid out again only after the view has stayed still this long
 const viewKeyOf = (zoom, focus, scale) => `${zoom?.k}|${zoom?.kh}|${zoom?.fx}|${zoom?.fy}|${focus}|${scale}`;
+
+const PATHS = new WeakMap();
+const AREAS = new WeakMap();
+const SOLIDS = new WeakMap();
+const CELLS = 4;
+const cached = (store, geom, sig, make) => {
+  let by = store.get(geom);
+  if (!by) { by = new Map(); store.set(geom, by); }
+  if (!by.has(sig)) {
+    if (by.size > 8) by.clear();
+    by.set(sig, make());
+  }
+  return by.get(sig);
+};
+
+function useSame(list) {
+  const ref = useRef(list);
+  if (list.length !== ref.current.length || list.some((x, i) => x !== ref.current[i])) ref.current = list;
+  return ref.current;
+}
 
 /** The name written at its spot (one <tspan> per line). */
 export function AreaName({ spot }) {
@@ -95,9 +115,11 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
   const [scale, setScale] = useState(0); // screen px per map unit: names are sized and fitted in real px
   const [box, setBox] = useState([0, 0]);
   const [hoveredArea, setHoveredArea] = useState(null);
-  useImageDims(showNames ? layers.flatMap((g) => g.extras ?? []) : []);
+  const dims = useImageDims(showNames ? layers.flatMap((g) => g.extras ?? []) : []);
   const settled = useSettled(viewKeyOf(zoom, focus, scale), SETTLE_MS);
   const [held] = useState(() => ({ lay: null })); // the last layout, kept while the view moves
+  const geos = useSame(layers);
+  const stainGeoms = useSame((stains ?? []).map((s) => s.geometry));
   useEffect(() => {
     let off = false;
     loadStainColor().then((c) => !off && setStainColor(c));
@@ -125,33 +147,102 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
     return () => { off = true; };
   }, [cc]);
 
-  if (base === undefined) return <p className="muted">{t("country.map.loading")}</p>;
   const outline = base?.outline ?? null;
-  const bb = bboxOf({
-    type: "GeometryCollection",
-    geometries: [...(outline ? [outline] : []), ...layers, ...(stains ?? []).map((s) => s.geometry)],
-  });
-  if (!bb) return null;
-
   const W = 1000;
-  // A tall country is narrower than the viewBox: makeProjection would centre it, so right-align it there
-  // (and preserveAspectRatio below does the same when the box itself is wider than the drawing).
-  const proj = makeProjection(projection, bb, align === "right" && !zoom && !focus,
-    [...(outline ? [outline] : []), ...layers, ...(stains ?? []).map((s) => s.geometry)]);
+  const right = align === "right" && !zoom && !focus;
+  const scene = useMemo(() => {
+    if (base === undefined) return null;
+    const all = [...(outline ? [outline] : []), ...geos, ...stainGeoms];
+    const bb = bboxOf({ type: "GeometryCollection", geometries: all });
+    if (!bb) return null;
+    const proj = makeProjection(projection, bb, right, all);
+    const sig = `${projection}|${proj.H}|${proj.s}|${proj.fwd([bb[0], bb[1]])}|${proj.fwd([bb[2], bb[3]])}`;
+    const pathsOf = (g) => cached(PATHS, g, sig, () => shapes(g, proj.fwd));
+    const areaOf = (g) => cached(AREAS, g, sig, () => polyArea(g, proj.fwd));
+    const areas = new Map();
+    for (const g of geos.filter((x) => x.colors)) {
+      g.geometries.forEach((geom, i) => {
+        const name = g.names?.[i] ?? "", extra = g.extras?.[i] ?? "", fill = g.colors[i];
+        const look = { blur: !!g.extra_blurs?.[i], maxH: g.extra_heights?.[i] || null };
+        const first = geom.type === "Polygon" ? geom.coordinates[0]?.[0] : geom.coordinates?.[0]?.[0]?.[0];
+        if (!first) return;
+        const [x, y] = proj.fwd(first);
+        const cell = `${Math.floor((x / W) * CELLS)},${Math.floor((y / proj.H) * CELLS)}`;
+        const key = JSON.stringify([name, fill, look.blur, look.maxH, cell, extra]);
+        if (!areas.has(key)) areas.set(key, { key, name, extra, fill, look, parts: [] });
+        areas.get(key).parts.push({ d: cached(SOLIDS, geom, sig, () => solidPath(geom, proj.fwd)), area: areaOf(geom) });
+      });
+    }
+    const named = new Set();
+    for (const a of areas.values()) {
+      a.d = a.parts.map((p) => p.d).join("");
+      a.first = !named.has(a.name);
+      named.add(a.name);
+    }
+    return {
+      bb, proj, sig, pathsOf, areaOf, areas: [...areas.values()],
+      land: outline ? pathsOf(outline).polys : "",
+      borders: base?.borders ? pathsOf(base.borders).lines : "",
+      total: outline ? areaOf(outline) : 0,
+    };
+  }, [base, geos, stainGeoms, projection, right]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const zoomX = focus ? FOCUS_K : zoom?.k ?? 1;
+  const zoomY = focus ? FOCUS_K : zoom?.kh ?? zoomX;
+  const focused = !!focus;
+  const lastSplit = useRef([]);
+  const split = useMemo(() => {
+    if (!scene) return [];
+    const total = scene.total / (zoomX * zoomY);
+    const next = geos.filter((g) => !g.colors).map((g, i) => {
+      const cut = focused ? { rest: g, pins: [] } : splitPins(g, total, scene.proj.fwd);
+      const was = lastSplit.current[i]?.rest;
+      const same = was?.geometries && was.geometries.length === cut.rest.geometries?.length && was.geometries.every((x, k) => x === cut.rest.geometries[k]);
+      return same ? { ...cut, rest: was } : cut;
+    });
+    lastSplit.current = next;
+    return next;
+  }, [scene, geos, focused, zoomX, zoomY]);
+  const tierCache = useRef(new WeakMap());
+  const tiersOf = (g) => {
+    if (!tierCache.current.has(g)) tierCache.current.set(g, tiers(g));
+    return tierCache.current.get(g);
+  };
+
+  const viewNow = viewKeyOf(zoom, focus, scale);
+  const lay = useMemo(() => {
+    if (!scene) return null;
+    if (viewNow !== settled) return held.lay;
+    const colored = geos.filter((g) => g.colors);
+    const { proj, bb } = scene;
+    let next = null;
+    if (showNames && scale > 0 && colored.length) {
+      const zk = focus ? FOCUS_K : zoom?.k ?? 1;
+      const vw = W / zk;
+      const vh = proj.H / (focus ? FOCUS_K : zoom?.kh ?? zk);
+      const fx = focus ? proj.fwd(focus)[0] / W : zoom?.fx ?? 0.5;
+      const fy = focus ? proj.fwd(focus)[1] / proj.H : zoom?.fy ?? 0.5;
+      const view = { x: Math.min(Math.max(fx * W - vw / 2, 0), W - vw), y: Math.min(Math.max(fy * proj.H - vh / 2, 0), proj.H - vh), w: vw, h: vh };
+      next = layoutLabels({ groups: colored.flatMap(groupsOf), project: proj.fwd, outline, view: visibleView(view, box, scale, align === "right"), scale, sig: `${bb.join()}|${W}|${proj.H}|${align}|${projection}` });
+    }
+    held.lay = next;
+    return next;
+  }, [scene, showNames, viewNow, settled, box, align, dims]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const hits = useMemo(() => (scene && onArea && scale > 0 ? scene.areas : [])
+    .filter((a) => a.name || a.extra)
+    .map((a) => ({ ...a, d: a.parts.filter((p) => Math.sqrt(p.area) * scale < 28).map((p) => p.d).join("") }))
+    .filter((a) => a.d), [scene, scale, !!onArea]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (base === undefined) return <p className="muted">{t("country.map.loading")}</p>;
+  if (!scene) return null;
+  const { proj, pathsOf, areaOf, areas, land, borders, total: landArea } = scene;
   const H = proj.H;
   const project = proj.fwd;
-  const land = outline ? shapes(outline, project).polys : "";
-  const borders = base?.borders ? shapes(base.borders, project).lines : "";
 
   // Pins are judged against what is VISIBLE: zoomed in, the country area on screen shrinks by the zoom factors,
   // so a polygon only becomes a pin if it is still tiny compared to the window (not compared to the whole country).
-  const zoomX = focus ? FOCUS_K : zoom?.k ?? 1;
-  const zoomY = focus ? FOCUS_K : zoom?.kh ?? zoomX;
-  const total = (outline ? polyArea(outline, project) : 0) / (zoomX * zoomY);
-  const plain = layers.filter((g) => !g.colors);
-  const areaLayers = layers.filter((g) => g.colors); // named, colored areas (see areas.css)
-  const split = plain.map((g) => (focus ? { rest: g, pins: [] } : splitPins(g, total, project)));
-  const stainGeoms = (stains ?? []).map((s) => s.geometry);
+  const total = landArea / (zoomX * zoomY);
   const tinyStains = stainGeoms.map((g, i) => (isSmall(g, total, project) ? i : -1)).filter((i) => i >= 0);
   const smallStains = aloneSmall(stainGeoms, tinyStains, project).map((i) => stains[i]);
   const pinned = new Set(smallStains.length <= MAX_PINS ? smallStains.map((s) => s.id) : []);
@@ -164,14 +255,6 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
   const vh = H / (zv?.kh ?? zk);
   const vx = Math.min(Math.max((zv?.fx ?? 0.5) * W - vw / 2, 0), W - vw);
   const vy = Math.min(Math.max((zv?.fy ?? 0.5) * H - vh / 2, 0), H - vh);
-  // Names / miniatures of the areas: on the area when they fit, otherwise in free space inside the country's bounding box.
-  let lay = held.lay;
-  if (viewKeyOf(zoom, focus, scale) === settled) { // while the view moves the last layout stays (it moves with the map)
-    lay = showNames && scale > 0 && areaLayers.length
-    ? layoutLabels({ groups: areaLayers.flatMap(groupsOf), project, outline, view: visibleView({ x: vx, y: vy, w: vw, h: vh }, box, scale, align === "right"), scale, sig: `${bb.join()}|${W}|${H}|${align}|${projection}` })
-    : null;
-    held.lay = lay;
-  }
   const fire = (a) => {
     if (pan?.current.moved) return;
     if (!showNames) layers.forEach((g) => (g.extras ?? []).forEach((x) => isImageExtra(x) && loadDims(x)));
@@ -206,13 +289,13 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
     {land && <path className="cl-r" d={land} fillRule="evenodd" />}
     {borders && <path d={borders} fill="none" stroke="#8b98a8" strokeWidth=".8" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
     {split.map(({ rest, pins }, i) => {
-      const s = shapes(rest, project);
-      const parts = tiers(rest);
+      const s = pathsOf(rest);
+      const parts = tiersOf(rest);
       return <g key={i}>
         {parts
           ? parts.map(([v, part]) => {
             const op = 0.85 * shadeFactor(v);
-            return <path key={v} className={focus ? "cl-poly cl-back" : "cl-poly"} onClick={focus ? onUnfocus : undefined} d={shapes(part, project).polys} fillRule="evenodd"
+            return <path key={v} className={focus ? "cl-poly cl-back" : "cl-poly"} onClick={focus ? onUnfocus : undefined} d={pathsOf(part).polys} fillRule="evenodd"
               style={v ? { fillOpacity: op, strokeOpacity: op } : undefined} />;
           })
           : <path className={focus ? "cl-poly cl-back" : "cl-poly"} onClick={focus ? onUnfocus : undefined} d={s.polys} fillRule="evenodd" />}
@@ -225,35 +308,27 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
         })}
       </g>;
     })}
-    {areaLayers.flatMap((g) => g.geometries.map((geom, i) => {
-      const name = g.names?.[i] ?? "";
-      const extra = g.extras?.[i] ?? "";
+    {areas.map(({ key, d, first, name, extra, fill, look }) => {
       const click = !!onArea && !!(name || extra);
-      const look = { blur: !!g.extra_blurs?.[i], maxH: g.extra_heights?.[i] || null };
       const act = click ? {
-        role: "button", tabIndex: 0, "aria-label": name,
+        role: "button", tabIndex: first ? 0 : -1, "aria-label": name,
         onClick: () => fire({ name, extra, ...look }),
         onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fire({ name, extra, ...look }); } },
       } : {};
-      return <path key={`${name}-${i}`} className={`cl-area ${click ? "click" : ""} ${selected === name ? "sel" : ""}`}
+      return <path key={key} className={`cl-area ${click ? "click" : ""} ${selected === name ? "sel" : ""}`}
         onMouseEnter={click ? () => setHoveredArea(name) : undefined}
         onMouseLeave={click ? () => setHoveredArea(null) : undefined}
-        d={shapes(geom, project).polys} fillRule="evenodd" style={{ fill: g.colors[i] }} {...act}><title>{name}</title></path>;
-    }))}
-    {onArea && scale > 0 && areaLayers.flatMap((g) => g.geometries.map((geom, i) => {
-      const name = g.names?.[i] ?? "";
-      const extra = g.extras?.[i] ?? "";
-      // An area only a few screen px wide gets an invisible, wider click target on top (CSS .cl-area-hit).
-      if (!(name || extra) || Math.sqrt(polyArea(geom, project)) * scale >= 28) return null;
-      return <path key={`hit-${name}-${i}`} className="cl-area cl-area-hit" d={shapes(geom, project).polys} fillRule="evenodd"
-        onClick={() => fire({ name, extra, blur: !!g.extra_blurs?.[i], maxH: g.extra_heights?.[i] || null })}
+        d={d} style={{ fill }} {...act}><title>{name}</title></path>;
+    })}
+    {hits.map(({ key, d, name, extra, look }) => (
+      <path key={`hit-${key}`} className="cl-area cl-area-hit" d={d}
+        onClick={() => fire({ name, extra, ...look })}
         onMouseEnter={() => setHoveredArea(name)}
-        onMouseLeave={() => setHoveredArea(null)}><title>{name}</title></path>;
-    }))}
-    {selected && areaLayers.flatMap((g) => g.geometries.map((geom, i) => (g.names?.[i] === selected
-      ? <path key={`ring-${selected}-${i}`} className="cl-area-ring" d={shapes(geom, project).polys} fillRule="evenodd" /> : null)))}
-    {hoveredArea && hoveredArea !== selected && areaLayers.flatMap((g) => g.geometries.map((geom, i) => (g.names?.[i] === hoveredArea
-      ? <path key={`hover-${hoveredArea}-${i}`} className="cl-area-ring" d={shapes(geom, project).polys} fillRule="evenodd" /> : null)))}
+        onMouseLeave={() => setHoveredArea(null)}><title>{name}</title></path>
+    ))}
+    {selected && areas.map(({ key, d, name }) => (name === selected ? <path key={`ring-${key}`} className="cl-area-ring" d={d} /> : null))}
+    {hoveredArea && hoveredArea !== selected && areas.map(({ key, d, name }) => (name === hoveredArea
+      ? <path key={`hover-${key}`} className="cl-area-ring" d={d} /> : null))}
     {lay && <LabelLayer lay={lay} u={1 / scale} />}
     {(stains ?? []).map((s) => {
       const toggle = () => onStain?.(s.id);
@@ -269,7 +344,7 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
       } : {};
       const tip = onStain && <title>{t("country.map.stainTip", { name, action: s.active ? t("country.map.excludeAction") : t("country.map.includeAction") })}</title>;
       if (pinned.has(s.id)) return <Pin key={s.id} at={centre(s.geometry, project)} size={1.5 / zk} className={cls} style={st} {...act}>{tip}</Pin>;
-      return <path key={s.id} className={cls} d={shapes(s.geometry, project).polys} fillRule="evenodd" style={st} {...act}>{tip}</path>;
+      return <path key={s.id} className={cls} d={pathsOf(s.geometry).polys} fillRule="evenodd" style={st} {...act}>{tip}</path>;
     })}
   </svg>;
 }

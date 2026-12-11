@@ -1,7 +1,10 @@
 """tools.py — The endpoints' work for the "Draw" region editor: the units payload and the built drawing."""
 
 import json
+import uuid
+from pathlib import Path
 
+import geopandas as gpd
 import shapely
 
 from src.explore.country_clues.edit_mode.draw.canvas import (
@@ -13,6 +16,7 @@ from src.explore.country_clues.edit_mode.draw.canvas import (
     _polygonal,
     _units,
 )
+from src.explore.country_clues.edit_mode.uploads.geospatial_files import _process_gdf
 
 
 def _payload(local, cc: str, level: int) -> dict:
@@ -27,7 +31,9 @@ def _payload(local, cc: str, level: int) -> dict:
     }
 
 
-def _build(local, cc: str, items: list[Item], colored: bool = True) -> dict:
+def _build(
+    local, cc: str, items: list[Item], staging: Path, colored: bool = True, shaded: bool = False
+) -> dict:
     canvas = _canvas(local, cc, items)
     shapes, extras, looks, slots = canvas.shapes(), canvas.extras, canvas.looks, canvas.slots
     names, geoms = [], []
@@ -36,24 +42,43 @@ def _build(local, cc: str, items: list[Item], colored: bool = True) -> dict:
         if g is not None:
             names.append(n)
             geoms.append(g)
-    if colored:
+    if not names:
+        return {"upload": None}
+    if colored and not shaded:
         colors = [COLORS[slots.get(n, 0) % len(COLORS)] for n in names]
     else:
         colors = [PALE] * len(geoms)
-    return {
-        "type": "FeatureCollection",
-        "features": [
-            {
-                "type": "Feature",
-                "properties": {
-                    "name": n,
-                    "color": c,
-                    "extra": extras.get(n, ""),
-                    "extra_blur": looks.get(n, (False, None))[0],
-                    "extra_max_height": looks.get(n, (False, None))[1],
-                },
-                "geometry": json.loads(shapely.to_geojson(g)),
-            }
-            for n, c, g in zip(names, colors, geoms, strict=True)
-        ],
-    }
+    pictures = [extras.get(n, "") for n in names]
+    blurs = [bool(looks.get(n, (False, None))[0]) for n in names]
+    heights = [looks.get(n, (False, None))[1] or 0 for n in names]
+    if shaded:
+        cols = {"shade": [int(n[1:]) for n in names], "drawn": [True] * len(names)}
+        filename = "shades.geojson"
+    else:
+        cols = {
+            "name": names,
+            "color": colors,
+            "extra": pictures,
+            "extra_blur": blurs,
+            "extra_max_height": heights,
+        }
+        filename = "drawing.geojson"
+    gdf = gpd.GeoDataFrame(cols, geometry=geoms, crs=4326)
+    staging.mkdir(parents=True, exist_ok=True)
+    token = uuid.uuid4().hex
+    size = sum(len(w) for w in shapely.to_wkb(geoms))
+    _, info = _process_gdf(gdf, size, staging / f"{token}.parquet", preview=shaded)
+    if not shaded:
+        info["geojson"] = {
+            "type": "GeometryCollection",
+            "geometries": [json.loads(g) for g in shapely.to_geojson(geoms)],
+            "names": names,
+            "colors": colors,
+            "extras": pictures,
+            "extra_blurs": blurs,
+            "extra_heights": heights,
+        }
+    (staging / f"{token}.meta.json").write_text(
+        json.dumps({"name": filename, "stats": info.get("stats")}), encoding="utf-8"
+    )
+    return {"upload": {"token": token, "name": filename, **info}}

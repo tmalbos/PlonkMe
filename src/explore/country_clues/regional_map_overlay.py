@@ -25,6 +25,7 @@ from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
+import pyarrow.parquet as pq
 import shapely
 
 from src.explore.country_clues.edit_mode.uploads.geospatial_files import (
@@ -312,9 +313,9 @@ def _render_overlay(cc: str, geo_file: Path, local, projection: str = "flat") ->
         logger.warning("Clue overlay for %s skipped: the geo layers are not loaded yet", cc)
         return None
     try:
-        gdf = gpd.read_parquet(geo_file)
-        if "color" in gdf.columns:
+        if "color" in pq.read_schema(geo_file).names:
             return None
+        gdf = gpd.read_parquet(geo_file)
         geoms = shapely.set_precision(gdf.geometry.to_numpy(), PREVIEW_PRECISION)
         shades = _shades_of(gdf)
         keep = ~shapely.is_empty(geoms)

@@ -40,7 +40,14 @@ export const centre = (g, project) => {
   const ys = p.map((c) => c[1]);
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
 };
-export const isSmall = (g, total, project) => g?.type === "Polygon" && total > 0 && polyArea(g, project) / total <= MAX_PIN_SHARE;
+const SIZES = new WeakMap();
+const sizeOf = (g, project) => {
+  let by = SIZES.get(project);
+  if (!by) { by = new WeakMap(); SIZES.set(project, by); }
+  if (!by.has(g)) by.set(g, polyArea(g, project));
+  return by.get(g);
+};
+export const isSmall = (g, total, project) => g?.type === "Polygon" && total > 0 && sizeOf(g, project) / total <= MAX_PIN_SHARE;
 
 // A small polygon within NEAR_UNITS of a bigger one is drawn as a normal shape, not a pin.
 // Distance = gap between bounding boxes. `small` = indices of the small polygons in `geoms`; returns the ones that stay pins.

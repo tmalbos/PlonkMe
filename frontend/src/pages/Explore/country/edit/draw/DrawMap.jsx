@@ -46,11 +46,11 @@ const toDataUrl = async (url) => {
  *  paint = freeform strokes clipped to the outline. Everything you draw goes into the selected category (a color slot, named
  *  "Unnamed N" until renamed in the bar under the toolbar). Shift + wheel cycles through the used colors and one new one
  *  (kept only once something is painted with it). Wheel zooms; drag pans (Fill tool), middle / right button pans with any tool.
- *  The server builds the colored polygons from the list of actions; the result is staged through `stage` and handed to `onResult`
+ *  The server builds the colored polygons from the list of actions; the server also stages the result, which is handed to `onResult`
  *  (null when nothing is drawn). `trailing` goes at the end of the toolbar row (the Import | Draw switch).
  *  Lock (toolbar): remembers the zoom and position on screen as `{ k, fx, fy }` (see ZoomableRegion) and hands it to `onView`;
  *  the card then opens on that framing instead of the whole country. `storedView` is the framing already locked (null = none). */
-export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, showNames, prefixColors, stored, storedView, onView, maxH, onMaxH, projection, overlaysOn, storedOverlays, onOverlays }) {
+export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, showNames, prefixColors, stored, storedView, onView, maxH, onMaxH, projection, overlaysOn, storedOverlays, onOverlays }) {
   const { t } = useI18n();
   const [base, setBase] = useState(null);
   const [err, setErr] = useState("");
@@ -88,8 +88,9 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
   const drag = useRef(null);
   const panned = useRef(false); // the last press-and-drag moved the map: the click that ends it is not a fill
   const had = useRef(false);
-  const stageRef = useRef(stage);
-  stageRef.current = stage;
+  const pristine = useRef(null);
+  const hadUpload = useRef(staged);
+  const queue = useRef(Promise.resolve());
   const resultRef = useRef(onResult);
   resultRef.current = onResult;
   const nameOf = (s) => custom[s]?.trim() || t("country.edit.draw.unnamed", { n: s + 1 });
@@ -154,12 +155,23 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
         });
         const extras = await Promise.all((g.extras ?? []).map((x) => (x.startsWith("/api/") ? toDataUrl(x) : x)));
         if (off) return;
-        setCustom(Object.fromEntries(names.map((n, slot) => [slot, n])));
-        setItems(parts.map((coordinates, slot) => ({ op: "shape", slot, gid: newGid(), geometry: { type: "MultiPolygon", coordinates } })));
-        setImages(Object.fromEntries(extras.map((x, i) => [at.get(g.names[i]), x]).filter(([, x]) => x.startsWith("data:image/"))));
-        setLooks(Object.fromEntries(g.names.map((n, i) => [at.get(n), { blur: !!g.extra_blurs?.[i], maxH: g.extra_heights?.[i] || null }])));
+        const loaded = {
+          custom: Object.fromEntries(names.map((n, slot) => [slot, n])),
+          items: parts.map((coordinates, slot) => ({ op: "shape", slot, gid: newGid(), geometry: { type: "MultiPolygon", coordinates } })),
+          images: Object.fromEntries(extras.map((x, i) => [at.get(g.names[i]), x]).filter(([, x]) => x.startsWith("data:image/"))),
+          looks: Object.fromEntries(g.names.map((n, i) => [at.get(n), { blur: !!g.extra_blurs?.[i], maxH: g.extra_heights?.[i] || null }])),
+          colored: g.colors.some((c) => c.toLowerCase() !== LAND_COLOR),
+        };
+        if (!hadUpload.current) {
+          pristine.current = loaded;
+          setShown(names.map((name, slot) => ({ properties: { name }, geometry: loaded.items[slot].geometry })));
+        }
+        setCustom(loaded.custom);
+        setItems(loaded.items);
+        setImages(loaded.images);
+        setLooks(loaded.looks);
         setOvl(Object.fromEntries(names.map((n, slot) => [slot, storedOverlays?.[n] ?? []])));
-        setColored(g.colors.some((c) => c.toLowerCase() !== LAND_COLOR));
+        setColored(loaded.colored);
       })
       .catch((e) => !off && setErr(errorText(e)));
     return () => { off = true; };
@@ -172,30 +184,35 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
       return undefined;
     }
     had.current = true;
+    const was = pristine.current;
+    if (was && was.items === items && was.images === images && was.looks === looks && was.custom === custom && was.colored === colored) {
+      setBusy(false);
+      return undefined;
+    }
+    pristine.current = null;
     let stale = false;
-    const ac = new AbortController();
     setBusy(true); setErr("");
-    const t = setTimeout(async () => {
-      try {
-        const firstOf = new Map(); // color slot -> index of the first item that paints it (that item carries the category's image)
-        items.forEach((x, k) => { if (x.op !== "erase" && !firstOf.has(x.slot)) firstOf.set(x.slot, k); });
-        const sent = () => items.map((it, k) => {
-          const i = wire(it, known.current);
-          const look = looks[i.slot];
-          return { ...i, name: i.op === "erase" ? "" : nameOf(i.slot), ...(firstOf.get(i.slot) === k && images[i.slot] ? { extra: images[i.slot], extra_blur: !!look?.blur, extra_max_height: look?.maxH ?? null } : {}) };
-        });
-        const fc = await sendItems(known.current, `/clues/${cc}/draw/build`, () => ({ items: sent(), colored }), { signal: ac.signal });
+    const t = setTimeout(() => {
+      queue.current = queue.current.then(async () => {
         if (stale) return;
-        markKnown(items, known.current);
-        setShown(reuseGeometry(geoSeen.current, fc.features));
-        if (!fc.features.length) { resultRef.current(null); return; }
-        const file = new File([JSON.stringify(fc)], "drawing.geojson", { type: "application/geo+json" });
-        const up = await stageRef.current({ file });
-        if (stale) { discardStaged(up?.token); return; }
-        resultRef.current(up);
-      } catch (e) { if (!stale) setErr(errorText(e)); } finally { if (!stale) setBusy(false); }
+        try {
+          const firstOf = new Map(); // color slot -> index of the first item that paints it (that item carries the category's image)
+          items.forEach((x, k) => { if (x.op !== "erase" && !firstOf.has(x.slot)) firstOf.set(x.slot, k); });
+          const sent = () => items.map((it, k) => {
+            const i = wire(it, known.current);
+            const look = looks[i.slot];
+            return { ...i, name: i.op === "erase" ? "" : nameOf(i.slot), ...(firstOf.get(i.slot) === k && images[i.slot] ? { extra: images[i.slot], extra_blur: !!look?.blur, extra_max_height: look?.maxH ?? null } : {}) };
+          });
+          const { upload } = await sendItems(known.current, `/clues/${cc}/draw/build`, () => ({ items: sent(), colored }));
+          markKnown(items, known.current);
+          if (stale) { discardStaged(upload?.token); return; }
+          const g = upload?.geojson;
+          setShown(reuseGeometry(geoSeen.current, (g?.geometries ?? []).map((geometry, i) => ({ properties: { name: g.names[i] }, geometry }))));
+          resultRef.current(upload);
+        } catch (e) { if (!stale) setErr(errorText(e)); } finally { if (!stale) setBusy(false); }
+      });
     }, 600);
-    return () => { stale = true; clearTimeout(t); ac.abort(); };
+    return () => { stale = true; clearTimeout(t); };
   }, [items, images, looks, custom, cc, colored]);
   useEffect(() => { setDrawBusy(busy); }, [busy]);
   useEffect(() => () => setDrawBusy(false), []);
@@ -203,8 +220,10 @@ export default function DrawMap({ cc, stage, onResult, trailing, optionsEl, show
   // Overlays of every used category, by category name: the clue editor saves them with the clue.
   const overlaysRef = useRef(onOverlays);
   overlaysRef.current = onOverlays;
+  const drawn = useRef(false);
   useEffect(() => {
-    if (!overlaysRef.current) return;
+    if (items.length) drawn.current = true;
+    if (!overlaysRef.current || (stored && !drawn.current)) return;
     const out = {};
     for (const s of new Set(items.filter((i) => i.op !== "erase").map((i) => i.slot))) {
       const list = (ovl[s] ?? []).map((t) => t.trim()).filter(Boolean);

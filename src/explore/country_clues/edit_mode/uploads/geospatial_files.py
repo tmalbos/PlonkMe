@@ -18,6 +18,22 @@ PREVIEW_MAX_FEATURES = 5000
 MAX_SHADE = 3  # 4 shades in total (0 = main tone); keep equal to SHADES - 1 in ShadeDraw.jsx
 
 
+def dissolve(geoms):
+    arr = np.asarray(geoms, dtype=object)
+    if len(arr) == 1:
+        return arr[0]
+    if len(arr) > 1 and np.isin(shapely.get_type_id(arr), (3, 6)).all():
+        try:
+            out = shapely.coverage_union_all(arr)
+        except shapely.errors.GEOSException:
+            pass
+        else:
+            total = float(shapely.area(arr).sum())
+            if shapely.is_valid(out) and abs(out.area - total) <= 1e-9 * total:
+                return out
+    return shapely.union_all(arr)
+
+
 def _vertices(geoms) -> int:
     return int(shapely.get_num_coordinates(geoms).sum())
 
@@ -214,6 +230,17 @@ def _process_geo(
     data: bytes, suffix: str, out: Path, outline=None, named: bool = False
 ) -> tuple[str, dict]:
     gdf = _read_geo(data, suffix, out.parent)
+    return _process_gdf(gdf, len(data), out, outline, named)
+
+
+def _process_gdf(
+    gdf: gpd.GeoDataFrame,
+    bytes_in: int,
+    out: Path,
+    outline=None,
+    named: bool = False,
+    preview: bool = True,
+) -> tuple[str, dict]:
     gdf = gdf.set_crs(4326) if gdf.crs is None else gdf.to_crs(4326)
     if named and not {"name", "color"} <= set(gdf.columns):
         gdf = _auto_names(gdf)
@@ -254,7 +281,12 @@ def _process_geo(
     keep = ~shapely.is_empty(parts)
     parts, shades = parts[keep], shades[keep]
     if outline is not None and not outline.is_empty:
-        clipped, src = _flatten(shapely.intersection(parts, shapely.make_valid(outline)))
+        land = shapely.make_valid(outline)
+        shapely.prepare(land)
+        crossing = ~shapely.covers(land, parts)
+        cut = parts.copy()
+        cut[crossing] = shapely.intersection(parts[crossing], land)
+        clipped, src = _flatten(cut)
         shades = shades[src]
         keep = np.array([GEOM_KIND.get(g.geom_type) == kind for g in clipped], dtype=bool)
         parts, shades = clipped[keep], shades[keep]
@@ -287,7 +319,7 @@ def _process_geo(
         "features": len(parts),
         "vertices_before": before,
         "vertices_after": _vertices(parts),
-        "bytes_in": len(data),
+        "bytes_in": bytes_in,
         "bytes_out": out.stat().st_size,
         "bbox": [float(v) for v in shapely.total_bounds(parts)],
         "geojson": _to_geojson(
@@ -299,7 +331,9 @@ def _process_geo(
             cols.get("extra"),
             cols.get("extra_blur"),
             cols.get("extra_max_height"),
-        ),
+        )
+        if preview
+        else None,
         "stats": region_stats(parts, shades, kind, cols.get("name")),  # pre-fills the ratings
     }
 
@@ -336,8 +370,11 @@ def _sample(part) -> np.ndarray:
 
 
 def _components(parts: np.ndarray, kind: str) -> list:
-    merged = parts if kind == "points" else shapely.buffer(parts, MERGE_TOL_DEG)
-    return [c for c in shapely.get_parts(shapely.union_all(merged)) if not c.is_empty]
+    if kind == "points":
+        merged = shapely.union_all(parts)
+    else:
+        merged = shapely.buffer(dissolve(parts), MERGE_TOL_DEG)
+    return [c for c in shapely.get_parts(merged) if not c.is_empty]
 
 
 def region_stats(parts: np.ndarray, shades: np.ndarray, kind: str, names=None) -> dict | None:

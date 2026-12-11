@@ -29,9 +29,9 @@ const alpha = (shade) => 0.85 * shadeFactor(shade);
 /** Draw a regional clue's area on top of its country, in fixed shades of the stain colour (Settings).
  *  Shade 1 is the main tone, the next ones are lighter (= rarer). Fill = click a subdivision, paint = freeform strokes,
  *  Shift + wheel changes the shade. Nothing is named and nothing is clickable on the card, so there is no renaming or images.
- *  The drawing is built by the same endpoint as DrawMap, turned into a GeoJSON with a `shade` per feature, staged through
- *  `stage` and handed to `onResult` (null when nothing is drawn). */
-export default function ShadeDraw({ cc, stage, onResult, stored, storedView, onView, projection }) {
+ *  The drawing is built by the same endpoint as DrawMap, staged by the server with a `shade` per feature
+ *  and handed to `onResult` (null when nothing is drawn). `staged` = a region was already staged when it opened. */
+export default function ShadeDraw({ cc, staged, onResult, stored, storedView, onView, projection }) {
   const { t } = useI18n();
   const [base, setBase] = useState(null);
   const [err, setErr] = useState("");
@@ -56,8 +56,9 @@ export default function ShadeDraw({ cc, stage, onResult, stored, storedView, onV
   const panned = useRef(false); // the last press-and-drag moved the map: the click that ends it is not a fill
   const had = useRef(false);
   const shiftAt = useRef(0);
-  const stageRef = useRef(stage);
-  stageRef.current = stage;
+  const pristine = useRef(null);
+  const hadUpload = useRef(staged);
+  const queue = useRef(Promise.resolve());
   const resultRef = useRef(onResult);
   resultRef.current = onResult;
   const SHADES = MAX_SHADE + 1;
@@ -104,8 +105,10 @@ export default function ShadeDraw({ cc, stage, onResult, stored, storedView, onV
           const s = Math.min(SHADES - 1, g.shades?.[i] ?? 0);
           byShade.set(s, [...(byShade.get(s) ?? []), ...polys]);
         });
-        setItems([...byShade].sort((a, b) => a[0] - b[0])
-          .map(([slot, coordinates]) => ({ op: "shape", slot, gid: newGid(), geometry: { type: "MultiPolygon", coordinates } })));
+        const loaded = [...byShade].sort((a, b) => a[0] - b[0])
+          .map(([slot, coordinates]) => ({ op: "shape", slot, gid: newGid(), geometry: { type: "MultiPolygon", coordinates } }));
+        if (!hadUpload.current) pristine.current = loaded;
+        setItems(loaded);
       })
       .catch((e) => !off && setErr(errorText(e)));
     return () => { off = true; };
@@ -118,29 +121,23 @@ export default function ShadeDraw({ cc, stage, onResult, stored, storedView, onV
       return undefined;
     }
     had.current = true;
+    if (pristine.current === items) { setBusy(false); return undefined; }
+    pristine.current = null;
     let stale = false;
-    const ac = new AbortController();
     setBusy(true); setErr("");
-    const t = setTimeout(async () => {
-      try {
-        // One "category" per shade (named s0..s4); the server keeps them disjoint, a later item wins.
-        const sent = () => items.map((it) => ({ ...wire(it, known.current), name: it.op === "erase" ? "" : `s${it.slot}` }));
-        const fc = await sendItems(known.current, `/clues/${cc}/draw/build`, () => ({ items: sent(), colored: false }), { signal: ac.signal });
+    const t = setTimeout(() => {
+      queue.current = queue.current.then(async () => {
         if (stale) return;
-        markKnown(items, known.current);
-        const features = fc.features.map((f) => ({
-          type: "Feature",
-          properties: { shade: Number(f.properties.name.slice(1)), drawn: true },
-          geometry: f.geometry,
-        }));
-        if (!features.length) { resultRef.current(null); return; }
-        const file = new File([JSON.stringify({ type: "FeatureCollection", features })], "shades.geojson", { type: "application/geo+json" });
-        const up = await stageRef.current({ file });
-        if (stale) { discardStaged(up?.token); return; }
-        resultRef.current(up);
-      } catch (e) { if (!stale) setErr(errorText(e)); } finally { if (!stale) setBusy(false); }
+        try {
+          const sent = () => items.map((it) => ({ ...wire(it, known.current), name: it.op === "erase" ? "" : `s${it.slot}` }));
+          const { upload } = await sendItems(known.current, `/clues/${cc}/draw/build`, () => ({ items: sent(), colored: false, shaded: true }));
+          markKnown(items, known.current);
+          if (stale) { discardStaged(upload?.token); return; }
+          resultRef.current(upload);
+        } catch (e) { if (!stale) setErr(errorText(e)); } finally { if (!stale) setBusy(false); }
+      });
     }, 600);
-    return () => { stale = true; clearTimeout(t); ac.abort(); };
+    return () => { stale = true; clearTimeout(t); };
   }, [items, cc]);
   useEffect(() => { setDrawBusy(busy); }, [busy]);
   useEffect(() => () => setDrawBusy(false), []);

@@ -97,7 +97,11 @@ def rehome_images(
     owners: dict[str, str] = {}
     made: list[str] = []
     changed = False
+    done: dict[tuple[str, str], str] = {}
     for i, (cat, extra) in enumerate(zip(cats, extras, strict=True)):
+        if (cat, extra) in done:
+            extras[i] = done[cat, extra]
+            continue
         data = DATA_RE.fullmatch(extra)
         raw = None
         if data:
@@ -113,11 +117,11 @@ def rehome_images(
             continue
         changed = True
         if raw is None:
-            extras[i] = ""
+            extras[i] = done[cat, extra] = ""
             continue
         name = f"{stem}.{_part(owners, cat)}.webp"
         (folder / name).write_bytes(raw)
-        extras[i] = name
+        extras[i] = done[cat, extra] = name
         made.append(name)
     if changed:
         gdf["extra"] = extras

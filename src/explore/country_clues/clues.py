@@ -139,12 +139,16 @@ def _yaml_path(cc: str) -> Path:
     return CLUES_DIR / cc / "clues.yaml"
 
 
+_Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+_Dumper = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
+
+
 def _load(cc: str) -> list[dict]:
     p = _yaml_path(cc)
     if not p.is_file():
         return []
     try:
-        return yaml.safe_load(p.read_text(encoding="utf-8")) or []
+        return yaml.load(p.read_text(encoding="utf-8"), Loader=_Loader) or []
     except yaml.YAMLError as e:
         raise HTTPException(500, f"{p.name} for {cc} is corrupted") from e
 
@@ -154,7 +158,8 @@ def _save(cc: str, items: list[dict]) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(
-        yaml.safe_dump(items, allow_unicode=True, sort_keys=False, width=100), encoding="utf-8"
+        yaml.dump(items, Dumper=_Dumper, allow_unicode=True, sort_keys=False, width=100),
+        encoding="utf-8",
     )
     tmp.replace(p)
 

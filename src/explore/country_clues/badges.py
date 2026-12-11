@@ -13,6 +13,7 @@ Medal: ==10 platinum, >=9 gold, >=6 silver, >=2 bronze, else none.
 A regional clue without a measurable region (SVG only, no local geo layers) has area_score 0.
 """
 
+import functools
 import math
 
 import geopandas as gpd
@@ -20,6 +21,7 @@ import pandas as pd
 import shapely
 
 from src.analysis.report_actions import area_km2
+from src.explore.country_clues.edit_mode.uploads.geospatial_files import dissolve
 from src.geo.local_geo import CountryAreaMissingError
 
 
@@ -111,32 +113,39 @@ def _stain_areas(src, folder, cc: str, clue: dict, override: dict) -> list[tuple
     """
     name = clue.get("polygons")
     if name:
-        gdf = gpd.read_parquet(override.get(name) or folder / name)
-
-        if "shade" in gdf.columns:
-            shades = pd.to_numeric(gdf["shade"], errors="coerce").fillna(0).astype(int)
-            out = []
-            for v in sorted(set(shades)):
-                geoms = shapely.make_valid(gdf.geometry[shades == v].to_numpy())
-                out.append((int(v), area_km2(shapely.union_all(geoms))))
-            return out
-
-        if "name" in gdf.columns:
-            names = gdf["name"].fillna("").astype(str)
-            name_to_int = {n: i for i, n in enumerate(sorted(names.unique()))}
-            out = []
-            for n, sub in gdf.groupby(names, sort=True):
-                geoms = shapely.make_valid(sub.geometry.to_numpy())
-                out.append((name_to_int[n], area_km2(shapely.union_all(geoms))))
-            return out
-
-        return [(0, area_km2(shapely.make_valid(g))) for g in gdf.geometry]
+        path = override.get(name) or folder / name
+        stat = path.stat()
+        return list(_polygon_areas(path, stat.st_mtime_ns, stat.st_size))
     name = clue.get("csv")
     if name:
         geom = src._csv(cc, override.get(name) or folder / name)  # noqa: SLF001
         if geom is not None and not geom.is_empty:
             return [(0, area_km2(geom))]
     return []
+
+
+@functools.lru_cache(maxsize=128)
+def _polygon_areas(path, _mtime: int, _size: int) -> list[tuple[int, float]]:
+    gdf = gpd.read_parquet(path)
+
+    if "shade" in gdf.columns:
+        shades = pd.to_numeric(gdf["shade"], errors="coerce").fillna(0).astype(int)
+        out = []
+        for v in sorted(set(shades)):
+            geoms = shapely.make_valid(gdf.geometry[shades == v].to_numpy())
+            out.append((int(v), area_km2(dissolve(geoms))))
+        return out
+
+    if "name" in gdf.columns:
+        names = gdf["name"].fillna("").astype(str)
+        name_to_int = {n: i for i, n in enumerate(sorted(names.unique()))}
+        out = []
+        for n, sub in gdf.groupby(names, sort=True):
+            geoms = shapely.make_valid(sub.geometry.to_numpy())
+            out.append((name_to_int[n], area_km2(dissolve(geoms))))
+        return out
+
+    return [(0, area_km2(shapely.make_valid(g))) for g in gdf.geometry]
 
 
 def medal_for(

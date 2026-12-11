@@ -275,7 +275,9 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   // change, so one request instead of one per keystroke, and none while the form sits still.
   const previewKey = JSON.stringify([scope, info, general, location, relations, mainKind, media.upload?.token ?? "", area.kind, area.upload?.token ?? "",
     RATINGS.map(([k]) => (manual[k] ? rating[k] : null))]);
+  const firstPreviewKey = useRef(previewKey);
   useEffect(() => {
+    if (clue && previewKey === firstPreviewKey.current) { setLive(null); return undefined; }
     let off = false;
     const t = setTimeout(() => {
       api(`/clues/${cc}/preview`, { method: "POST", body: previewBody() })
@@ -348,7 +350,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
       {/* Same grid as the clue card: media on the left, body on the right. */}
       <div className="clue ed-clue">
         <div className="ed-left" ref={colRef}>
-          {drawing ? <DrawMap cc={cc} stage={stageInput} onResult={takeDrawn} trailing={modeToggle} optionsEl={chkEl} showNames={showNames} prefixColors={prefixColors} stored={clue?.polygons ?? null} storedView={view} onView={setView} maxH={maxH} onMaxH={setMaxH} projection={projection} overlaysOn={phoneOverlays} storedOverlays={clue?.overlays ?? null} onOverlays={setOverlays} /> : <ClueImage ref={imgApi} current={imageGone ? null : clue?.image ? fileUrl(cc, clue.image, clue.rev) : null} colRef={colRef} overlay={badges}
+          {drawing ? <DrawMap cc={cc} staged={!!media.upload} onResult={takeDrawn} trailing={modeToggle} optionsEl={chkEl} showNames={showNames} prefixColors={prefixColors} stored={clue?.polygons ?? null} storedView={view} onView={setView} maxH={maxH} onMaxH={setMaxH} projection={projection} overlaysOn={phoneOverlays} storedOverlays={clue?.overlays ?? null} onOverlays={setOverlays} /> : <ClueImage ref={imgApi} current={imageGone ? null : clue?.image ? fileUrl(cc, clue.image, clue.rev) : null} colRef={colRef} overlay={badges}
             preview={mediaPreview} incoming={incoming}
             regionSlot={showArea} onOverlay={setOvEl} loading={mediaBusy || (!!prefill?.pending && !mainKind)} reserve={reserve}
             onOtherFile={(f) => takeMedia({ file: f })} onOtherText={(t) => takeMedia({ text: t })} onRemove={removeMedia}

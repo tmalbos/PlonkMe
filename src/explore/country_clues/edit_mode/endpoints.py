@@ -5,6 +5,7 @@ the score / medal / rating / category preview, the geometry read the editor need
 The read routes live in src/explore/country_clues/endpoints.py.
 """
 
+import functools
 import json
 import re
 import shutil
@@ -14,9 +15,10 @@ from typing import Literal
 
 import geopandas as gpd
 import pandas as pd
+import pyarrow.parquet as pq
 import shapely
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -80,6 +82,10 @@ URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
 router = APIRouter()
 
 
+def _json(fn, *args) -> JSONResponse:
+    return JSONResponse(fn(*args))
+
+
 # ── staging ────────────────────────────────────────────────────────────────
 
 
@@ -137,8 +143,9 @@ async def stage_upload(
 ):
     """Raw file bytes in the body (no multipart dependency)."""
     local = get_ctx(request).local_geo
+    data = await request.body()
     return await run_in_threadpool(
-        _stage, kind, filename, await request.body(), _cc(cc) if cc else None, local, None, named
+        _json, _stage, kind, filename, data, _cc(cc) if cc else None, local, None, named
     )
 
 
@@ -156,6 +163,7 @@ async def stage_from_path(kind: str, body: PathBody, request: Request):
         raise HTTPException(404, f"No file at {p}")
     local = get_ctx(request).local_geo
     return await run_in_threadpool(
+        _json,
         _stage,
         kind,
         p.name,
@@ -306,8 +314,19 @@ def _extra_url(folder: Path, value: str) -> str:
 
 
 @router.get("/clues/{cc}/geo/{name}")
-def clue_geo(cc: str, name: str):
-    gdf = gpd.read_parquet(_asset(cc, name))
+def clue_geo_response(cc: str, name: str):
+    return JSONResponse(clue_geo(cc, name))
+
+
+def clue_geo(cc: str, name: str) -> dict:
+    path = _asset(cc, name)
+    stat = path.stat()
+    return _read_clue_geo(_cc(cc), path, stat.st_mtime_ns, stat.st_size)
+
+
+@functools.lru_cache(maxsize=48)
+def _read_clue_geo(cc: str, path: Path, _mtime: int, _size: int) -> dict:
+    gdf = gpd.read_parquet(path)
     named = (
         {"names": gdf["name"].to_numpy(), "colors": gdf["color"].to_numpy()}
         if {"name", "color"} <= set(gdf.columns)
@@ -319,8 +338,12 @@ def clue_geo(cc: str, name: str):
             pd.to_numeric(gdf["extra_max_height"], errors="coerce").fillna(0).astype(int).to_numpy()
         )
     if named and "extra" in gdf.columns:
-        folder = CLUES_DIR / _cc(cc)
-        extras = gdf["extra"].fillna("").astype(str).map(lambda v: _extra_url(folder, v))
+        folder = CLUES_DIR / cc
+        known: dict[str, str] = {}
+        extras = gdf["extra"].fillna("").astype(str)
+        for v in extras.unique():
+            known[v] = _extra_url(folder, v)
+        extras = extras.map(known)
         named["extras"] = extras.to_numpy()
     return _to_geojson(gdf.geometry.to_numpy(), shades=_shades_of(gdf), precision=None, **named)
 
@@ -517,6 +540,10 @@ def preview_clue(cc: str, body: PreviewBody, request: Request):
     }
 
 
+def _has_colors(path: Path) -> bool:
+    return path.is_file() and "color" in pq.read_schema(path).names
+
+
 @router.put("/clues/{cc}/{clue_id}")
 def update_clue(cc: str, clue_id: str, body: ClueBody, request: Request):
     """Edit a clue. Text, tags, ratings, source and relations are replaced; files only when new ones are sent.
@@ -545,11 +572,8 @@ def update_clue(cc: str, clue_id: str, body: ClueBody, request: Request):
         replaced = set(staged) | set(body.remove)
         if replaced & set(GEOM_KINDS):
             replaced |= set(GEOM_KINDS)
-        target = staged.get("polygons")
-        if target is None and old.get("polygons") and "polygons" not in replaced:
-            target = folder / old["polygons"]
-        if target is not None:
-            _restandardize(target)
+        if "polygons" in staged:
+            _restandardize(staged["polygons"])
         old_geo = folder / old["polygons"] if old.get("polygons") else None
         old_images = set(image_files(old_geo)) if old_geo and old_geo.is_file() else set()
         fresh_images: list[str] = []
@@ -632,7 +656,16 @@ def update_clue(cc: str, clue_id: str, body: ClueBody, request: Request):
             if overlays:
                 entry["overlays"] = overlays
             geo_kind = next((k for k in GEOM_KINDS if entry.get(k)), None)
-            if entry["scope"] == "reg" and geo_kind:
+            redraw = bool(geo_kind) and (
+                geo_kind in names
+                or not (
+                    _has_colors(folder / entry[geo_kind])
+                    or (old.get("overlay") and (folder / old["overlay"]).is_file())
+                )
+            )
+            if geo_kind and not redraw and old.get("overlay"):
+                entry["overlay"] = old["overlay"]
+            if entry["scope"] == "reg" and redraw:
                 # A geometry file that is being overwritten is still the staged one at this point.
                 geo_file = overwrite.get(geo_kind, folder / entry[geo_kind])
                 svg = _render_overlay(cc, geo_file, get_ctx(request).local_geo, projection_for(cc))
@@ -650,12 +683,30 @@ def update_clue(cc: str, clue_id: str, body: ClueBody, request: Request):
                         entry["overlay"] = want
                     else:
                         entry["overlay"] = old["overlay"]
-            levels = _make_levels(folder, entry, overwrite.get("polygons"))
-            if levels:
-                entry["levels"] = levels
-                fresh_levels = list(levels.values())
-            # files being overwritten are still staged at this point: score from those
-            _apply_medal(cc, entry, request, folder, {names[k]: s for k, s in overwrite.items()})
+            have = old.get("levels")
+            if (
+                entry.get("prefix_colors")
+                and "polygons" not in names
+                and have
+                and all((folder / n).is_file() for n in have.values())
+            ):
+                entry["levels"] = have
+            else:
+                levels = _make_levels(folder, entry, overwrite.get("polygons"))
+                if levels:
+                    entry["levels"] = levels
+                    fresh_levels = list(levels.values())
+            scored = ("frequency", "ease", "reliability", "image", "polygons", "csv")
+            if (
+                old.get("score") is not None
+                and not names
+                and all(entry.get(k) == old.get(k) for k in scored)
+            ):
+                entry.update({k: old[k] for k in ("score", "medal") if k in old})
+            else:
+                _apply_medal(
+                    cc, entry, request, folder, {names[k]: s for k, s in overwrite.items()}
+                )
             updated = [entry if c is old else c for c in items]
             books = {cc: updated}
             _sync_relations(books, cc, entry, old.get("relations") or [], rels)
@@ -745,7 +796,7 @@ async def clue_base(cc: str, request: Request):
     if not re.fullmatch(r"[A-Za-z]{2}", cc):
         raise HTTPException(422, "Invalid country code")
     local = get_ctx(request).local_geo
-    return await run_in_threadpool(base, cc, local)
+    return await run_in_threadpool(_json, base, cc, local)
 
 
 # ── draw editor ────────────────────────────────────────────────────────────
@@ -753,9 +804,9 @@ async def clue_base(cc: str, request: Request):
 #
 # GET  /clues/{cc}/draw/units?level=N  -> {levels, units: [{id, name, geometry}]}. Level 0 is the whole country;
 #                                         1..levels are the local admin layer's levels (state, subregion, city).
-# POST /clues/{cc}/draw/build          -> GeoJSON FeatureCollection, one colored feature per category name, built from
-#                                         the drawing's items in order: fills of a subdivision and freeform strokes
-#                                         (clipped to the country outline). A later item wins over an earlier one.
+# POST /clues/{cc}/draw/build          -> {upload}: the drawing, one colored area per category name, built from
+#                                         the drawing's items in order (fills of a subdivision and freeform strokes
+#                                         clipped to the country outline; a later item wins) and staged as geometry.
 #
 # The canvas and the build live in src/explore/country_clues/edit_mode/draw/ (canvas.py, tools.py).
 
@@ -769,12 +820,13 @@ def _local(request: Request):
 
 @router.get("/clues/{cc}/draw/units")
 async def draw_units(cc: str, request: Request, level: int = 0):
-    return await run_in_threadpool(_payload, _local(request), _cc(cc), level)
+    return await run_in_threadpool(_json, _payload, _local(request), _cc(cc), level)
 
 
 class BuildBody(BaseModel):
     items: list[Item]
     colored: bool = True  # False = every area keeps the pale land color
+    shaded: bool = False
 
 
 class FillBody(BaseModel):
@@ -829,4 +881,6 @@ async def draw_fill(cc: str, body: FillBody, request: Request):
 
 @router.post("/clues/{cc}/draw/build")
 async def draw_build(cc: str, body: BuildBody, request: Request):
-    return await run_in_threadpool(_build, _local(request), _cc(cc), body.items, body.colored)
+    return await run_in_threadpool(
+        _json, _build, _local(request), _cc(cc), body.items, STAGING, body.colored, body.shaded
+    )

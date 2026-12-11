@@ -42,6 +42,19 @@ export function alignedProjection(bbox, w, h) {
   return ([lon, lat]) => [(lon - x0) * sx, (y1 - lat) * sy];
 }
 
+export function solidPath(g, project, digits = 1) {
+  let d = "";
+  const polys = g?.type === "Polygon" ? [g.coordinates] : g?.type === "MultiPolygon" ? g.coordinates : [];
+  for (const rings of polys) rings.forEach((r, k) => {
+    const pts = r.map(project);
+    let turn = 0;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) turn += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
+    if ((turn < 0) !== (k > 0)) pts.reverse();
+    d += pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(digits)} ${y.toFixed(digits)}`).join("") + "Z";
+  });
+  return d;
+}
+
 export function shapes(gj, project, digits = 1) {
   const out = { polys: "", lines: "", pts: [] };
   const ring = (r, close) => r.map((c, i) => { const [x, y] = project(c); return `${i ? "L" : "M"}${x.toFixed(digits)} ${y.toFixed(digits)}`; }).join("") + (close ? "Z" : "");

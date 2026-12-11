@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from src.explore.country_clues.edit_mode.uploads.csvs import _lab, level_columns
+from src.explore.country_clues.edit_mode.uploads.geospatial_files import dissolve
 from src.explore.country_clues.regional_stain_areas import _outline
 
 # Hand-picked, the app's coral / sea / sand / green accents softened to sit on the dark UI. After these, each new color
@@ -66,6 +67,8 @@ _COLORS_LAB = np.array([_lab(_rgb(c)) for c in COLORS])
 
 def _polygonal(g):
     """Only the polygons of a geometry, as one geometry (None when there are none)."""
+    if g is not None and g.geom_type in {"Polygon", "MultiPolygon"}:
+        return None if g.is_empty else g
     parts = []
     stack = [g]
     while stack:
@@ -151,7 +154,7 @@ def restandardize(path) -> None:
         return
     keys = gdf["name"].astype(str)
     names = list(dict.fromkeys(keys))
-    geoms = [shapely.union_all(gdf.geometry[keys == n].to_numpy()) for n in names]
+    geoms = [dissolve(gdf.geometry[keys == n].to_numpy()) for n in names]
     have = [gdf["color"].astype(str)[keys == n].iloc[0] for n in names]
     if not _clash(
         geoms, have
@@ -189,8 +192,9 @@ def _units(local, cc: str, level: int) -> list[tuple[str, object]]:
         for c in cols[1:]:
             labels = labels + " · " + keys[c]
         names, geoms = [], []
-        for label, grp in layer.groupby(labels, sort=True):
-            g = _polygonal(shapely.union_all(shapely.make_valid(grp.geometry.to_numpy())))
+        rows = layer.geometry.to_numpy()
+        for label, at in sorted(layer.groupby(labels, sort=False).indices.items()):
+            g = _polygonal(dissolve(shapely.make_valid(rows[at])))
             g = None if g is None else _polygonal(shapely.set_precision(g, _GRID))
             if g is not None:
                 names.append(str(label).strip(" ·") or "—")
@@ -319,6 +323,7 @@ class _Canvas:
             str, tuple[bool, int | None]
         ] = {}  # name -> (blur, max height) of its image
         self.slots: dict[str, int] = {}
+        self.unions: dict[str, tuple] = {}
 
     def copy(self) -> "_Canvas":
         c = _Canvas.__new__(_Canvas)
@@ -330,6 +335,7 @@ class _Canvas:
         c.extras = dict(self.extras)
         c.looks = dict(self.looks)
         c.slots = dict(self.slots)
+        c.unions = dict(self.unions)
         return c
 
     def _room(self, extra: int) -> None:
@@ -490,7 +496,12 @@ class _Canvas:
         out: dict[str, object] = {}
         for s, e in zip(first, np.r_[first[1:], len(order)], strict=True):
             parts = self.geoms[order[s:e]]
-            out[names[int(cats[s])]] = parts[0] if len(parts) == 1 else shapely.union_all(parts)
+            name = names[int(cats[s])]
+            key = tuple(map(id, parts))
+            hit = self.unions.get(name)
+            if hit is None or hit[0] != key:
+                hit = self.unions[name] = (key, dissolve(parts), parts)
+            out[name] = hit[1]
         return out
 
 

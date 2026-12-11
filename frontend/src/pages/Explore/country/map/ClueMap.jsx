@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { api } from "../../../../lib/api.js";
 import { useI18n } from "../../../../lib/i18n.jsx";
 import { loadCountryMap } from "../../geo.js";
@@ -16,7 +16,10 @@ const norm = (s) => s.trim().toLowerCase();
 // - Geometry files without an overlay (not built yet): drawn on the country's own outline and borders (RegionPreview).
 // - CSV: the country's first-level subdivisions, painted.
 // align="right": the map sits against the right edge of its box (overlay on a clue photo).
-export default function ClueMap({ cc, clue, align, onArea, selected }) {
+export default memo(ClueMap, (a, b) => a.cc === b.cc && a.clue === b.clue && a.align === b.align && a.selected === b.selected
+  && !a.onArea === !b.onArea);
+
+function ClueMap({ cc, clue, align, onArea, selected }) {
   const { t } = useI18n();
   const [map, setMap] = useState(null);
   const [geo, setGeo] = useState({});
