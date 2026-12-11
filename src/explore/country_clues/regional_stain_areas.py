@@ -28,6 +28,7 @@ from uuid import uuid4
 import shapely
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
+from scipy.spatial import cKDTree
 from starlette.concurrency import run_in_threadpool
 
 from src.api.deps import get_ctx
@@ -73,10 +74,16 @@ def _drop_far_islands(outline):
     main = parts[areas.index(max(areas))]
     total = sum(areas)
 
+    # Vertex-to-vertex distance via a KD-tree: shapely's exact polygon distance is O(n*m) and took ~20 s
+    tree = cKDTree(shapely.get_coordinates(main))
+
+    def reach(p):
+        return tree.query(shapely.get_coordinates(p))[0].min()
+
     keep = [
         p
         for p, a in zip(parts, areas, strict=True)
-        if p is main or a >= FAR_ISLAND_REACH_FACTOR * p.distance(main) * total
+        if p is main or a >= FAR_ISLAND_REACH_FACTOR * reach(p) * total
     ]
     return shapely.union_all(keep) if len(keep) < len(parts) else outline
 

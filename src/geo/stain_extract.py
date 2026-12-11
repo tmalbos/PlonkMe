@@ -873,11 +873,25 @@ def _samples(geom, spacing: float) -> tuple[np.ndarray, np.ndarray]:
     first = np.cumsum(n) - n
     step = lens / np.where(closed, n, n - 1)  # linspace: the end point is only kept on open lines
     d = (np.arange(len(line)) - first[line]) * step[line]
-    length, shut, geoms = lens[line], closed[line], parts[line]
+    length, shut = lens[line], closed[line]
+
+    # Vectorised line_interpolate_point: that call walks the whole line for every point (slow on long coasts)
+    coords = [shapely.get_coordinates(x) for x in parts]
+    sizes = np.array([len(c) for c in coords])
+    verts = np.concatenate(coords)
+    vfirst = np.cumsum(sizes) - sizes
+    seg = np.append(np.hypot(*np.diff(verts, axis=0).T), 0.0)
+    seg[vfirst + sizes - 1] = 0.0
+    run = np.cumsum(seg) - seg
+    off = np.cumsum(lens) - lens + np.arange(len(parts)) * (lens.max() + 1.0)
+    key = run + np.repeat(off - run[vfirst], sizes)
+    lo, hi, base = vfirst[line], vfirst[line] + sizes[line] - 2, off[line]
 
     def at(dd):
         dd = np.where(shut, dd % length, np.clip(dd, 0.0, length))
-        return shapely.get_coordinates(shapely.line_interpolate_point(geoms, dd))
+        i = np.clip(np.searchsorted(key, base + dd, side="right") - 1, lo, hi)
+        w = np.clip((base + dd - key[i]) / np.where(seg[i] > 0, seg[i], 1.0), 0.0, 1.0)[:, None]
+        return verts[i] * (1.0 - w) + verts[i + 1] * w
 
     p, a, b = at(d), at(d - spacing), at(d + spacing)
     t = b - a
