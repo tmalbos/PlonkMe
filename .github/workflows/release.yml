@@ -35,7 +35,7 @@ jobs:
           cp -r frontend/dist stage/frontend/dist
           mkdir -p linux/PlonkMe
           cp -r stage/. linux/PlonkMe/
-          cp installer/linux/install.sh linux/PlonkMe/install.sh
+          install -m 755 installer/linux/install.sh linux/PlonkMe/install.sh
           rm -rf linux/PlonkMe/installer stage/installer
           tar -czf stage.tar.gz -C stage .
           tar -czf PlonkMe-linux.tar.gz -C linux PlonkMe
