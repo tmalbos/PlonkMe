@@ -27,9 +27,6 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\PlonkMe.exe
 
-[Messages]
-FinishedLabel=PlonkMe has been installed.%n%nThe first start can take a few minutes while the clues are loaded.
-
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
 
@@ -261,8 +258,10 @@ begin
     if not RunLogged(Python, '-m src.setup_data maps', 'Downloading the map data...') then
       Fail('Downloading the map data failed.');
     if not RunLogged(Python, '-m src.setup_data clues "' + ChosenClueSource + '"',
-      'Preparing the clues...') then
-      Fail('The clue source is not valid.');
+      'Downloading and importing the clues (this takes a few minutes)...') then
+      SuppressibleMsgBox('The clues could not be loaded. PlonkMe is installed without them.' + #13#10 +
+        'Run this installer again, or use Import on the world map.' + #13#10 +
+        'Details: ' + GetDataDir('') + '\setup.log', mbError, MB_OK, IDOK);
   finally
     WizardForm.ProgressGauge.Style := npbstNormal;
   end;

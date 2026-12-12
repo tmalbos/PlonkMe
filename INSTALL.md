@@ -11,8 +11,8 @@ Download the installer for your system from the [latest release](https://github.
    - a `.cluepack` file from your computer,
    - a link to a `.cluepack` file (`https://...`),
    - or none.
-3. The installer downloads Python and the map data, so it needs an internet connection and takes a few minutes.
-4. Open **PlonkMe** from the Start menu or the desktop. The first start loads your clues before the browser opens.
+3. The installer downloads Python, the map data and the clues, so it needs an internet connection and takes a few minutes.
+4. Open **PlonkMe** from the Start menu or the desktop.
 
 PlonkMe installs for your user only and needs no administrator rights. To update, run the newer `PlonkMe-Setup.exe`:
 your games, settings and clues are kept. To uninstall, use *Apps* in Windows Settings; it asks whether to keep your data.

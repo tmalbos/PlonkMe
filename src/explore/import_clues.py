@@ -7,6 +7,7 @@ import logging
 import re
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pyarrow.parquet as pq
 import yaml
@@ -442,6 +443,12 @@ def _import(raw: bytes, request: Request) -> dict:
         listed = manifest.get("decks") if isinstance(manifest.get("decks"), list) else []
         deck_store.add([*listed, *(e.get("deck") for _, e, _ in touched)])
     return counts
+
+
+def import_pack(raw: bytes, local_geo) -> dict:
+    """Import a pack with no server running (the installers use this)."""
+    state = SimpleNamespace(ctx=SimpleNamespace(local_geo=local_geo))
+    return _import(raw, SimpleNamespace(app=SimpleNamespace(state=state)))
 
 
 @router.post("/clue-pack/import")

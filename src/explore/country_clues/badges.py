@@ -93,12 +93,9 @@ def clue_score(clue: dict, paints: list[tuple[int, float]], country_km2: float) 
     if clue.get("image") is not None and len(stains) == 1:
         area_part = area_score(100 * stains[0] / country_km2) if country_km2 > 0 else 0
 
-        print(area_part)
-
         return (area_part + freq + ease + rel) / 4
 
     if clue.get("image") is not None and len(stains) > 1:
-        print(stains)
         return _get_multiple_stain_score(stains, freq, ease, rel, country_km2)
 
     area_part = sum(area_score(100 * a / country_km2) for a in stains) / len(stains)

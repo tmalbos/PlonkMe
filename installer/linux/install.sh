@@ -71,7 +71,9 @@ if [ -z "$CLUES" ]; then
     esac
   fi
 fi
-.venv/bin/python -m src.setup_data clues "$CLUES"
+if ! .venv/bin/python -m src.setup_data clues "$CLUES"; then
+  echo "PlonkMe is installed without those clues: run this again, or use Import on the world map."
+fi
 
 cat > "$APP/plonkme" <<LAUNCH
 #!/usr/bin/env bash

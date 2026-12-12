@@ -27,8 +27,9 @@ import csv
 import io
 import logging
 
-import geopandas as gpd
+import numpy as np
 import shapely
+from pyproj import Transformer
 from shapely.geometry import Point
 from shapely.ops import unary_union
 
@@ -38,6 +39,8 @@ from src.geo.admin_terms import with_term
 from src.shared.paths import DATA_DIR
 
 logger = logging.getLogger("uvicorn.error")
+# built once: building it per call cost more than the area itself
+_TO_EQUAL_AREA = Transformer.from_crs(4326, 6933, always_xy=True)
 
 PERFECT = 5000
 PIN_SCORE = dist_to_score(PINPOINT_KM)  # score of a guess exactly PINPOINT_KM away
@@ -56,10 +59,14 @@ _LOC = {"urban": "Urban", "rural": "Rural"}
 # ── helpers ────────────────────────────────────────────────────────────────
 
 
+def _equal_area(coords: np.ndarray) -> np.ndarray:
+    return np.column_stack(_TO_EQUAL_AREA.transform(coords[:, 0], coords[:, 1]))
+
+
 def area_km2(geom) -> float:
     if geom is None or geom.is_empty:
         return 0.0
-    return float(gpd.GeoSeries([geom], crs=4326).to_crs(6933).area.iloc[0] / 1e6)
+    return float(shapely.transform(geom, _equal_area).area / 1e6)
 
 
 def _fmt_ms(ms: float) -> str:

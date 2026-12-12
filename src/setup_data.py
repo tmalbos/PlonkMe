@@ -1,9 +1,9 @@
-"""setup_data.py — Download the map data and prepare the first-start clue import.
+"""setup_data.py — Download the map data and the first clue pack.
 
-Shared by the Windows installer, the Linux installer and the launcher. Standard library only.
+Run by both installers. Only the clue import needs more than the standard library.
 
     python -m src.setup_data maps            download or update the map data in the data folder
-    python -m src.setup_data clues SOURCE    remember which clues to load on the first start
+    python -m src.setup_data clues SOURCE    download and import a clue pack (close the app first)
         SOURCE: default | none | a .cluepack file | an https:// link to a .cluepack
 """
 
@@ -27,7 +27,6 @@ MAPS_ASSET = "PlonkMe-maps.zip"
 DEFAULT_CLUEPACK = "official.cluepack"
 MAPS_ITEMS = {"geo", "reference.db"}  # the only things a map pack may contain
 MAX_CLUEPACK_MB = 1000
-FIRST_RUN = "first_run.json"
 HEADERS = {"User-Agent": "PlonkMe-setup"}
 
 
@@ -139,26 +138,42 @@ def install_maps(data: Path = DATA) -> None:
     print("Map data installed.")
 
 
-def prepare_clues(source: str, data: Path = DATA) -> None:
-    """Check the clue source and remember it: the launcher loads it on the first start."""
+def _import_pack(pack: Path) -> None:
+    """Import a downloaded pack. The app must not be running."""
+    # The app's libraries are only needed here: the rest of this file runs on the standard library
+    import logging
+
+    from src.explore.import_clues import import_pack
+    from src.geo.local_geo import DEFAULT_RESOLUTION, LocalGeo
+    from src.shared import prefs
+
+    log = DATA / "import.log"
+    logging.basicConfig(filename=log, filemode="w", encoding="utf-8")
+    print("Importing the clues (this takes a few minutes)...", flush=True)
+    try:
+        resolution = str(prefs.load().get("geo_resolution") or DEFAULT_RESOLUTION)
+        local = LocalGeo(DATA / "geo", resolution)
+        local.load()
+        counts = import_pack(pack.read_bytes(), local)
+    except Exception as e:
+        msg = f"Could not import the clues: {getattr(e, 'detail', e)}"
+        raise SetupError(msg) from e
+    print(f"Clues added: {counts['added']}, updated: {counts['updated']}.")
+    if log.stat().st_size:
+        print(f"Some clues had problems, details in {log}")
+
+
+def install_clues(source: str) -> None:
+    """Download (or read) a clue pack and import it."""
     src = source.strip().strip('"')
-    flag = data / FIRST_RUN
     if src.lower() in {"", "none"}:
-        flag.unlink(missing_ok=True)
         print("No clues will be loaded.")
         return
     if src.lower().startswith("http://"):
         msg = "Only https:// links are accepted."
         raise SetupError(msg)
-    if src.lower() != "default" and not src.lower().startswith("https://"):
-        path = Path(src)
-        if not path.is_file() or path.suffix.lower() != ".cluepack":
-            msg = f"{src} is not a .cluepack file."
-            raise SetupError(msg)
-        src = str(path.resolve())
-    data.mkdir(parents=True, exist_ok=True)
-    flag.write_text(json.dumps({"clues": src}), encoding="utf-8")
-    print(f"Clues to load on the first start: {src}")
+    with tempfile.TemporaryDirectory(prefix="plonkme-") as tmp:
+        _import_pack(fetch_cluepack(src, Path(tmp)))
 
 
 def fetch_cluepack(source: str, folder: Path) -> Path:
@@ -170,8 +185,8 @@ def fetch_cluepack(source: str, folder: Path) -> Path:
         url = source
     else:
         path = Path(source)
-        if not path.is_file() or path.stat().st_size > limit:
-            msg = f"{source} is missing or larger than {MAX_CLUEPACK_MB} MB."
+        if not path.is_file() or path.suffix.lower() != ".cluepack" or path.stat().st_size > limit:
+            msg = f"{source} is not a .cluepack file of up to {MAX_CLUEPACK_MB} MB."
             raise SetupError(msg)
         return path
     out = folder / "download.cluepack"
@@ -186,7 +201,7 @@ def main() -> None:
     sub.add_parser("clues").add_argument("source")
     args = ap.parse_args()
     try:
-        install_maps() if args.cmd == "maps" else prepare_clues(args.source)
+        install_maps() if args.cmd == "maps" else install_clues(args.source)
     except SetupError as e:
         sys.exit(f"Error: {e}")
 

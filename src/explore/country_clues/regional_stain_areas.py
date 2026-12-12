@@ -89,8 +89,14 @@ def _drop_far_islands(outline):
 
 
 def _outline(local, code: str):
-    """Same outline, consistent with `_borders`. None when there is no local data."""
-    return _drop_far_islands(local.outline(code))
+    """Same outline, consistent with `_borders`. None when there is no local data.
+    Trimming is slow, so the result is kept on `local` for as long as its outline stays the same.
+    """
+    raw = local.outline(code)
+    cache = local.__dict__.setdefault("_trimmed_outlines", {})
+    if code not in cache or cache[code][0] is not raw:
+        cache[code] = (raw, _drop_far_islands(raw))
+    return cache[code][1]
 
 
 def _borders(local, code: str):

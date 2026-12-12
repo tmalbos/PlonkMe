@@ -11,6 +11,7 @@ A polygon counts as a pin when it is small compared with the country and teardro
 so a pin that the tool already clipped hard against the country outline may not be recognised.
 """
 
+import logging
 import math
 
 import numpy as np
@@ -28,6 +29,7 @@ TIP_WIDTH = 0.25  # the width of that zone is at most this share of the pin's wi
 TIP_OFFSET = 0.1  # ...and its centre is within this share of the width from the pin's axis
 CIRCLE_POINTS = 64
 
+logger = logging.getLogger("uvicorn.error")
 _GEOD = Geod(ellps="WGS84")
 
 
@@ -67,24 +69,25 @@ def pin_tip(poly, extent_km: float) -> tuple[float, float] | None:
     w, h = x1 - x0, y1 - y0
     at = f"{ring[:, 1].mean():.4f}, {ring[:, 0].mean():.4f}"  # lat, lon of the piece
     if w <= 0 or h <= 0 or max(w, h) > MAX_SIZE_SHARE * extent_km:
-        print(f"Pin at {at} rejected: MAX_SIZE_SHARE (size {max(w, h) / extent_km:.3f})")
+        logger.debug("Pin at %s rejected: MAX_SIZE_SHARE (size %.3f)", at, max(w, h) / extent_km)
         return None
     if not ASPECT[0] <= h / w <= ASPECT[1]:
-        print(f"Pin at {at} rejected: ASPECT (h/w {h / w:.2f})")
+        logger.debug("Pin at %s rejected: ASPECT (h/w %.2f)", at, h / w)
         return None
     top = shapely.clip_by_rect(solid, x0, y0 + h / 2, x1, y1).area
     if top < TOP_SHARE * solid.area:
-        print(f"Pin at {at} rejected: TOP_SHARE (top {top / solid.area:.2f})")
+        logger.debug("Pin at %s rejected: TOP_SHARE (top %.2f)", at, top / solid.area)
         return None
     if solid.area < MIN_SOLIDITY * solid.convex_hull.area:
-        print(f"Pin at {at} rejected: MIN_SOLIDITY ({solid.area / solid.convex_hull.area:.3f})")
+        solidity = solid.area / solid.convex_hull.area
+        logger.debug("Pin at %s rejected: MIN_SOLIDITY (%.3f)", at, solidity)
         return None
     tx0, _, tx1, _ = shapely.clip_by_rect(solid, x0, y0, x1, y0 + TIP_ZONE * h).bounds
     if not (tx1 - tx0 <= TIP_WIDTH * w and abs((tx0 + tx1) / 2 - (x0 + x1) / 2) <= TIP_OFFSET * w):
-        print(
-            f"Pin at {at} rejected: tip width {(tx1 - tx0) / w:.2f}, "
-            f"offset {abs((tx0 + tx1) / 2 - (x0 + x1) / 2) / w:.2f}"
-        )
+        logger.debug(
+            "Pin at %s rejected: tip width %.2f, offset %.2f",
+            at, (tx1 - tx0) / w, abs((tx0 + tx1) / 2 - (x0 + x1) / 2) / w,
+        )  # fmt: skip
         return None
     lat_min, lat_max = float(ring[:, 1].min()), float(ring[:, 1].max())
     low = ring[ring[:, 1] <= lat_min + 0.1 * (lat_max - lat_min)]
