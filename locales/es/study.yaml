@@ -15,6 +15,10 @@ scripts:
   saved: Guardada
   notSaved: No guardada
   start: Empezar a practicar
+  needFiles: "Los nombres de lugares de este idioma todavía no están en tu computadora."
+  download: Descargar
+  downloadSize: "Descargar ({size})"
+  downloading: "Descargando…"
   referenceTable: Tabla de referencia
   history: Historial
   noSessions: Todavía no hay sesiones cronometradas.

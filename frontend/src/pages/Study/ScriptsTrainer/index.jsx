@@ -15,6 +15,7 @@ const limitLabel = (t, s) => (s ? tlLabel(s, t) : t("study.scripts.noTimer"));
 // Language modules may carry i18n keys for their labels, or plain literals.
 const txt = (t, key, literal) => (key ? t(key) : literal);
 const reading = (t, value) => (value.startsWith("study.") ? t(value) : value);
+const mb = (n) => `${Math.max(1, Math.round(n / 1048576))} MB`;
 const fmtDate = (d) => d.replace("T", " ").slice(0, 16);
 const accuracy = (s) => (s.good + s.bad ? Math.round((s.good / (s.good + s.bad)) * 100) : 0);
 
@@ -79,6 +80,8 @@ export default function ScriptsTrainer({ onExit }) {
   const [saveErr, setSaveErr] = useState("");
   const [history, setHistory] = useState(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [files, setFiles] = useState(null); // null = checking | { missing: [codes], bytes }
+  const [dl, setDl] = useState({ busy: false, error: "" });
   const cache = useRef({});
   const queue = useRef([]);
   const timer = useRef(null);
@@ -196,7 +199,25 @@ export default function ScriptsTrainer({ onExit }) {
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const pick = (l) => { setLang(l); setStatus("idle"); setScreen("menu"); };
+  const checkFiles = (l) => {
+    setFiles(null);
+    api(`/study/scripts/geonames-status?codes=${l.countries.join(",")}`)
+      .then(setFiles)
+      .catch(() => setFiles({ missing: [], bytes: null })); // can't tell: let the game report any problem
+  };
+
+  const download = async () => {
+    setDl({ busy: true, error: "" });
+    try {
+      await api("/study/scripts/geonames-download", { method: "POST", body: { codes: files.missing } });
+      setDl({ busy: false, error: "" });
+      checkFiles(lang);
+    } catch (e) {
+      setDl({ busy: false, error: errorText(e) });
+    }
+  };
+
+  const pick = (l) => { setLang(l); setStatus("idle"); setScreen("menu"); setDl({ busy: false, error: "" }); checkFiles(l); };
   const style = lang && { "--gfont": lang.fontFamily, "--wordsize": lang.wordSize };
 
   const cell = (p) => p
@@ -238,8 +259,13 @@ export default function ScriptsTrainer({ onExit }) {
           {limit ? <><SavedIcon />{t("study.scripts.saved")}</> : <><NotSavedIcon />{t("study.scripts.notSaved")}</>}
         </span>
       </div>
+      {files?.missing.length > 0 && <p className="muted">{t("study.scripts.needFiles")}</p>}
+      {dl.error && <p className="err">{dl.error}</p>}
       <div className="sc-list">
-        <button className="btn" onClick={start}>{t("study.scripts.start")}</button>
+        {files && !files.missing.length && <button className="btn" onClick={start}>{t("study.scripts.start")}</button>}
+        {files?.missing.length > 0 && <button className="btn" disabled={dl.busy} onClick={download}>
+          {dl.busy ? t("study.scripts.downloading") : files.bytes ? t("study.scripts.downloadSize", { size: mb(files.bytes) }) : t("study.scripts.download")}
+        </button>}
         <button className="btn ghost" onClick={() => setScreen("ref")}>{t("study.scripts.referenceTable")}</button>
       </div>
       <div className="sc-hist">

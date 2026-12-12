@@ -15,6 +15,10 @@ scripts:
   saved: Saved
   notSaved: Not saved
   start: Start practicing
+  needFiles: "Place names for this language aren't on your computer yet."
+  download: Download
+  downloadSize: "Download ({size})"
+  downloading: "Downloading…"
   referenceTable: Reference table
   history: History
   noSessions: No timed sessions yet.

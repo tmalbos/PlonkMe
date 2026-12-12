@@ -2,17 +2,24 @@
 
 import json
 import re
+import shutil
+import tempfile
+import urllib.request
+import zipfile
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from src.setup_data import HEADERS, SetupError, _download
 from src.shared.paths import DATA_DIR
 
 SCRIPTS_DIR = DATA_DIR / "study" / "scripts"
 GEONAMES_DIR = SCRIPTS_DIR / "geonames"
 SESSIONS_FILE = SCRIPTS_DIR / "sessions.json"
+GEONAMES_URL = "https://download.geonames.org/export/dump"
 
 router = APIRouter()
 
@@ -23,6 +30,26 @@ class SessionBody(BaseModel):
     bad: int = Field(ge=0)
     skipped: int = Field(ge=0)
     time_limit_sec: int = Field(gt=0)
+
+
+class DownloadBody(BaseModel):
+    codes: list[str] = Field(min_length=1, max_length=10)
+
+
+def _clean_codes(codes: list[str]) -> list[str]:
+    codes = [c.strip().upper() for c in codes if c.strip()]
+    if not codes or len(codes) > 10 or not all(re.fullmatch(r"[A-Z]{2}", c) for c in codes):
+        raise HTTPException(422, "Invalid country codes")
+    return list(dict.fromkeys(codes))
+
+
+def _zip_size(code: str) -> int | None:
+    req = urllib.request.Request(f"{GEONAMES_URL}/{code}.zip", method="HEAD", headers=HEADERS)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return int(r.headers.get("Content-Length") or 0) or None
+    except (OSError, ValueError):
+        return None
 
 
 def _read_sessions() -> list[dict]:
@@ -46,6 +73,44 @@ async def geonames(code: str):
         media_type="text/plain; charset=utf-8",
         headers={"Cache-Control": "public, max-age=86400"},
     )
+
+
+@router.get("/study/scripts/geonames-status")
+def geonames_status(codes: str):
+    """Which of the given country files are not on disk yet, and how big their download is."""
+    missing = [
+        c for c in _clean_codes(codes.split(",")) if not (GEONAMES_DIR / f"{c}.txt").is_file()
+    ]
+    sizes = [_zip_size(c) for c in missing]
+    return {"missing": missing, "bytes": None if None in sizes else sum(sizes)}
+
+
+@router.post("/study/scripts/geonames-download")
+def geonames_download(body: DownloadBody):
+    """Download the given country files from GeoNames and unpack them into the geonames folder."""
+    GEONAMES_DIR.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="plonkme-") as tmp:
+        for code in _clean_codes(body.codes):
+            target = GEONAMES_DIR / f"{code}.txt"
+            if target.is_file():
+                continue
+            pack, txt = Path(tmp) / f"{code}.zip", Path(tmp) / f"{code}.txt"
+            try:
+                _download(f"{GEONAMES_URL}/{code}.zip", pack, f"{code} place names")
+                with (
+                    zipfile.ZipFile(pack) as z,
+                    z.open(f"{code}.txt") as src,
+                    txt.open("wb") as out,
+                ):
+                    shutil.copyfileobj(src, out)
+                part = target.with_suffix(".part")
+                shutil.move(str(txt), part)
+                part.replace(target)
+            except SetupError as e:
+                raise HTTPException(502, str(e)) from e
+            except (zipfile.BadZipFile, KeyError, OSError) as e:
+                raise HTTPException(502, f"The {code} download is not valid. Try again.") from e
+    return {"ok": True}
 
 
 @router.get("/study/scripts/sessions")
