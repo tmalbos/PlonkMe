@@ -33,7 +33,8 @@ from src.explore.country_clues.anki.svg_creator.svg_render import (
     render_national_lines,
     render_province_edges,
 )
-from src.explore.country_clues.regional_stain_areas import _drop_far_islands, _outline
+from src.explore.country_clues.regional_stain_areas import _outline
+from src.shared.far_islands import BASE_MAP_REACH_FACTOR, drop_far_islands
 
 _LOCK = threading.Lock()
 COAST_STRIP_DEG = (
@@ -153,9 +154,10 @@ def build_base_svg(cc: str, local) -> str:
 
     outline = _outline(base, cc)  # without the far-away small islands
     if outline is None or outline.is_empty:
-        outline = _drop_far_islands(
+        outline = drop_far_islands(
             shapely.union_all([g for g in layer.geometry if g is not None and not g.is_empty])
         )
+    outline = drop_far_islands(outline, BASE_MAP_REACH_FACTOR)
     shapely.prepare(outline)
 
     states = layer["state"].fillna("").astype(str)  # state = admin1

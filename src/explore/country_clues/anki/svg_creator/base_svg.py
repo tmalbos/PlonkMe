@@ -20,6 +20,8 @@ import shapely
 from shapely.geometry import LineString, MultiLineString, Polygon
 from shapely.validation import make_valid
 
+from src.shared.far_islands import BASE_MAP_REACH_FACTOR, drop_far_islands
+
 HEIGHT = 800
 PADDING = 2
 PRECISION = 5
@@ -120,7 +122,14 @@ def _from_parquet(cc: str, local):
     outline = local.outline(cc)
     if outline is None or outline.is_empty:
         outline = shapely.union_all([g for _, g in land])
-    return land, outline, local.borders(cc)
+    outline = drop_far_islands(outline, BASE_MAP_REACH_FACTOR)
+    shapely.prepare(outline)
+    near = []  # the land without the parts that lie on the dropped islands
+    for fid, geom in land:
+        parts = [p for p in shapely.get_parts(geom) if outline.intersects(p.representative_point())]
+        if parts:
+            near.append((fid, shapely.union_all(parts)))
+    return near or land, outline, local.borders(cc)
 
 
 def _decode_arcs(topo):

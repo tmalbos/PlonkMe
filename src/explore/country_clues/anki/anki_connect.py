@@ -55,6 +55,7 @@ class AnkiConnectClient:
         model_name: str,
         fields: list[str],
         card_templates: list[dict],
+        css: str = "",
     ) -> None:
         existing = await self._invoke("modelNames")
         if model_name not in existing:
@@ -62,7 +63,7 @@ class AnkiConnectClient:
                 "createModel",
                 modelName=model_name,
                 inOrderFields=fields,
-                css="",
+                css=css,
                 cardTemplates=card_templates,
             )
 
@@ -82,6 +83,9 @@ class AnkiConnectClient:
                 "tags": tags,
             },
         )
+
+    async def media_names(self, pattern: str) -> list[str]:
+        return await self._invoke("getMediaFilesNames", pattern=pattern)
 
     async def store_media(self, filename: str, content) -> None:
         await self._invoke("storeMediaFile", filename=filename, data=content)

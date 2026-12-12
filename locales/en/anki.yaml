@@ -14,6 +14,18 @@ add: Add
 adding: Adding…
 added: Added to Anki
 cancel: Cancel
+shades: Shades
+shade: "Shade {n}"
+shadesAs: Shades as
+oneStain: One stain
+separateStains: Separate stains
+polygonsAs: Polygons as
+oneArea: One area
+byCluster: By cluster
+type: Type
+addTag: "Add tag…"
+removeTag: Remove tag
+tagsCount: "{n} Tags"
 
 not_reachable: Anki isn't reachable. Open Anki with AnkiConnect installed.
 clue_not_found: Clue not found

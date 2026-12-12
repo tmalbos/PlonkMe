@@ -2,13 +2,17 @@
 
 import base64
 import html
+import re
+from dataclasses import dataclass
+from pathlib import Path
 
 import geopandas as gpd
 import shapely
 from fastapi import HTTPException
 
 from src.explore.country_clues.anki.svg_creator.base_map import BaseMapError, ensure_base_svg
-from src.explore.country_clues.anki.svg_map import hide_regions, highlight
+from src.explore.country_clues.anki.svg_map import _polygons, hide_regions
+from src.explore.country_clues.anki.templates import note_type, sides
 from src.explore.country_clues.clues import CLUES_DIR
 from src.shared.paths import DATA_DIR
 
@@ -29,8 +33,43 @@ THINGS = {
 }  # fmt: skip
 
 
-def _regions(cc: str, clue: dict, no_polygons: str) -> dict:
-    """{name: lon/lat geometry} of a regional clue with polygons; the name is "" for plain stains."""
+# {kind: (note type in Anki, its folder in note_types/, its fields in the order of the template)}
+MODELS = {
+    "single": (
+        "Single Map Selection",
+        "single_map_selection",
+        ["Pregunta", "SvgFile", "Respuesta", "Highlight"],
+    ),
+    "multiple": (
+        "Multiple Map Selection",
+        "multiple_map_selection",
+        ["Pregunta", "SvgFile", "Respuestas", "Highlight"],
+    ),
+}
+# What each field is called in a note type made before the templates were translated
+ALIASES = {
+    "Pregunta": ("Pregunta", "Question"),
+    "SvgFile": ("SvgFile",),
+    "Respuesta": ("Respuesta", "Answer"),
+    "Respuestas": ("Respuestas", "Answers"),
+    "Highlight": ("Highlight",),
+}
+HIGHLIGHT = (
+    "@@HIGHLIGHT@@"  # stands for the Highlight field in the preview, which the page fills in
+)
+
+
+@dataclass
+class Areas:
+    """What the person chose to do with the clue's stains. None / False = everything, as one."""
+
+    shades: list[int] | None = None  # the shades that are part of the map
+    separate_shades: bool = False  # each shade is its own stain, not all of them one
+    clusters: bool = False  # each cluster of polygons is its own area, not all of them one
+
+
+def _read(cc: str, clue: dict, no_polygons: str) -> tuple[dict, dict[int, object]]:
+    """({name: lon/lat geometry}, {shade: lon/lat geometry}): the first for named areas, the second for stains."""
     name = clue.get("polygons")
     if not name:
         raise HTTPException(422, no_polygons)
@@ -38,8 +77,13 @@ def _regions(cc: str, clue: dict, no_polygons: str) -> dict:
     geoms = shapely.make_valid(gdf.geometry.to_numpy())
     if "name" in gdf.columns:
         names = gdf["name"].fillna("").astype(str).str.strip().to_numpy()
-        return {n: shapely.union_all(geoms[names == n]) for n in dict.fromkeys(names)}
-    return {"": shapely.union_all(geoms)}
+        return {n: shapely.union_all(geoms[names == n]) for n in dict.fromkeys(names)}, {}
+    if "shade" in gdf.columns:
+        shades = gdf["shade"].fillna(0).astype(int).to_numpy()
+        return {}, {
+            int(v): shapely.union_all(geoms[shades == v]) for v in sorted(set(shades.tolist()))
+        }
+    return {}, {0: shapely.union_all(geoms)}
 
 
 def regional_card(
@@ -50,13 +94,36 @@ def regional_card(
     local,
     category: str,
     no_polygons: str,
+    areas: Areas,
+    stem: str,
 ) -> dict:
-    """The regional card: pick on the map where the clue's picture can be found."""
-    regions = _regions(cc, clue, no_polygons)
+    """The regional card: pick on the map where the clue's picture can be found.
+
+    One area is a Single Map Selection, more than one a Multiple Map Selection.
+    """
+    named, by_shade = _read(cc, clue, no_polygons)
+    chosen = [s for s in by_shade if areas.shades is None or s in areas.shades] or list(by_shade)
+    pieces = [by_shade[s] for s in chosen]
+    stains = pieces if areas.separate_shades else [shapely.union_all(pieces)] if pieces else []
     try:
-        svg, ids = hide_regions(ensure_base_svg(cc, local, MAPS_DIR), regions)
+        svg, ids, info = hide_regions(
+            ensure_base_svg(cc, local, MAPS_DIR), named, stains, areas.clusters
+        )
     except (BaseMapError, ValueError) as e:
         raise HTTPException(422, str(e)) from e
+    options = None
+    if not named:
+        options = {
+            "shades": [
+                {"id": s, "polygons": len(_polygons(g)), "on": s in chosen}
+                for s, g in by_shade.items()
+            ]
+            if len(by_shade) > 1
+            else [],
+            "separate_shades": areas.separate_shades and len(chosen) > 1,
+            "splittable": any(n > 1 for n in info["clusters"]),  # clusters would change the result
+            "clusters": areas.clusters,
+        }
     return {
         "tags": tags,
         "cc": cc,
@@ -64,46 +131,81 @@ def regional_card(
         "multi": len(ids) > 1,
         "question": f"In which region of {country} can you find these {THINGS.get(category, 'features')}?",
         "answer": "\n".join(ids),
-        "answers": ids,
         "image": clue.get("image"),
         "svg": svg,
-        "answer_svg": highlight(svg, ids),
+        "stem": stem,
+        "options": options,
     }
+
+
+def regional_fields(card: dict, question: str, svg_name: str, highlight: str) -> dict[str, str]:
+    """The note's fields, by the names the templates use."""
+    multi = card["multi"]
+    return {
+        "Pregunta": question,
+        "SvgFile": f'<img src="{svg_name}">',
+        "Respuestas" if multi else "Respuesta": "<br>".join(
+            html.escape(x) for x in card["answer"].splitlines()
+        ),
+        "Highlight": highlight,
+    }
+
+
+def question_html(card: dict, text: str, image_name: str) -> str:
+    """The Pregunta field: the question (already HTML), and the clue's picture under it."""
+    return f'{text}<br><img src="{image_name}">' if card["image"] else text
+
+
+def regional_preview(card: dict, svg_name: str, image_name: str) -> dict:
+    """Both sides of the card as Anki shows them; the person's question goes where `data-edit` says."""
+    kind = "multiple" if card["multi"] else "single"
+    model, folder, _ = MODELS[kind]
+    question = question_html(card, '<span data-edit="question"></span>', image_name)
+    return {**sides(folder, regional_fields(card, question, svg_name, HIGHLIGHT)), "model": model}
+
+
+def _field(fields: list[str], name: str) -> str:
+    found = next((f for f in ALIASES[name] if f in fields), None)
+    if found is None:
+        msg = f"The note type has no {name} field."
+        raise HTTPException(422, msg)
+    return found
 
 
 async def _add_regional(anki, deck: str, card: dict, body) -> None:
     """Map selection note (Single / Multiple Map Selection). The note type is created only if it doesn't exist."""
-    multi = card["multi"]
-    model = "Multiple Map Selection" if multi else "Single Map Selection"
-    answer_field = "Answers" if multi else "Answer"
+    model, folder, fields = MODELS["multiple" if card["multi"] else "single"]
+    nt = note_type(folder)
     await anki.ensure_deck(deck)
     await anki.ensure_model(
         model,
-        ["Question", "SvgFile", answer_field, "Highlight"],
-        [
-            {
-                "Name": "Card 1",
-                "Front": "{{Question}}<br>{{SvgFile}}",
-                "Back": "{{FrontSide}}<hr id=answer>{{" + answer_field + "}}",
-            }
-        ],
+        fields,
+        [{"Name": "Card 1", "Front": nt["front"], "Back": nt["back"]}],
+        nt["css"],
     )
-    question = html.escape((body.question or "").strip() or card["question"])
+    names = await anki.model_fields(model)
+    question = (body.question or "").strip() or card["question"]
+    stem = card["stem"]
+    image_name = ""
     if card["image"]:
-        image = f"clue_{card['cc']}_{card['image']}"
+        image_name = f"{stem}{Path(card['image']).suffix}"
         data = (CLUES_DIR / card["cc"] / card["image"]).read_bytes()
-        await anki.store_media(image, base64.b64encode(data).decode())
-        question += f'<br><img src="{image}">'
-    name = f"clue_{card['cc']}_{body.clue_id}.svg"
-    await anki.store_media(name, base64.b64encode(card["svg"].encode("utf-8")).decode())
+        await anki.store_media(image_name, base64.b64encode(data).decode())
+    taken = await anki.media_names(f"{stem}_*.svg")
+    used = {
+        int(m.group(1)) for x in taken if (m := re.fullmatch(re.escape(stem) + r"_(\d+)\.svg", x))
+    }
+    svg_name = f"{stem}_{next(n for n in range(1, len(used) + 2) if n not in used)}.svg"
+    await anki.store_media(svg_name, base64.b64encode(card["svg"].encode("utf-8")).decode())
+    values = regional_fields(
+        card,
+        question_html(card, html.escape(question), image_name),
+        svg_name,
+        str(body.highlight).lower(),
+    )
     await anki.add_note(
         deck,
         model,
-        {
-            "Question": question,
-            "SvgFile": f'<img src="{name}">',
-            answer_field: "<br>".join(html.escape(x) for x in card["answer"].splitlines()),
-            "Highlight": "true" if body.highlight else "false",
-        },
+        {_field(names, k): v for k, v in values.items()},
         card["tags"],
     )

@@ -3,31 +3,52 @@
 .anki-btn:hover { border-color: var(--sea-hi); }
 .clue:has(> .anki-btn) > .clue-body { padding-right: 44px; }
 /* The dialog has its own box: `.confirm` (ui.css, loaded later) would cap it at 420px. */
-.anki-dlg { width: min(1180px, 100%); height: min(900px, 94vh); display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+.anki-dlg { width: min(1680px, 100%); height: min(900px, 94vh); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .anki-head, .anki-foot { display: flex; align-items: center; gap: 10px; padding: 14px 22px; }
-.anki-head { justify-content: space-between; border-bottom: 1px solid var(--line); }
-.anki-head h3 { margin: 0; font-size: 22px; }
-.anki-x { background: none; border: 0; color: var(--mute); cursor: pointer; font-size: 26px; line-height: 1; }
+.anki-head { gap: 18px; border-bottom: 1px solid var(--line); }
+.anki-head h3 { margin: 0 14px 0 0; font-size: 22px; white-space: nowrap; }
+.anki-field { display: flex; align-items: center; gap: 10px; }
+.anki-field label { margin: 0; color: var(--mute); }
+.anki-field select, .anki-field input { width: 230px; max-width: none; text-align: center; text-align-last: center; }
+.anki-field input { pointer-events: none; }
+.anki-x { margin-left: auto; background: none; border: 0; color: var(--mute); cursor: pointer; font-size: 26px; line-height: 1; }
 .anki-foot { justify-content: flex-end; border-top: 1px solid var(--line); }
 .anki-foot .err { margin: 0 auto 0 0; }
-.anki-body { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 0; }
-.anki-side { padding: 6px 22px 22px; border-right: 1px solid var(--line); overflow-y: auto; }
-.anki-side select { max-width: none; }
-.anki-ids { display: flex; flex-wrap: wrap; gap: 6px; }
-.anki-inv { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-weight: 400; cursor: pointer; }
-.anki-inv input { width: auto; max-width: none; padding: 0; }
-.anki-stage { display: flex; flex-direction: column; min-width: 0; padding: 18px 22px; background: var(--paper); overflow-y: auto; }
-.anki-stage .tabs { justify-content: center; }
-.anki-prev { display: grid; gap: 16px; justify-items: center; align-content: start; padding: 22px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-.anki-prev p { margin: 0; font-size: 18px; text-align: center; overflow-wrap: anywhere; white-space: pre-wrap; }
-.anki-prev img { display: block; max-width: 100%; max-height: 40vh; object-fit: contain; border-radius: 8px; }
-.anki-prev img.anki-map { width: 100%; max-height: 56vh; }
+.anki-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 10px 22px; border-bottom: 1px solid var(--line); }
+.anki-opts:empty { display: none; }
+.anki-check { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; cursor: pointer; }
+.anki-check input { width: auto; max-width: none; padding: 0; }
+.anki-opt { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 14px; }
+.anki-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.anki-seg button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; font-size: 14px; background: var(--card); border: 0; border-right: 1px solid var(--line); cursor: pointer; }
+.anki-seg button:last-child { border-right: 0; }
+.anki-seg button:hover { background: var(--raise); }
+.anki-seg button.on { background: var(--sea); color: #fff; }
+.anki-swatch { width: 10px; height: 10px; border-radius: 50%; background: #c8283a; }
+.anki-stage { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; min-height: 0; padding: 16px 22px; background: var(--paper); overflow: hidden; }
+.anki-rail { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+.anki-flip { display: flex; flex-direction: column; gap: 6px; }
+.anki-checks { display: flex; flex-direction: column; gap: 8px; }
+.anki-flip button { padding: 6px 12px; font-size: 13px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.anki-flip button:hover { border-color: var(--sea-hi); }
+.anki-flip button.on { background: var(--sea); color: #fff; border-color: var(--sea); }
+.anki-prev { align-self: start; min-width: 0; min-height: 0; max-height: 100%; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+.anki-frame { display: block; width: 100%; border: 0; background: #fff; }
+.anki-tags { padding: 8px 22px; border-top: 1px solid var(--line); }
+.anki-tags-n { display: flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; font-size: 13px; color: var(--mute); cursor: pointer; }
+.anki-tags-n:hover { color: var(--ink); }
+.anki-caret { display: inline-block; transition: transform .12s; }
+.anki-caret.open { transform: rotate(90deg); }
+.anki-tagbox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 10px; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; color: var(--mute); }
+.anki-tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px 3px 10px; font-size: 14px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+.anki-tag button { display: grid; place-items: center; padding: 2px; background: none; border: 0; color: var(--mute); cursor: pointer; }
+.anki-tag button:hover { color: var(--coral); }
+.anki-tagbox input.anki-tag-add { flex: 1; min-width: 120px; width: auto; padding: 3px 6px; background: none; border: 0; outline: none; }
 @media (max-width: 800px) {
   .anki-dlg { height: 94vh; }
-  .anki-body { display: block; overflow-y: auto; }
-  .anki-side { border-right: 0; }
+  .anki-head { flex-wrap: wrap; }
+  .anki-stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .anki-rail { flex-direction: row; flex-wrap: wrap; }
+  .anki-flip { flex-direction: row; }
 }
-.anki-prev input, .anki-prev textarea { width: 100%; max-width: none; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); font: inherit; }
-.anki-prev textarea { resize: vertical; min-height: 90px; }
-.anki-prev hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }

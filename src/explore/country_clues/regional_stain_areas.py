@@ -28,17 +28,16 @@ from uuid import uuid4
 import shapely
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from scipy.spatial import cKDTree
 from starlette.concurrency import run_in_threadpool
 
 from src.api.deps import get_ctx
 from src.geo.map_detect import detect_map
-from src.geo.pinpoint import area_km2
 from src.geo.stain_extract import (
     StainError,
     analyze,
     load_image,
 )
+from src.shared.far_islands import drop_far_islands
 
 router = APIRouter()
 
@@ -57,37 +56,6 @@ def _outline_full(local, code: str):
     return local.outline(code)
 
 
-FAR_ISLAND_REACH_FACTOR = 0.000001
-
-
-def _drop_far_islands(outline):
-    """The outline without its far-away, tiny parts (overseas islands and territories)."""
-    if outline is None or outline.is_empty:
-        return outline
-
-    parts = [p for p in shapely.get_parts(outline) if p.geom_type == "Polygon" and not p.is_empty]
-
-    if len(parts) < 2:
-        return outline
-
-    areas = [area_km2(p) for p in parts]
-    main = parts[areas.index(max(areas))]
-    total = sum(areas)
-
-    # Vertex-to-vertex distance via a KD-tree: shapely's exact polygon distance is O(n*m) and took ~20 s
-    tree = cKDTree(shapely.get_coordinates(main))
-
-    def reach(p):
-        return tree.query(shapely.get_coordinates(p))[0].min()
-
-    keep = [
-        p
-        for p, a in zip(parts, areas, strict=True)
-        if p is main or a >= FAR_ISLAND_REACH_FACTOR * reach(p) * total
-    ]
-    return shapely.union_all(keep) if len(keep) < len(parts) else outline
-
-
 def _outline(local, code: str):
     """Same outline, consistent with `_borders`. None when there is no local data.
     Trimming is slow, so the result is kept on `local` for as long as its outline stays the same.
@@ -95,7 +63,7 @@ def _outline(local, code: str):
     raw = local.outline(code)
     cache = local.__dict__.setdefault("_trimmed_outlines", {})
     if code not in cache or cache[code][0] is not raw:
-        cache[code] = (raw, _drop_far_islands(raw))
+        cache[code] = (raw, drop_far_islands(raw))
     return cache[code][1]
 
 

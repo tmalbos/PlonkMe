@@ -14,6 +14,18 @@ add: Añadir
 adding: Añadiendo…
 added: Añadido a Anki
 cancel: Cancelar
+shades: Tonos
+shade: "Tono {n}"
+shadesAs: Tonos como
+oneStain: Una mancha
+separateStains: Manchas separadas
+polygonsAs: Polígonos como
+oneArea: Una zona
+byCluster: Por grupo
+type: Tipo
+addTag: "Añadir etiqueta…"
+removeTag: Quitar etiqueta
+tagsCount: "{n} etiquetas"
 
 not_reachable: No se puede conectar con Anki. Abre Anki con AnkiConnect instalado.
 clue_not_found: Pista no encontrada

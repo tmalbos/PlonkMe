@@ -10,6 +10,8 @@ import numpy as np
 import shapely
 from unidecode import unidecode
 
+from src.explore.country_clues.regional_map_overlay import NEAR_UNITS
+
 PRECISION = 5
 _ATTRS = ("lon0", "cos-lat0", "scale", "off-x", "off-y")
 MIN_STAIN_PX2 = 1.0  # smaller crumbs left by the clip are not worth a name of their own
@@ -75,12 +77,47 @@ def _unique(name: str, taken) -> str:
     return out
 
 
-def hide_regions(svg: str, regions: dict[str, object]) -> tuple[str, list[str]]:
-    """(svg, ids): the regions (name -> lon/lat geometry) become invisible, clickable parts of the land.
+def _clusters(polys: list, near: float) -> list:
+    """The polygons grouped in clusters, biggest first.
 
-    Each one is cut out of the land polygons it touches and put back as a path of its own inside the Land
-    layer, so it is painted exactly like the land around it. The "" region (a stain without names) gives
-    one path per separate area: stain_1 (the biggest), stain_2...
+    A polygon whose bounding box is within `near` of another one's is in its cluster, and chains join:
+    A near B and B near C make one cluster of A, B and C (the same rule the clue map uses for its pins).
+    """
+    boxes = np.array([p.bounds for p in polys])
+    parent = list(range(len(polys)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(len(polys)):
+        dx = np.maximum(np.maximum(boxes[:, 0] - boxes[i, 2], boxes[i, 0] - boxes[:, 2]), 0)
+        dy = np.maximum(np.maximum(boxes[:, 1] - boxes[i, 3], boxes[i, 1] - boxes[:, 3]), 0)
+        for j in np.flatnonzero(np.hypot(dx, dy) <= near):
+            parent[find(int(j))] = find(i)
+    groups: dict[int, list] = {}
+    for i, p in enumerate(polys):
+        groups.setdefault(find(i), []).append(p)
+    out = [shapely.MultiPolygon(g) for g in groups.values()]
+    return sorted(out, key=lambda g: g.area, reverse=True)
+
+
+def hide_regions(
+    svg: str,
+    regions: dict[str, object],
+    stains: list | None = None,
+    clusters: bool = False,
+) -> tuple[str, list[str], dict]:
+    """(svg, ids, info): the areas become invisible, clickable parts of the land.
+
+    `regions` (name -> lon/lat geometry) are named areas: one id each, the name. `stains` (lon/lat geometries
+    without a name) give stain_1, stain_2...: one id per stain, or one per cluster of its polygons when
+    `clusters` is set (see _clusters). `info` holds, per stain, how many polygons and clusters it has.
+
+    Each area is cut out of the land polygons it touches and put back as a path of its own inside the Land
+    layer, so it is painted exactly like the land around it.
     """
     t = read_transform(svg)
     land = LAND_RE.search(svg)
@@ -90,17 +127,28 @@ def hide_regions(svg: str, regions: dict[str, object]) -> tuple[str, list[str]]:
     states = [(tag, _parse_d(D_RE.search(tag).group(1))) for tag in PATH_RE.findall(land.group(1))]
     whole = shapely.union_all([g for _, g in states])
 
+    def clip(geom) -> list:
+        found = _polygons(shapely.intersection(_to_pixels(geom, t), whole))  # never into the water
+        return [p for p in found if p.area >= MIN_STAIN_PX2] or found
+
     secret: dict[str, object] = {}
     for name, geom in regions.items():
-        found = _polygons(shapely.intersection(_to_pixels(geom, t), whole))  # never into the water
-        found = [p for p in found if p.area >= MIN_STAIN_PX2] or found
+        found = clip(geom)
+        if found:
+            secret[_unique(name, secret)] = shapely.MultiPolygon(found)
+    info: dict[str, list[int]] = {"polygons": [], "clusters": []}
+    near = (
+        NEAR_UNITS / 1000 * (whole.bounds[2] - whole.bounds[0])
+    )  # the map is 1000 units wide there
+    for geom in stains or []:
+        found = clip(geom)
         if not found:
             continue
-        if name:
-            secret[_unique(name, secret)] = shapely.MultiPolygon(found)
-            continue
-        for i, p in enumerate(sorted(found, key=lambda p: p.area, reverse=True), 1):
-            secret[_unique(f"stain_{i}", secret)] = p
+        groups = _clusters(found, near)
+        info["polygons"].append(len(found))
+        info["clusters"].append(len(groups))
+        for g in groups if clusters else [shapely.MultiPolygon(found)]:
+            secret[_unique(f"stain_{len(secret) + 1}", secret)] = g
     if not secret:
         msg = "The clue's area doesn't overlap the country map."
         raise ValueError(msg)
@@ -121,12 +169,4 @@ def hide_regions(svg: str, regions: dict[str, object]) -> tuple[str, list[str]]:
         f'<path id="{fid}" style="vector-effect: non-scaling-stroke;" fill-rule="evenodd" d="{_path_d(g)}"/>'
         for fid, g in secret.items()
     )
-    return svg[: land.start(1)] + "".join(paths) + svg[land.end(1) :], list(secret)
-
-
-def highlight(svg: str, ids: list[str]) -> str:
-    """The map with the answer painted (only for the preview, never stored in Anki)."""
-    rules = ",".join(f'[id="{x}"]' for x in ids)
-    style = f"<style>{rules}{{fill:#4caf50;stroke:#4caf50}}</style>"
-    i = svg.rindex("</svg>")
-    return svg[:i] + style + svg[i:]
+    return svg[: land.start(1)] + "".join(paths) + svg[land.end(1) :], list(secret), info

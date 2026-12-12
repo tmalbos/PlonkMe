@@ -3,6 +3,8 @@
 import base64
 import html
 import re
+import zlib
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
@@ -10,8 +12,13 @@ from starlette.concurrency import run_in_threadpool
 
 from src.api.deps import get_ctx
 from src.explore.country_clues.anki.anki_connect import AnkiNotRunningError
-from src.explore.country_clues.anki.cards.national import national_card
-from src.explore.country_clues.anki.cards.regional import _add_regional, regional_card
+from src.explore.country_clues.anki.cards.national import national_card, national_preview
+from src.explore.country_clues.anki.cards.regional import (
+    Areas,
+    _add_regional,
+    regional_card,
+    regional_preview,
+)
 from src.explore.country_clues.clues import CLUES_DIR, _cc, _load
 from src.explore.country_clues.edit_mode.auto_fillers.tags import GENERAL_TAGS
 from src.i18n.lang import t
@@ -64,7 +71,23 @@ def _rich(text: str) -> str:
     return s.replace("\n", "<br>")
 
 
-async def _card(request: Request, cc: str, clue_id: str, invert: bool) -> dict:
+def _stem(cc: str, reg: bool, cat: str, clue: dict) -> str:
+    """The name the clue's files have in Anki: ar_regional_phone_numbers_00003 (the number is the clue's own)."""
+    key = re.sub(r"[^a-z0-9]+", "_", cat.lower()).strip("_") or "clue"
+    num = next(
+        (
+            m.group(1)
+            for f in (clue.get("image"), clue.get("polygons"), clue.get("csv"))
+            if f and (m := re.search(r"_(\d{5})\.", str(f)))
+        ),
+        f"{zlib.crc32(str(clue.get('id')).encode()) % 100000:05d}",
+    )
+    return f"{cc.lower()}_{'regional' if reg else 'national'}_{key}_{num}"
+
+
+async def _card(
+    request: Request, cc: str, clue_id: str, invert: bool, areas: Areas | None = None
+) -> dict:
     cc = _cc(cc)
     clue = next((c for c in _load(cc) if c.get("id") == clue_id), None)
     if clue is None:
@@ -77,11 +100,11 @@ async def _card(request: Request, cc: str, clue_id: str, invert: bool) -> dict:
     cat = next((tag for tag in clue.get("tags", []) if tag in GENERAL_TAGS), "")
     c_tag, k_tag = (re.sub(r"\s+", "_", x.strip()) for x in (country, cat or "clue"))
     tags = [
-        "GeoGuessr",
         f"Country::{c_tag}::{'Regional' if reg else 'National'}::{k_tag}",
         f"Scope::{'Regional' if reg else 'National'}",
         f"Category::{k_tag}",
     ]
+    stem = _stem(cc, reg, cat, clue)
     if reg:
         return await run_in_threadpool(
             regional_card,
@@ -92,13 +115,15 @@ async def _card(request: Request, cc: str, clue_id: str, invert: bool) -> dict:
             get_ctx(request).local_geo,
             cat,
             await t("anki.no_polygons"),
+            areas or Areas(),
+            stem,
         )
     what = await t(f"anki.tags.{cat.lower()}") if cat else ""
     kind = "national_inverse" if invert else "national_question"
     if not what:
         kind += "_generic"
     question = await t(f"anki.{kind}", what=what, country=country)
-    return national_card(cc, country, tags, clue, invert, question)
+    return national_card(cc, country, tags, clue, invert, question, stem)
 
 
 @router.get("/anki/decks")
@@ -110,9 +135,48 @@ async def anki_decks(request: Request):
     return {"decks": names if DECK in names else [DECK, *names], "default": DECK}
 
 
+def _areas(shades: list[int] | None, separate_shades: bool, clusters: bool) -> Areas:
+    return Areas(shades=shades, separate_shades=separate_shades, clusters=clusters)
+
+
 @router.get("/anki/preview/{cc}/{clue_id}")
-async def anki_preview(cc: str, clue_id: str, request: Request, invert: bool = False):
-    return await _card(request, cc, clue_id, invert)
+async def anki_preview(
+    cc: str,
+    clue_id: str,
+    request: Request,
+    invert: bool = False,
+    shades: str | None = None,
+    separate_shades: bool = False,
+    clusters: bool = False,
+):
+    """The card as Anki shows it. Nothing of the answer is in `front`; `back` has it."""
+    picked = None if shades is None else [int(x) for x in shades.split(",") if x.strip().isdigit()]
+    card = await _card(request, cc, clue_id, invert, _areas(picked, separate_shades, clusters))
+    stem = card["stem"]
+    image_name = f"{stem}{Path(card['image']).suffix}" if card["image"] else ""
+    out = {
+        "cc": card["cc"],
+        "tags": card["tags"],
+        "question": card["question"],
+        "image": card["image"],
+        "image_name": image_name,
+        "reg": bool(card.get("reg")),
+    }
+    if card.get("reg"):
+        svg_name = f"{stem}_1.svg"
+        return {
+            **out,
+            **regional_preview(card, svg_name, image_name),
+            "svg": card["svg"],
+            "svg_name": svg_name,
+            "options": card["options"],
+        }
+    return {
+        **out,
+        **national_preview(card, invert, image_name),
+        "model": BASIC_MODEL if invert else TYPE_MODEL,
+        "answer": card["answer"] if invert else "",
+    }
 
 
 class ExportBody(BaseModel):
@@ -123,11 +187,25 @@ class ExportBody(BaseModel):
     deck: str = ""
     question: str | None = None
     answer: str | None = None
+    shades: list[int] | None = None
+    separate_shades: bool = False
+    clusters: bool = False
+    tags: list[str] | None = None
 
 
 @router.post("/anki/export")
 async def anki_export(body: ExportBody, request: Request):
-    card = await _card(request, body.cc, body.clue_id, body.invert)
+    card = await _card(
+        request,
+        body.cc,
+        body.clue_id,
+        body.invert,
+        _areas(body.shades, body.separate_shades, body.clusters),
+    )
+    if body.tags is not None:  # the person's own list; Anki tags have no spaces
+        card["tags"] = list(
+            dict.fromkeys(re.sub(r"\s+", "_", x.strip()) for x in body.tags if x.strip())
+        )
     anki = get_ctx(request).anki_client
     deck = body.deck.strip() or DECK
     try:
@@ -145,7 +223,7 @@ async def anki_export(body: ExportBody, request: Request):
         answer = (body.answer or "").strip() if body.invert else ""
         front = html.escape(question)
         if card["image"]:
-            name = f"clue_{card['cc']}_{card['image']}"
+            name = f"{card['stem']}{Path(card['image']).suffix}"
             data = (CLUES_DIR / card["cc"] / card["image"]).read_bytes()
             await anki.store_media(name, base64.b64encode(data).decode())
             front += f'<br><img src="{name}">'
