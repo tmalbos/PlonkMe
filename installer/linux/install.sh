@@ -80,7 +80,9 @@ cat > "$APP/plonkme" <<LAUNCH
 cd "$APP" && exec "$APP/.venv/bin/python" -m src.launcher
 LAUNCH
 chmod +x "$APP/plonkme"
+chmod +x "$APP/uninstall.sh"
 ln -sf "$APP/plonkme" "$HOME/.local/bin/plonkme"
+ln -sf "$APP/uninstall.sh" "$HOME/.local/bin/plonkme-uninstall"
 cat > "$HOME/.local/share/applications/plonkme.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
@@ -93,5 +95,4 @@ DESKTOP
 
 echo
 echo "Done. Start PlonkMe from your applications menu, or run: plonkme"
-echo "To uninstall: rm -rf \"$APP\" ~/.local/bin/plonkme ~/.local/share/applications/plonkme.desktop"
-echo "Your games and clues stay in $DATA. Delete that folder too if you don't want them."
+echo "To uninstall (the app, your data, or both), run: plonkme-uninstall"

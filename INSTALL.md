@@ -15,7 +15,7 @@ Download the installer for your system from the [latest release](https://github.
 4. Open **PlonkMe** from the Start menu or the desktop.
 
 PlonkMe installs for your user only and needs no administrator rights. To update, run the newer `PlonkMe-Setup.exe`:
-your games, settings and clues are kept. To uninstall, use *Apps* in Windows Settings; it asks whether to keep your data.
+your games, settings and clues are kept. To uninstall, use *Apps* in Windows Settings; it asks separately whether to remove the app and whether to delete your data.
 
 ## Linux
 
@@ -27,6 +27,7 @@ cd PlonkMe
 
 It installs the app to `~/.local/opt/PlonkMe` and keeps your data in `~/.local/share/PlonkMe`, adds an applications-menu entry and a `plonkme` command. Needs `curl` and `tar`.
 To update, run `./install.sh` from a newer download. To skip the question: `./install.sh --clues default|none|FILE|URL`.
+To uninstall, run `plonkme-uninstall`: it asks whether to remove the app, your data, or both (`--app`, `--data` and `--yes` skip the questions).
 To use other folders: `PLONKME_HOME=/app/folder PLONKME_DATA=/data/folder ./install.sh`.
 
 ## First run

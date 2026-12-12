@@ -64,6 +64,7 @@ const
 var
   DirsPage: TInputDirWizardPage;
   UninstallDataDir: String;
+  DeleteDataAfter: Boolean;
   ClueChoicePage: TInputOptionWizardPage;
   ClueFilePage: TInputFileWizardPage;
   ClueUrlPage: TInputQueryWizardPage;
@@ -267,20 +268,45 @@ begin
   end;
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+function InitializeUninstall: Boolean;
 var
   Lines: TArrayOfString;
+  RemoveApp, RemoveData: Boolean;
 begin
-  { Read the data folder before data_dir.txt is removed. }
-  if CurUninstallStep = usUninstall then
-    if LoadStringsFromFile(ExpandConstant('{app}\data_dir.txt'), Lines) then
-      if GetArrayLength(Lines) > 0 then
-        UninstallDataDir := Trim(Lines[0]);
+  Result := True;
+  UninstallDataDir := '';
+  DeleteDataAfter := False;
+  if LoadStringsFromFile(ExpandConstant('{app}\data_dir.txt'), Lines) then
+    if GetArrayLength(Lines) > 0 then
+      UninstallDataDir := Trim(Lines[0]);
 
-  if (CurUninstallStep = usPostUninstall) and (UninstallDataDir <> '') then
+  { Two separate choices: the app, and the data (games, clues, maps and settings). }
+  RemoveApp := SuppressibleMsgBox('Remove the PlonkMe app?' + #13#10 +
+    'Choose No to keep it. You can still delete your data next.',
+    mbConfirmation, MB_YESNO, IDYES) = IDYES;
+  RemoveData := False;
+  if (UninstallDataDir <> '') and FileExists(AddBackslash(UninstallDataDir) + DataMarker) then
+    RemoveData := SuppressibleMsgBox('Also delete your data (games, clues, maps and settings)?' + #13#10 +
+      'Choose No to keep it. It is in ' + UninstallDataDir + '.',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+
+  if RemoveApp then
+    DeleteDataAfter := RemoveData
+  else
+  begin
+    { Keeping the app: the uninstaller stops here, after deleting the data if asked. }
+    if RemoveData then
+    begin
+      DelTree(UninstallDataDir, True, True, True);
+      SuppressibleMsgBox('Your data was deleted. The app is still installed.', mbInformation, MB_OK, IDOK);
+    end;
+    Result := False;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and DeleteDataAfter then
     if FileExists(AddBackslash(UninstallDataDir) + DataMarker) then
-      if MsgBox('Also delete your games, clues and settings?' + #13#10 +
-        'Choose No to keep them (they stay in ' + UninstallDataDir + ').',
-        mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-        DelTree(UninstallDataDir, True, True, True);
+      DelTree(UninstallDataDir, True, True, True);
 end;

@@ -36,6 +36,7 @@ jobs:
           mkdir -p linux/PlonkMe
           cp -r stage/. linux/PlonkMe/
           install -m 755 installer/linux/install.sh linux/PlonkMe/install.sh
+          install -m 755 installer/linux/uninstall.sh linux/PlonkMe/uninstall.sh
           rm -rf linux/PlonkMe/installer stage/installer
           tar -czf stage.tar.gz -C stage .
           tar -czf PlonkMe-linux.tar.gz -C linux PlonkMe
