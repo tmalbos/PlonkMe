@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import App from "./app.jsx";
 import { ToastProvider } from "./components/Toast.jsx";
 import { api } from "./lib/api.js";
-import { I18nProvider, preloadNamespace } from "./lib/i18n.jsx";
+import { I18nProvider, preloadAll, preloadNamespace, tr } from "./lib/i18n.jsx";
 import { initMapProvider } from "./lib/mapProviders.js";
 import { loadMeta } from "./lib/meta.js";
 import { SyncProvider } from "./lib/sync.jsx";
@@ -12,12 +12,19 @@ import "./ui.css";
 const root = createRoot(document.getElementById("root"));
 const POLL_MS = 1000;
 
+let lang = "en";
+const bootText = (key, fallback) => tr(lang, key) || fallback;
+const loadLang = async () => {
+  try { lang = (await api("/i18n")).lang || "en"; } catch { lang = "en"; }
+  await preloadNamespace(lang, "common").catch(() => {});
+};
+
 function Boot({ message, onRetry }) {
   return <div style={{ maxWidth: 560, margin: "15vh auto", padding: "0 20px" }}>
     <div className="card">
       <b>GeoGuessr Trainer</b>
       <p className="muted">{message}</p>
-      {onRetry && <button type="button" className="btn ghost" onClick={onRetry}>Retry</button>}
+      {onRetry && <button type="button" className="btn ghost" onClick={onRetry}>{bootText("common.boot.retry", "Retry")}</button>}
     </div>
   </div>;
 }
@@ -45,17 +52,18 @@ async function readReady() {
 }
 
 async function boot() {
+  await loadLang();
   try {
     while (!(await readReady())) {
-      root.render(<Boot message="Starting…" />);
+      root.render(<Boot message={bootText("common.boot.starting", "Starting…")} />);
       await wait(POLL_MS);
     }
-    root.render(<Boot message="Loading your settings…" />);
+    await loadLang();
+    root.render(<Boot message={bootText("common.boot.loadingSettings", "Loading your settings…")} />);
     await initMapProvider();
-    root.render(<Boot message="Loading clue settings…" />);
+    root.render(<Boot message={bootText("common.boot.loadingClues", "Loading clue settings…")} />);
     await loadMeta();
-    const { lang } = await api("/i18n").catch(() => ({ lang: "en" }));
-    await preloadNamespace(lang, "common").catch(() => {});
+    await preloadAll(lang).catch(() => {});
     root.render(
       <I18nProvider lang={lang}>
         <ToastProvider><SyncProvider><App /></SyncProvider></ToastProvider>
@@ -63,7 +71,7 @@ async function boot() {
     );
   } catch (e) {
     console.error(e);
-    root.render(<Boot message="The app couldn't start." onRetry={boot} />);
+    root.render(<Boot message={bootText("common.boot.failed", "The app couldn't start.")} onRetry={boot} />);
   }
 }
 

@@ -21,6 +21,7 @@ actions:
   add: Add
   remove: Remove
   clear: Clear
+  undo: Undo
 
 sync:
   button: Sync games
@@ -30,6 +31,11 @@ sync:
   match_types: Match types to sync
   heading: Sync these
   pick_one: Pick at least one type.
+  lostConnection: Lost the connection to the sync. Check that the server is running.
+  types:
+    daily: Daily challenges
+    challenge: Challenges
+    duel: Duels
 
 synced:
   one: "Synced {count} new game"
@@ -76,3 +82,18 @@ dismiss: Dismiss
 
 errors:
   cookie_refresh: Could not refresh the cookie.
+  unauthorized: GeoGuessr didn't accept the saved cookie. Add a fresh one in Settings.
+  not_found: We couldn't find that.
+  conflict: That's already running.
+  gone: That expired. Add the file again.
+  invalid: Some of the information isn't valid. Check the fields and try again.
+  server: Something went wrong on the server. Try again, and check the server log if it keeps happening.
+  generic: Something went wrong. Try again.
+  network: Can't reach the app server. Make sure it's running, then retry.
+
+boot:
+  starting: Starting…
+  loadingSettings: Loading your settings…
+  loadingClues: Loading clue settings…
+  failed: The app couldn't start.
+  retry: Retry

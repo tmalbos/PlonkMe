@@ -7,12 +7,17 @@ export class ApiError extends Error {
   }
 }
 
+let tr = null;
+/** The i18n provider registers its t() here, so API errors come out in the current language. */
+export const setErrorTranslator = (fn) => { tr = fn; };
+const msg = (key, fallback) => (tr ? tr(key) : fallback);
+
 const GENERIC = {
-  401: "GeoGuessr didn't accept the saved cookie. Add a fresh one in Settings.",
-  404: "We couldn't find that.",
-  409: "That's already running.",
-  410: "That upload expired. Add the file again.",
-  422: "Some of the information isn't valid. Check the fields and try again.",
+  401: "common.errors.unauthorized",
+  404: "common.errors.not_found",
+  409: "common.errors.conflict",
+  410: "common.errors.gone",
+  422: "common.errors.invalid",
 };
 
 // Backend messages written for people (short, one line) pass through; anything technical doesn't.
@@ -20,8 +25,8 @@ const readable = (d) => d && d.length <= 160 && !d.includes("\n") && !/traceback
 
 function messageFor(status, detail) {
   if (readable(detail)) return detail;
-  if (status >= 500) return "Something went wrong on the server. Try again, and check the server log if it keeps happening.";
-  return GENERIC[status] ?? "Something went wrong. Try again.";
+  if (status >= 500) return msg("common.errors.server", "Something went wrong on the server. Try again, and check the server log if it keeps happening.");
+  return msg(GENERIC[status] ?? "common.errors.generic", "Something went wrong. Try again.");
 }
 
 // Pass { signal } in opts to cancel a request. A cancelled request rejects with the original AbortError.
@@ -35,7 +40,7 @@ export const api = async (path, opts = {}) => {
     });
   } catch (e) {
     if (e?.name === "AbortError") throw e;
-    throw new ApiError("Can't reach the app server. Make sure it's running, then retry.", { detail: "Network error" });
+    throw new ApiError(msg("common.errors.network", "Can't reach the app server. Make sure it's running, then retry."), { detail: "Network error" });
   }
   if (!r.ok) {
     const body = await r.json().catch(() => ({}));
@@ -45,4 +50,4 @@ export const api = async (path, opts = {}) => {
   return r.json();
 };
 
-export const errorText = (e) => (e instanceof ApiError ? e.message : e?.message || "Something went wrong.");
+export const errorText = (e) => (e instanceof ApiError ? e.message : e?.message || msg("common.errors.generic", "Something went wrong."));

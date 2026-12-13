@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api.js";
 import { loadOptions } from "./filters.js";
+import { useI18n } from "./i18n.jsx";
 
 export const TYPES = [
-  ["daily", "Daily challenges"],
-  ["challenge", "Challenges"],
-  ["duel", "Duels"],
+  ["daily", "common.sync.types.daily"],
+  ["challenge", "common.sync.types.challenge"],
+  ["duel", "common.sync.types.duel"],
 ];
 
 const EMPTY = { saved: 0, found: 0, current: "", errors: [], finished: false };
@@ -26,6 +27,7 @@ const Ctx = createContext(null);
 
 /** One sync job for the whole app, so it keeps running (and reporting) while you change pages. */
 export function SyncProvider({ children }) {
+  const { t } = useI18n();
   const [types, setTypes] = useState(TYPES.map(([k]) => k));
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState(null);
@@ -48,8 +50,8 @@ export function SyncProvider({ children }) {
         loadOptions(true).catch(() => {}); // new game combos may exist now
       }
     };
-    src.onerror = () => { src.close(); setRunning(false); setErr("Lost the connection to the sync. Check that the server is running."); };
-  }, []);
+    src.onerror = () => { src.close(); setRunning(false); setErr(t("common.sync.lostConnection")); };
+  }, [t]);
 
   useEffect(() => {
     api("/status").then((s) => { if (s.sync_running) listen(); }).catch((e) => setErr(errorText(e)));

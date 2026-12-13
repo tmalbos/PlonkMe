@@ -25,7 +25,7 @@ export default function MapSourceCard() {
     <b>{t("settings.mapSource.title")}</b>
     <label htmlFor="map-source">{t("settings.mapSource.tiles")}</label>
     <select id="map-source" value={provider} onChange={(e) => setProvider(e.target.value)}>
-      {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+      {options.map((o) => <option key={o.id} value={o.id}>{o.labelKey ? t(o.labelKey) : o.label}</option>)}
     </select>
     {provider === "osm" && <p className="muted">{t("settings.mapSource.osmNote")}</p>}
     {provider === "google" && <>

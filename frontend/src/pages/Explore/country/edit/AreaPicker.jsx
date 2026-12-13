@@ -243,7 +243,7 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
   const note = value
     ? stainsLive
       ? <></>
-      : <div className="fp-prev"><div className="muted">{`${value.name} · shown on the photo`}</div></div>
+      : <div className="fp-prev"><div className="muted">{t("country.edit.area.shownOnPhoto", { name: value.name })}</div></div>
     : undefined;
 
   // ── drawing the box ──

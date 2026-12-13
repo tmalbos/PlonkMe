@@ -98,7 +98,8 @@ async def _card(
     )
     country = row["name"] if row else cc
     cat = next((tag for tag in clue.get("tags", []) if tag in GENERAL_TAGS), "")
-    c_tag, k_tag = (re.sub(r"\s+", "_", x.strip()) for x in (country, cat or "clue"))
+    cat_label = await t(f"anki.tags.{cat.lower()}") if cat else ""
+    c_tag, k_tag = (re.sub(r"\s+", "_", x.strip()) for x in (country, cat_label or cat or "clue"))
     tags = [
         f"Country::{c_tag}::{'Regional' if reg else 'National'}::{k_tag}",
         f"Scope::{'Regional' if reg else 'National'}",
@@ -118,7 +119,7 @@ async def _card(
             areas or Areas(),
             stem,
         )
-    what = await t(f"anki.tags.{cat.lower()}") if cat else ""
+    what = cat_label
     kind = "national_inverse" if invert else "national_question"
     if not what:
         kind += "_generic"

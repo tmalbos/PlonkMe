@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../../lib/api.js";
 import { setFilters, useFilterOptions } from "../../../lib/filters.js";
-import { useI18n } from "../../../lib/i18n.jsx";
+import { useI18n, useNamespace } from "../../../lib/i18n.jsx";
 import { TierChip, TrendBadge } from "../../Analysis/parts.jsx";
 import TierLadder from "../../Analysis/TierLadder.jsx";
 
@@ -11,6 +11,7 @@ const MIN_ROUNDS = 10; // keep in sync with MIN_ROUNDS in src/api/routers/analys
  *  never the active filters. Links to the full analysis, switching its filters to that mode. */
 export default function CountryStats({ code, name }) {
   const { t } = useI18n();
+  useNamespace("analysis");
   const { options } = useFilterOptions();
   const [d, setD] = useState(null);
 

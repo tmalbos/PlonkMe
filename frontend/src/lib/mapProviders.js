@@ -60,8 +60,8 @@ export const streetViewAvailable = () => !!config.street_view;
 export const mapConfig = () => config;
 
 export const providerOptions = () => [
-  { id: OSM.id, label: OSM.label },
-  { id: "google", label: "Google Maps (your API key)" },
+  { id: OSM.id, labelKey: "settings.mapSource.osmLabel" },
+  { id: "google", labelKey: "settings.mapSource.googleLabel" },
   ...LOCAL.map((p) => ({ id: p.id, label: p.label ?? p.id })),
 ];
 

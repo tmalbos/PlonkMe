@@ -25,6 +25,7 @@ sections:
 clues:
   add: + Add clue
   saved: Clue saved
+  deleted: Clue deleted
   plonkitProgress: "Plonkit {index} of {total}"
 
 filters:
@@ -40,6 +41,8 @@ import:
   source: Import source
   plonkit: Plonkit
   plonkitDesc: Go through this country's guide, clue by clue
+  finished: Import finished
+  lookingForGuide: Looking for the Plonkit guide…
 
 tags:
   architecture: Architecture
@@ -270,6 +273,8 @@ edit:
     pathPlaceholder: Type or paste a file path or a Street View link
     replace: Replace media
     chooseFile: Choose a file
+    notImage: That isn't an image or a Google Maps link.
+    streetViewUnavailable: Street View isn't available with the current map source. Pick one in Settings.
   file:
     geometryPreviewAria: Preview of the loaded geometry
     previewAlt: Loaded file preview
@@ -287,6 +292,7 @@ edit:
     hint: "The part of the country the clue applies to: an SVG map, a CSV of subdivisions, a geometry file, a mapmaking.app export (one tag becomes the region), or a picture of the map (the areas are then picked out of it)"
     region: Region
     regionSource: Region source
+    shownOnPhoto: "{name} · shown on the photo"
     import: Import
     draw: Draw
     tagAria: Tag
@@ -325,3 +331,7 @@ stats:
 empty:
   catAria: A sad cat
   title: Nothing to see yet
+
+drivingSide:
+  left: Drives on the left
+  right: Drives on the right

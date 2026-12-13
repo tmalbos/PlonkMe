@@ -1,3 +1,4 @@
+import { useI18n } from "../../../lib/i18n.jsx";
 // Top-down road, one arrow per lane. Cars going "up" keep to their own side:
 // right-hand traffic -> the up arrow is in the right lane; left-hand traffic -> in the left lane.
 // Bright cyan = the lane you drive in, coral = the oncoming lane.
@@ -10,9 +11,10 @@ const up = (x) => `M${x} 8L${x + 5} 18H${x + 2.2}V36H${x - 2.2}V18H${x - 5}Z`;
 const down = (x) => `M${x} 36L${x + 5} 26H${x + 2.2}V8H${x - 2.2}V26H${x - 5}Z`;
 
 export default function DrivingSide({ side }) {
+  const { t } = useI18n();
   if (side !== "L" && side !== "R") return null;
   const right = side === "R";
-  const label = right ? "Drives on the right" : "Drives on the left";
+  const label = right ? t("country.drivingSide.right") : t("country.drivingSide.left");
   const mineX = right ? RIGHT_X : LEFT_X;
   const oncomingX = right ? LEFT_X : RIGHT_X;
   return <svg className="cp-road" width="36" height="44" viewBox="0 0 36 44" role="img" aria-label={label}>

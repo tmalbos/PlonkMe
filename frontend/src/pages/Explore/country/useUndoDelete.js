@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "../../../lib/api.js";
 import { invalidateClueCountries } from "../clueCountries.js";
+import { useI18n } from "../../../lib/i18n.jsx";
 
 const UNDO_MS = 5000;
 
 /** The 5-second deletes: a clue leaves the list at once and is really deleted when its toast expires. */
 export function useUndoDelete({ id, toast, reload }) {
+  const { t } = useI18n();
   const [hidden, setHidden] = useState(() => new Set()); // deleted but still undoable
   const pending = useRef(new Map()); // key -> { cc, clueId }, deletes waiting out their undo window
 
@@ -30,9 +32,9 @@ export function useUndoDelete({ id, toast, reload }) {
     const key = `${id}/${c.id}`;
     pending.current.set(key, { cc: id, clueId: c.id });
     setHidden((h) => new Set(h).add(key));
-    toast.push("Clue deleted", {
+    toast.push(t("country.clues.deleted"), {
       ms: UNDO_MS,
-      action: { label: "Undo", onClick: () => { pending.current.delete(key); unhide(key); } },
+      action: { label: t("common.actions.undo"), onClick: () => { pending.current.delete(key); unhide(key); } },
       onExpire: () => commit(key),
     });
   };

@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState } from "react";
 import { api, errorText } from "../../../../lib/api.js";
 import { streetViewAvailable } from "../../../../lib/mapProviders.js";
+import { useI18n } from "../../../../lib/i18n.jsx";
 
 /** "Import from Plonkit": one clue at a time; the text is instant, the image downloads on demand.
  *  `sections` = [{ step, title, index }] from the start call: the guide's sections and where each one begins. */
 export function usePlonkitImport({ id, toast, reload, setForm }) {
+  const { t } = useI18n();
   const [imp, setImp] = useState(null); // running import: { token, index, want, total, sections, clue, file, pending, err }
   const impRef = useRef(null);
   impRef.current = imp;
@@ -46,7 +48,7 @@ export function usePlonkitImport({ id, toast, reload, setForm }) {
   };
 
   const startImport = async () => {
-    toast.push("Looking for the Plonkit guide…", { ms: 2500 });
+    toast.push(t("country.import.lookingForGuide"), { ms: 2500 });
     try {
       const r = await api("/import/plonkit/start", { method: "POST", body: { cc: id } });
       setForm(null);
@@ -57,7 +59,7 @@ export function usePlonkitImport({ id, toast, reload, setForm }) {
   const advance = () => {
     const p = impRef.current;
     if (!p) return;
-    if (p.want + 1 >= p.total) { toast.push("Import finished", { kind: "ok" }); stopImport(); return; }
+    if (p.want + 1 >= p.total) { toast.push(t("country.import.finished"), { kind: "ok" }); stopImport(); return; }
     loadImport(p.token, p.want + 1, p.total, p.sections);
   };
 
@@ -69,7 +71,7 @@ export function usePlonkitImport({ id, toast, reload, setForm }) {
   };
 
   const importSaved = () => {
-    toast.push("Clue saved", { kind: "ok" });
+    toast.push(t("country.clues.saved"), { kind: "ok" });
     reload();
     advance();
   };

@@ -25,6 +25,7 @@ sections:
 clues:
   add: + Añadir pista
   saved: Pista guardada
+  deleted: Pista borrada
   plonkitProgress: "Plonkit {index} de {total}"
 
 filters:
@@ -40,6 +41,8 @@ import:
   source: Origen de importación
   plonkit: Plonkit
   plonkitDesc: Recorre la guía de este país, pista a pista
+  finished: Importación terminada
+  lookingForGuide: Buscando la guía de Plonkit…
 
 tags:
   architecture: Arquitectura
@@ -270,6 +273,8 @@ edit:
     pathPlaceholder: Escribe o pega una ruta de archivo o un enlace de Street View
     replace: Cambiar el contenido
     chooseFile: Elegir un archivo
+    notImage: Eso no es una imagen ni un enlace de Google Maps.
+    streetViewUnavailable: Street View no está disponible con el origen de mapa actual. Elige otro en Ajustes.
   file:
     geometryPreviewAria: Vista previa de la geometría cargada
     previewAlt: Vista previa del archivo cargado
@@ -287,6 +292,7 @@ edit:
     hint: "La parte del país a la que se aplica la pista: un mapa SVG, un CSV de subdivisiones, un archivo de geometría, una exportación de mapmaking.app (una etiqueta se convierte en la región) o una imagen del mapa (las áreas se extraen de ella)"
     region: Región
     regionSource: Origen de la región
+    shownOnPhoto: "{name} · se muestra en la foto"
     import: Importar
     draw: Dibujar
     tagAria: Etiqueta
@@ -325,3 +331,7 @@ stats:
 empty:
   catAria: Un gato triste
   title: Aún no hay nada que ver
+
+drivingSide:
+  left: Se conduce por la izquierda
+  right: Se conduce por la derecha

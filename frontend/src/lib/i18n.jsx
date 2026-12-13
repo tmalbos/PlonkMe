@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { api } from "./api.js";
+import { api, setErrorTranslator } from "./api.js";
 
 // One catalog per language and namespace. A namespace is fetched the first time a page needs it.
 const cache = new Map(); // `${lang}/${namespace}` -> messages
 const inflight = new Map(); // `${lang}/${namespace}` -> request
+export const NAMESPACES = ["common", "explore", "country", "analysis", "history", "study", "replay", "technical", "settings", "anki"];
 
 function loadNamespace(lang, namespace) {
   const key = `${lang}/${namespace}`;
@@ -25,8 +26,16 @@ const interpolate = (text, values) => (values
   ? text.replace(/\{(\w+)\}/g, (match, name) => (values[name] ?? match))
   : text);
 
+export function tr(lang, key, values) {
+  const [namespace, ...rest] = key.split(".");
+  const catalog = cache.get(`${lang}/${namespace}`);
+  if (!catalog) return "";
+  return interpolate(catalog[rest.join(".")] ?? key, values);
+}
+
 /** Fetch a namespace before first render (the app shell's copy, for example). */
 export const preloadNamespace = (lang, namespace) => loadNamespace(lang, namespace);
+export const preloadAll = (lang) => Promise.all(NAMESPACES.map((namespace) => loadNamespace(lang, namespace)));
 
 const Ctx = createContext(null);
 
@@ -36,21 +45,19 @@ export function I18nProvider({ lang: initial, children }) {
   const [version, setVersion] = useState(0);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
 
-  useEffect(() => { loadNamespace(lang, "common").then(bump, bump); }, [lang, bump]);
+  useEffect(() => { preloadAll(lang).then(bump, bump); }, [lang, bump]);
 
   const ensure = useCallback(
     (namespace) => loadNamespace(lang, namespace).then(bump, bump),
     [lang, bump],
   );
 
-  const t = useCallback((key, values) => {
-    const [namespace, ...rest] = key.split(".");
-    const text = cache.get(`${lang}/${namespace}`)?.[rest.join(".")] ?? key;
-    return interpolate(text, values);
-  }, [lang]);
+  const t = useCallback((key, values) => tr(lang, key, values), [lang]);
+
+  useEffect(() => { setErrorTranslator(t); }, [t]);
 
   // `version` changes whenever a namespace arrives, so consumers re-render with the new copy.
-  const value = useMemo(() => ({ lang, setLang, t, ensure }), [lang, t, ensure, version]);
+  const value = useMemo(() => ({ lang, setLang, t, ensure, rev: version }), [lang, t, ensure, version]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

@@ -31,8 +31,8 @@ export default function SyncButton() {
       aria-label={t("common.sync.choose")} disabled={running} onClick={() => setMenu((o) => !o)}>{menu ? "▲" : "▼"}</button>
     {menu && <div className="split-menu" role="group" aria-label={t("common.sync.match_types")}>
       <h4>{t("common.sync.heading")}</h4>
-      {TYPES.map(([k, label]) => <label className="split-option" key={k}>
-        <input type="checkbox" checked={types.includes(k)} onChange={() => toggle(k)} />{label}
+      {TYPES.map(([k, labelKey]) => <label className="split-option" key={k}>
+        <input type="checkbox" checked={types.includes(k)} onChange={() => toggle(k)} />{t(labelKey)}
       </label>)}
       {!types.length && <p className="split-hint">{t("common.sync.pick_one")}</p>}
     </div>}

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useI18n } from "../../../../../lib/i18n.jsx";
 import { streetViewAvailable } from "../../../../../lib/mapProviders.js";
 import { loadImage, stageFile, stagedUrl } from "../imageTools.js";
 import { resolveStreetView, streetViewShot } from "../mediaKinds.js";
@@ -19,6 +20,7 @@ async function toDataUri(url) {
 
 // The same image slot a regional clue's photo uses, for one category. `value` = its stored data URI (or undefined).
 export default function CategoryImage({ name, value, look, onChange, onLook }) {
+  const { t } = useI18n();
   const ed = useRef(null);
   const col = useRef(null);
   const seq = useRef(0);
@@ -36,8 +38,8 @@ export default function CategoryImage({ name, value, look, onChange, onLook }) {
     setErr("");
     try {
       const link = await resolveStreetView(text);
-      if (!link) throw new Error("That isn't an image or a Google Maps link.");
-      if (!streetViewAvailable()) throw new Error("Street View isn't available with the current map source. Pick one in Settings.");
+      if (!link) throw new Error(t("country.edit.image.notImage"));
+      if (!streetViewAvailable()) throw new Error(t("country.edit.image.streetViewUnavailable"));
       setIncoming(await stageFile(await streetViewShot(link)));
     } catch (e) { setErr(e.message); }
   };

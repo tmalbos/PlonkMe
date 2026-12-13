@@ -42,9 +42,9 @@ const Shapes = memo(function Shapes({ world, has, cov, labels }) {
 });
 
 export default function WorldMap({ onSelect }) {
-  const { t } = useI18n();
+  const { t, rev } = useI18n();
   useNamespace("explore");
-  const labels = useMemo(() => coverageLabels(t), [t]);
+  const labels = useMemo(() => coverageLabels(t), [t, rev]);
   const [world, setWorld] = useState(null);
   // Set of ISO codes with clues. Comes from an in-memory cache, so after the first visit it is known immediately.
   const [has, setHas] = useState(clueCountriesCached);

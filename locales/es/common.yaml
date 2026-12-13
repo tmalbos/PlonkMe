@@ -21,6 +21,7 @@ actions:
   add: Añadir
   remove: Quitar
   clear: Borrar
+  undo: Deshacer
 
 sync:
   button: Sincronizar partidas
@@ -30,6 +31,11 @@ sync:
   match_types: Tipos de partida que sincronizar
   heading: Sincronizar estos
   pick_one: Elige al menos un tipo.
+  lostConnection: Se perdió la conexión con la sincronización. Comprueba que el servidor esté en marcha.
+  types:
+    daily: Retos diarios
+    challenge: Retos
+    duel: Duelos
 
 synced:
   one: "Se sincronizó {count} partida nueva"
@@ -76,3 +82,18 @@ dismiss: Descartar
 
 errors:
   cookie_refresh: No se pudo renovar la cookie.
+  unauthorized: GeoGuessr no aceptó la cookie guardada. Añade una nueva en Ajustes.
+  not_found: No se encontró.
+  conflict: Eso ya se está ejecutando.
+  gone: Esa subida caducó. Vuelve a añadir el archivo.
+  invalid: Parte de la información no es válida. Revisa los campos e inténtalo de nuevo.
+  server: Algo falló en el servidor. Inténtalo de nuevo y revisa el registro del servidor si sigue pasando.
+  generic: Algo falló. Inténtalo de nuevo.
+  network: No se puede conectar con el servidor de la app. Comprueba que esté en marcha y reinténtalo.
+
+boot:
+  starting: Iniciando…
+  loadingSettings: Cargando tus ajustes…
+  loadingClues: Cargando los ajustes de pistas…
+  failed: La app no pudo arrancar.
+  retry: Reintentar
