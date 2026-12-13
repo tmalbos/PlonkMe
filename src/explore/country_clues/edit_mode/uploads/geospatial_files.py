@@ -1,7 +1,13 @@
 """geospatial_files.py — A geometry upload -> staged parquet, with its browser preview and region stats."""
 
+import hashlib
 import json
+import os
+import threading
 import uuid
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from itertools import starmap
 from pathlib import Path
 
 import geopandas as gpd
@@ -377,21 +383,66 @@ def _components(parts: np.ndarray, kind: str) -> list:
     return [c for c in shapely.get_parts(merged) if not c.is_empty]
 
 
-def region_stats(parts: np.ndarray, shades: np.ndarray, kind: str, names=None) -> dict | None:
-    if not len(parts):
-        return None
+_MEASURES: OrderedDict[bytes, tuple[int, float] | None] = OrderedDict()
+_MEASURES_LOCK = threading.Lock()
+_MEASURES_MAX = 256
+_POOL = (
+    ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1))
+    if (os.cpu_count() or 1) > 1
+    else None
+)
+
+
+def _measure_key(parts: np.ndarray, kind: str) -> bytes:
+    h = hashlib.blake2b(kind.encode(), digest_size=16)
+    for w in shapely.to_wkb(parts):
+        h.update(len(w).to_bytes(8, "little"))
+        h.update(w)
+    return h.digest()
+
+
+def _measure(parts: np.ndarray, kind: str) -> tuple[int, float] | None:
     comps = _components(parts, kind)
     if not comps:
         return None
     step = max(1, len(comps) // MAX_COMPONENTS)
     spreads = [_mean_pairwise(_km(_sample(c))) for c in comps[::step]]
-    groups = None
+    return len(comps), round(float(np.mean(spreads)), 3)
+
+
+def _measures(jobs: list[tuple[np.ndarray, str]]) -> list[tuple[int, float] | None]:
+    keys = list(starmap(_measure_key, jobs))
+    with _MEASURES_LOCK:
+        found = {k: _MEASURES[k] for k in set(keys) if k in _MEASURES}
+        for k in found:
+            _MEASURES.move_to_end(k)
+    todo = {k: j for k, j in zip(keys, jobs, strict=True) if k not in found}
+    if _POOL is not None and len(todo) > 1:
+        done = list(_POOL.map(lambda j: _measure(*j), todo.values()))
+    else:
+        done = list(starmap(_measure, todo.values()))
+    with _MEASURES_LOCK:
+        for k, v in zip(todo, done, strict=True):
+            _MEASURES[k] = v
+        while len(_MEASURES) > _MEASURES_MAX:
+            _MEASURES.popitem(last=False)
+    found.update(zip(todo, done, strict=True))
+    return [found[k] for k in keys]
+
+
+def region_stats(parts: np.ndarray, shades: np.ndarray, kind: str, names=None) -> dict | None:
+    if not len(parts):
+        return None
+    jobs = [(parts, kind)]
     if names is not None:
-        groups = [len(_components(parts[names == n], kind)) for n in dict.fromkeys(names)]
+        jobs += [(parts[names == n], kind) for n in dict.fromkeys(names)]
+    whole, *each = _measures(jobs)
+    if whole is None:
+        return None
     return {
-        "group_components": groups,
+        "group_components": None if names is None else [0 if g is None else g[0] for g in each],
         "polygons": len(parts) if kind == "polygons" else 0,
         "shades": len(np.unique(shades)) if len(shades) else 0,
-        "components": len(comps),
-        "spread_km": round(float(np.mean(spreads)), 3),
+        "components": whole[0],
+        "spread_km": whole[1],
     }

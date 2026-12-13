@@ -18,7 +18,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 import shapely
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -63,7 +63,7 @@ from src.explore.country_clues.edit_mode.draw.canvas import (
     _remember,
     _units,
 )
-from src.explore.country_clues.edit_mode.draw.tools import _build, _payload
+from src.explore.country_clues.edit_mode.draw.tools import _build, _payload_json
 from src.explore.country_clues.edit_mode.uploads.csvs import _process_csv, _process_csv_areas
 from src.explore.country_clues.edit_mode.uploads.geospatial_files import (
     _process_geo,
@@ -820,7 +820,8 @@ def _local(request: Request):
 
 @router.get("/clues/{cc}/draw/units")
 async def draw_units(cc: str, request: Request, level: int = 0):
-    return await run_in_threadpool(_json, _payload, _local(request), _cc(cc), level)
+    body = await run_in_threadpool(_payload_json, _local(request), _cc(cc), level)
+    return Response(body, media_type="application/json")
 
 
 class BuildBody(BaseModel):

@@ -1,7 +1,9 @@
 """tools.py — The endpoints' work for the "Draw" region editor: the units payload and the built drawing."""
 
 import json
+import threading
 import uuid
+from collections import OrderedDict
 from pathlib import Path
 
 import geopandas as gpd
@@ -18,17 +20,32 @@ from src.explore.country_clues.edit_mode.draw.canvas import (
 )
 from src.explore.country_clues.edit_mode.uploads.geospatial_files import _process_gdf
 
+_UNITS_JSON: OrderedDict[tuple[str, int], bytes] = OrderedDict()
+_UNITS_JSON_LOCK = threading.Lock()
+_UNITS_JSON_MAX = 6
 
-def _payload(local, cc: str, level: int) -> dict:
+
+def _payload_json(local, cc: str, level: int) -> bytes:
+    key = (cc, level)
+    with _UNITS_JSON_LOCK:
+        hit = _UNITS_JSON.get(key)
+        if hit is not None:
+            _UNITS_JSON.move_to_end(key)
+            return hit
     units = _units(local, cc, level)
-    return {
-        "levels": len(_layer(local, cc)[1]),
-        "colors": COLORS,
-        "units": [
-            {"id": i, "name": n, "geometry": json.loads(shapely.to_geojson(g))}
-            for i, (n, g) in enumerate(units)
-        ],
-    }
+    rows = ",".join(
+        f'{{"id":{i},"name":{json.dumps(n, ensure_ascii=False)},"geometry":{shapely.to_geojson(g)}}}'
+        for i, (n, g) in enumerate(units)
+    )
+    body = (
+        f'{{"levels":{len(_layer(local, cc)[1])},"colors":{json.dumps(COLORS, ensure_ascii=False)},'
+        f'"units":[{rows}]}}'
+    ).encode()
+    with _UNITS_JSON_LOCK:
+        _UNITS_JSON[key] = body
+        while len(_UNITS_JSON) > _UNITS_JSON_MAX:
+            _UNITS_JSON.popitem(last=False)
+    return body
 
 
 def _build(
