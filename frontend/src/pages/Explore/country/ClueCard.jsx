@@ -67,7 +67,7 @@ function Media({ cc, clue, children, onArea, selected }) {
               className={clue.blur ? "clue-blur" : undefined} tabIndex={clue.blur ? 0 : undefined}
               title={clue.blur ? t("country.clue.reveal") : undefined} />
             {isReg && <div className="clue-ov" ref={setOvNode}>
-              {hasSvg ? <img src={fileUrl(cc, clue.svg, clue.rev)} alt="" /> : <ClueMap cc={cc} clue={clue} align="right" />}
+              {hasSvg ? <img src={fileUrl(cc, clue.svg, clue.rev)} alt="" loading="lazy" /> : <ClueMap cc={cc} clue={clue} align="right" />}
             </div>}
           </>
         : clue.svg

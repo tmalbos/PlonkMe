@@ -2,7 +2,12 @@
 subcontinents the world map and the relate picker use.
 """
 
-from fastapi import APIRouter
+import functools
+import gzip
+import hashlib
+from pathlib import Path
+
+from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from src.explore.country_clues.clues import (
@@ -65,8 +70,14 @@ def list_clues(cc: str, scope: str | None = None, ids: str | None = None):
     return JSONResponse(load_clues(_cc(cc), scope, ids.split(",") if ids is not None else None))
 
 
+@functools.lru_cache(maxsize=128)
+def _overlay_gzip(path: str, mtime_ns: int, size: int, color: str) -> bytes:
+    svg = recolour(Path(path).read_text(encoding="utf-8"), color)
+    return gzip.compress(svg.encode("utf-8"), 6)
+
+
 @router.get("/clues/{cc}/files/{name}")
-def clue_file(cc: str, name: str, v: str | None = None):
+def clue_file(cc: str, name: str, request: Request, v: str | None = None):
     # "no-cache" = the browser may keep it but must revalidate, so a file overwritten in place
     # (same name, new content) shows up right away.
     p = _asset(cc, name)
@@ -80,10 +91,23 @@ def clue_file(cc: str, name: str, v: str | None = None):
     # so a change shows up the next time any regional clue is viewed (the file itself is not rewritten).
     if name.endswith(".overlay.svg"):
         color = str(prefs.load().get("stain_color") or "#c8283a")
+        st = p.stat()
+        etag = (
+            f'W/"{st.st_mtime_ns:x}-{st.st_size:x}-{hashlib.md5(color.encode()).hexdigest()[:8]}"'
+        )
+        headers = {"Cache-Control": "no-cache", "ETag": etag, "Vary": "Accept-Encoding"}
+        if etag in request.headers.get("if-none-match", ""):
+            return Response(status_code=304, headers=headers)
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            return Response(
+                _overlay_gzip(str(p), st.st_mtime_ns, st.st_size, color),
+                media_type="image/svg+xml",
+                headers={**headers, "Content-Encoding": "gzip"},
+            )
         return Response(
             recolour(p.read_text(encoding="utf-8"), color),
             media_type="image/svg+xml",
-            headers={"Cache-Control": "no-cache"},
+            headers=headers,
         )
     # An SVG has to be served as such for the card to render it as a picture.
     media = "image/svg+xml" if p.suffix == ".svg" else None

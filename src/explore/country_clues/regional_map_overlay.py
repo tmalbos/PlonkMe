@@ -19,6 +19,7 @@ The viewBox is tight around the drawing (a few units of margin), so the card ali
 Strokes use vector-effect="non-scaling-stroke": they stay the same width in screen px at any size.
 """
 
+import itertools
 import logging
 import math
 from pathlib import Path
@@ -90,7 +91,11 @@ def _walk(g):
 
 
 def _ring(coords, close: bool) -> str:
-    return "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in coords) + ("Z" if close else "")
+    pts = [f"{x:.1f} {y:.1f}" for x, y in np.asarray(coords).tolist()]
+    kept = [p for p, _ in itertools.groupby(pts)]
+    if len(kept) == 1 < len(pts):
+        kept = pts[:2]
+    return "M" + "L".join(kept) + ("Z" if close else "")
 
 
 def _shapes(geom) -> tuple[str, str, list[tuple[float, float]]]:
