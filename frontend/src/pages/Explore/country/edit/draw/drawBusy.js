@@ -12,3 +12,16 @@ export const setDrawBusy = (v) => {
 };
 
 export const useDrawBusy = () => useSyncExternalStore(subscribe, () => busy);
+
+// True while the drawing has changes the server has not built yet. The build happens once, when the clue is saved.
+let pending = false;
+const pendingSubs = new Set();
+const subscribePending = (cb) => { pendingSubs.add(cb); return () => pendingSubs.delete(cb); };
+
+export const setDrawPending = (v) => {
+  if (pending === v) return;
+  pending = v;
+  pendingSubs.forEach((cb) => cb());
+};
+
+export const useDrawPending = () => useSyncExternalStore(subscribePending, () => pending);

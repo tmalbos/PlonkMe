@@ -11,7 +11,7 @@ import MapmakingPicker from "./MapmakingPicker.jsx";
 import RelatePicker from "./RelatePicker.jsx";
 import RichEditor from "./RichEditor.jsx";
 import { useCountries } from "../countries.js";
-import { useDrawBusy } from "./draw/drawBusy.js";
+import { useDrawBusy, useDrawPending } from "./draw/drawBusy.js";
 import { URL_OK, fileUrl } from "../url.js";
 import { discardStaged } from "./imageTools.js";
 import { NOTE_TYPES } from "../../../../lib/meta.js";
@@ -47,6 +47,8 @@ const LinkIcon = () => <svg {...ico}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0
 export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, onSkip, skipTo }) {
   const { t } = useI18n();
   const { nameOf } = useCountries();
+  const drawPending = useDrawPending(); // the drawing has changes the server has not built yet: they are built when saving
+  const drawRef = useRef(null);
   const drawBusy = useDrawBusy(); // a drawing is still being built: saving now would lose its last changes
   const [scope, setScope] = useState(clue?.scope ?? prefill?.scope ?? "nat");
   const [info, setInfo] = useState(clue?.info ?? prefill?.info ?? "");
@@ -138,7 +140,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
 
   // Only ratings set by hand count as "changes": the automatic ones alone shouldn't make a fresh form look dirty.
   const snapshot = () => JSON.stringify([scope, info, general, location, RATINGS.map(([k]) => (manual[k] ? rating[k] : null)), blur, maxH, showNames, prefixColors,
-    view, overlays, img.sig, source, relations, notes, mainKind, media.upload?.token ?? "", area.kind, area.upload?.token ?? ""]);
+    view, overlays, img.sig, source, relations, notes, mainKind, media.upload?.token ?? "", area.kind, area.upload?.token ?? "", drawPending]);
   const initial = useRef(snapshot());
   const dirty = snapshot() !== initial.current;
   const requestClose = () => (dirty ? setConfirm(true) : onClose());
@@ -224,18 +226,18 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   if (!info.trim()) problems.push(t("country.edit.editor.problems.info"));
   if (!general || !location) problems.push(t("country.edit.editor.problems.tags"));
   if (scope === "nat" && !isImage) problems.push(t("country.edit.editor.problems.image"));
-  if (scope === "reg" && !mainKind) problems.push(t("country.edit.editor.problems.media"));
+  if (scope === "reg" && !mainKind && !drawPending) problems.push(t("country.edit.editor.problems.media"));
   if (showArea && !area.kind) problems.push(t("country.edit.editor.problems.region"));
   if (source.trim() && !URL_OK.test(source.trim())) problems.push(t("country.edit.editor.problems.source"));
   for (const type of NOTE_TYPES) if (present(type) && !note(type).text.trim()) problems.push(t("country.edit.editor.problems.sentence", { relation: REL_LABEL[type] ? t(`country.edit.relate.types.${type}`) : type }));
   if (drawBusy) problems.push(t("country.edit.editor.problems.drawing"));
 
-  const payload = (imageToken) => {
+  const payload = (imageToken, built) => {
     const num = (v) => (v === "" ? null : Number(v));
     const upload = {};
     if (imageToken) upload.image = imageToken;
     const put = (u) => { if (u?.token) upload[u.kind] = u.token; };
-    put(showArea ? area.upload : media.upload);
+    put(built ?? (showArea ? area.upload : media.upload));
     const remove = removedKinds(upload);
     return {
         scope, info, tags: [location, general], deck, blur: isImage && blur,
@@ -291,7 +293,8 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
     try {
       // Edits to the image stay in memory until now; this uploads the final pixels (or reuses the staged file).
       const imageToken = isImage ? await imgApi.current?.resolve() : null;
-      await api(clue ? `/clues/${cc}/${clue.id}` : `/clues/${cc}`, { method: clue ? "PUT" : "POST", body: payload(imageToken) });
+      const built = drawing && drawPending ? await drawRef.current?.() : null; // the drawing is built on the server once, here
+      await api(clue ? `/clues/${cc}/${clue.id}` : `/clues/${cc}`, { method: clue ? "PUT" : "POST", body: payload(imageToken, built) });
       onSaved();
     } catch (e) { setErr(errorText(e)); setSaving(false); }
   };
@@ -350,7 +353,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
       {/* Same grid as the clue card: media on the left, body on the right. */}
       <div className="clue ed-clue">
         <div className="ed-left" ref={colRef}>
-          {drawing ? <DrawMap cc={cc} staged={!!media.upload} onResult={takeDrawn} trailing={modeToggle} optionsEl={chkEl} showNames={showNames} prefixColors={prefixColors} stored={clue?.polygons ?? null} storedView={view} onView={setView} maxH={maxH} onMaxH={setMaxH} projection={projection} overlaysOn={phoneOverlays} storedOverlays={clue?.overlays ?? null} onOverlays={setOverlays} /> : <ClueImage ref={imgApi} current={imageGone ? null : clue?.image ? fileUrl(cc, clue.image, clue.rev) : null} colRef={colRef} overlay={badges}
+          {drawing ? <DrawMap buildRef={drawRef} cc={cc} staged={!!media.upload} onResult={takeDrawn} trailing={modeToggle} optionsEl={chkEl} showNames={showNames} prefixColors={prefixColors} stored={clue?.polygons ?? null} storedView={view} onView={setView} maxH={maxH} onMaxH={setMaxH} projection={projection} overlaysOn={phoneOverlays} storedOverlays={clue?.overlays ?? null} onOverlays={setOverlays} /> : <ClueImage ref={imgApi} current={imageGone ? null : clue?.image ? fileUrl(cc, clue.image, clue.rev) : null} colRef={colRef} overlay={badges}
             preview={mediaPreview} incoming={incoming}
             regionSlot={showArea} onOverlay={setOvEl} loading={mediaBusy || (!!prefill?.pending && !mainKind)} reserve={reserve}
             onOtherFile={(f) => takeMedia({ file: f })} onOtherText={(t) => takeMedia({ text: t })} onRemove={removeMedia}

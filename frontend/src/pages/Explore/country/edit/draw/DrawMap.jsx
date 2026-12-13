@@ -4,14 +4,13 @@ import { useI18n } from "../../../../../lib/i18n.jsx";
 import { DEFAULT_DRAW_LEVEL_SHORTCUTS, sameShortcut } from "../../../../../lib/shortcut.js";
 import { bboxOf, shapes } from "../../map/geoDraw.js";
 import { LAND_COLOR } from "../../../../../lib/meta.js";
-import { discardStaged } from "../imageTools.js";
 import { markKnown, newGid, reuseGeometry, sendItems, swallowContextMenu, wire } from "./drawItems.js";
 import { LabelLayer } from "../../map/RegionPreview.jsx";
 import { layoutLabels, visibleView } from "../../map/labels.js";
 import { useImageDims } from "../../map/dims.js";
 import { useSettled } from "../../map/useSettled.js";
 import PaintedLayer, { Units } from "./PaintedLayer.jsx";
-import { setDrawBusy } from "./drawBusy.js";
+import { setDrawBusy, setDrawPending } from "./drawBusy.js";
 import { nameColors } from "../../map/prefixColors.js";
 import { createPortal } from "react-dom";
 import { TileBackdrop, TilesIcon, WarpedBackdrop } from "./drawTiles.jsx";
@@ -50,7 +49,7 @@ const toDataUrl = async (url) => {
  *  (null when nothing is drawn). `trailing` goes at the end of the toolbar row (the Import | Draw switch).
  *  Lock (toolbar): remembers the zoom and position on screen as `{ k, fx, fy }` (see ZoomableRegion) and hands it to `onView`;
  *  the card then opens on that framing instead of the whole country. `storedView` is the framing already locked (null = none). */
-export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, showNames, prefixColors, stored, storedView, onView, maxH, onMaxH, projection, overlaysOn, storedOverlays, onOverlays }) {
+export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, showNames, prefixColors, stored, storedView, onView, maxH, onMaxH, projection, overlaysOn, storedOverlays, onOverlays, buildRef }) {
   const { t } = useI18n();
   const [base, setBase] = useState(null);
   const [err, setErr] = useState("");
@@ -61,7 +60,6 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
   const [tool, setTool] = useState("fill");
   const [size, setSize] = useState(40);
   const [items, setItems] = useState([]);
-  const [shown, setShown] = useState([]);
   const [live, setLive] = useState(null);
   const [picked, setSel] = useState(0); // color slot the user picked (see `sel` below)
   const [custom, setCustom] = useState({}); // slot -> name given by the user
@@ -90,10 +88,22 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
   const had = useRef(false);
   const pristine = useRef(null);
   const hadUpload = useRef(staged);
-  const queue = useRef(Promise.resolve());
   const resultRef = useRef(onResult);
   resultRef.current = onResult;
   const nameOf = (s) => custom[s]?.trim() || t("country.edit.draw.unnamed", { n: s + 1 });
+  // Areas per category for the name labels, taken from the drawn shapes (strokes and erasers only count once saved).
+  const shown = useMemo(() => {
+    const by = new Map();
+    for (const it of items) {
+      if (it.op === "erase" || !it.geometry) continue;
+      const name = nameOf(it.slot);
+      if (!by.has(name)) by.set(name, []);
+      const g = it.geometry;
+      if (g.type === "Polygon") by.get(name).push(g.coordinates);
+      else if (g.type === "MultiPolygon") by.get(name).push(...g.coordinates);
+    }
+    return reuseGeometry(geoSeen.current, [...by].map(([name, coordinates]) => ({ properties: { name }, geometry: { type: "MultiPolygon", coordinates } })));
+  }, [items, custom]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Color by prefix": the colour of each category follows the start of its name (see prefixColors.js).
   const slotColors = useMemo(() => {
     if (!prefixColors || !colored) return null;
@@ -164,7 +174,6 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
         };
         if (!hadUpload.current) {
           pristine.current = loaded;
-          setShown(names.map((name, slot) => ({ properties: { name }, geometry: loaded.items[slot].geometry })));
         }
         setCustom(loaded.custom);
         setItems(loaded.items);
@@ -177,45 +186,50 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
     return () => { off = true; };
   }, [cc, stored]);
 
+  // The server builds the drawing once, when the clue is saved (the editor calls `buildRef.current()`); until then the
+  // map is drawn from the items alone, so a fill or a stroke costs no server work beyond its own request.
+  const buildAll = async () => {
+    const firstOf = new Map(); // color slot -> index of the first item that paints it (that item carries the category's image)
+    items.forEach((x, k) => { if (x.op !== "erase" && !firstOf.has(x.slot)) firstOf.set(x.slot, k); });
+    const sent = () => items.map((it, k) => {
+      const i = wire(it, known.current);
+      const look = looks[i.slot];
+      return { ...i, name: i.op === "erase" ? "" : nameOf(i.slot), ...(firstOf.get(i.slot) === k && images[i.slot] ? { extra: images[i.slot], extra_blur: !!look?.blur, extra_max_height: look?.maxH ?? null } : {}) };
+    });
+    const { upload } = await sendItems(known.current, `/clues/${cc}/draw/build`, () => ({ items: sent(), colored }));
+    markKnown(items, known.current);
+    return upload;
+  };
+  if (buildRef) {
+    buildRef.current = async () => {
+      setBusy(true); setErr("");
+      try {
+        const upload = await buildAll();
+        resultRef.current(upload);
+        setDrawPending(false);
+        return upload;
+      } catch (e) { setErr(errorText(e)); throw e; } finally { setBusy(false); }
+    };
+  }
+
   useEffect(() => {
     if (!items.length) {
-      setBusy(false);
-      if (had.current) { had.current = false; setShown([]); resultRef.current(null); }
-      return undefined;
+      setBusy(false); setDrawPending(false);
+      if (had.current) { had.current = false; resultRef.current(null); }
+      return;
     }
     had.current = true;
     const was = pristine.current;
     if (was && was.items === items && was.images === images && was.looks === looks && was.custom === custom && was.colored === colored) {
-      setBusy(false);
-      return undefined;
+      setBusy(false); setDrawPending(false);
+      return;
     }
     pristine.current = null;
-    let stale = false;
-    setBusy(true); setErr("");
-    const t = setTimeout(() => {
-      queue.current = queue.current.then(async () => {
-        if (stale) return;
-        try {
-          const firstOf = new Map(); // color slot -> index of the first item that paints it (that item carries the category's image)
-          items.forEach((x, k) => { if (x.op !== "erase" && !firstOf.has(x.slot)) firstOf.set(x.slot, k); });
-          const sent = () => items.map((it, k) => {
-            const i = wire(it, known.current);
-            const look = looks[i.slot];
-            return { ...i, name: i.op === "erase" ? "" : nameOf(i.slot), ...(firstOf.get(i.slot) === k && images[i.slot] ? { extra: images[i.slot], extra_blur: !!look?.blur, extra_max_height: look?.maxH ?? null } : {}) };
-          });
-          const { upload } = await sendItems(known.current, `/clues/${cc}/draw/build`, () => ({ items: sent(), colored }));
-          markKnown(items, known.current);
-          if (stale) { discardStaged(upload?.token); return; }
-          const g = upload?.geojson;
-          setShown(reuseGeometry(geoSeen.current, (g?.geometries ?? []).map((geometry, i) => ({ properties: { name: g.names[i] }, geometry }))));
-          resultRef.current(upload);
-        } catch (e) { if (!stale) setErr(errorText(e)); } finally { if (!stale) setBusy(false); }
-      });
-    }, 600);
-    return () => { stale = true; clearTimeout(t); };
+    setErr("");
+    setDrawPending(true);
   }, [items, images, looks, custom, cc, colored]);
   useEffect(() => { setDrawBusy(busy); }, [busy]);
-  useEffect(() => () => setDrawBusy(false), []);
+  useEffect(() => () => { setDrawBusy(false); setDrawPending(false); }, []);
 
   // Overlays of every used category, by category name: the clue editor saves them with the clue.
   const overlaysRef = useRef(onOverlays);
