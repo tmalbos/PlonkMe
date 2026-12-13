@@ -42,7 +42,6 @@ async def sync_from_feed(
                     token, game_token, match_type, game_data = item
                     anki_errors.extend(
                         await process_challenge(
-                            client,
                             token,
                             game_token,
                             match_type,
@@ -67,7 +66,7 @@ async def sync_from_feed(
         await emit(Event("feed", {"found": len(new_duels), "new": len(new_duels)}))
         for duel in new_duels:
             anki_errors.extend(
-                await process_duel(client, duel, db, geo_client, anki_client, emit),
+                await process_duel(duel, db, geo_client, anki_client, emit),
             )
 
     if anki_errors:

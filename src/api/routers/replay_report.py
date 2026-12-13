@@ -3,6 +3,7 @@
 import json
 import logging
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
@@ -16,6 +17,8 @@ from src.analysis.report_actions import build_actions, replay_signals
 from src.analysis.scoring import NO_GUESS_KM
 from src.api.deps import get_ctx
 from src.explore.country_clues.clues import ClueSource
+from src.geoguessr.client import CookieExpiredError
+from src.sync.replays import ensure_replays
 
 logger = logging.getLogger("uvicorn.error")
 router = APIRouter()
@@ -194,6 +197,20 @@ async def _build(ctx, request: Request, local, challenge_token: str, game_id: st
     }
 
 
+async def _ensure_replays(ctx, challenge_token: str, game_id: str) -> None:
+    """The report needs this game's replays: get any missing one now, before the background sync."""
+    client = ctx.create_geoguessr_client()
+    try:
+        await ensure_replays(client, ctx.db_adapter, challenge_token, game_id)
+    except CookieExpiredError as e:
+        raise HTTPException(502, "GeoGuessr cookie expired. Run a sync to renew it.") from e
+    except httpx.HTTPStatusError as e:
+        msg = f"GeoGuessr answered {e.response.status_code} while fetching the replays."
+        raise HTTPException(502, msg) from e
+    finally:
+        await client.aclose()
+
+
 async def _actions(ctx, local, entry: dict) -> list[dict]:
     """The (at most two) things to work on. Never breaks the report if something goes wrong."""
     try:
@@ -220,6 +237,7 @@ async def replay_report(challenge_token: str, game_id: str, request: Request):
     cache_key = (challenge_token, game_id)
     entry = _CACHE.get(cache_key)
     if entry is None:
+        await _ensure_replays(ctx, challenge_token, game_id)
         entry = await _build(ctx, request, local, challenge_token, game_id)
         if len(_CACHE) >= _CACHE_MAX:
             _CACHE.pop(next(iter(_CACHE)))

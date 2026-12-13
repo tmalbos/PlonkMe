@@ -1,8 +1,13 @@
 """normalize.py — Turn raw GeoGuessr API payloads into a common round shape."""
 
+from datetime import datetime
+
 from src.geoguessr.replay import had_movement, had_pan_or_zoom
 
 REQUIRED_MOVE_FIELDS = ("forbidMoving", "forbidZooming", "forbidRotating")
+
+# The duel's own `gameMode` in the match-history payload.
+DUEL_MOVE_TYPES = {"StandardDuels": "moving", "NoMoveDuels": "no_move", "NmpzDuels": "nmpz"}
 
 
 def move_type_from_challenge(forbid_flags: dict) -> str:
@@ -63,6 +68,14 @@ def normalize_challenge_rounds(game_data: dict) -> list[dict]:
     return normalized
 
 
+def _seconds_between(start: str, end: str | None) -> int:
+    """Whole seconds from a round's start to the guess; 0 when there is no guess."""
+    if not end:
+        return 0
+    delta = datetime.fromisoformat(end) - datetime.fromisoformat(start)
+    return max(0, round(delta.total_seconds()))
+
+
 def normalize_duel_rounds(duel: dict, user_id: str) -> list[dict]:
     normalized = []
     for r in duel.get("rounds", []):
@@ -77,6 +90,7 @@ def normalize_duel_rounds(duel: dict, user_id: str) -> list[dict]:
                 "guess_lng": guess.get("lng") if guess else None,
                 "score": guess.get("score", 0) if guess else 0,
                 "distance_km": _km(guess.get("distance")) if guess else None,
+                "time_sec": _seconds_between(r["startTime"], guess.get("created")) if guess else 0,
             },
         )
     return normalized

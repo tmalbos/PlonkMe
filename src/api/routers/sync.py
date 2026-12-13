@@ -17,6 +17,7 @@ from src.geoguessr.cookie_extraction import refresh_cookie
 from src.geoguessr.cookie_store import load_cookie
 from src.shared.events import Event
 from src.sync.orchestrator import sync_from_feed
+from src.sync.replays import sync_replays
 from src.sync.user_identity import user_id
 
 logger = logging.getLogger("uvicorn.error")
@@ -76,6 +77,8 @@ async def _run_sync(ctx: AppContext, job: SyncJob, match_types: set[str]) -> Non
                     match_types=match_types,
                     emit=job.emit,
                 )
+                # Replays only start once every game is saved.
+                await sync_replays(client, ctx.db_adapter, emit=job.emit)
                 break
             except CookieExpiredError:
                 await job.emit(

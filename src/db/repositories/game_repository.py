@@ -262,6 +262,12 @@ class GameRepository:
                         r.real_latitude     AS lat,
                         r.real_longitude    AS lng,
                         r.guess_latitude IS NOT NULL AS has_guess,
+                        EXISTS (
+                            SELECT 1 FROM round_replay rp
+                            WHERE rp.challenge_token = r.challenge_token
+                              AND rp.game_id = r.game_id
+                              AND rp.round_number = r.round_number
+                        ) AS has_replay,
                         r.guess_latitude    AS guess_lat,
                         r.guess_longitude   AS guess_lng,
                         r.guess_country_code,
@@ -284,6 +290,13 @@ class GameRepository:
                     key = (d.pop("challenge_token"), d.pop("game_id"))
                     d["has_guess"] = bool(d["has_guess"])
                     by_game[key].append(d)
+            # A moving duel's steps come from its replay: until it is fetched they are not known.
+            for g in games:
+                pending = g["match_type"] == "duel" and g["move_type"] == "moving"
+                for d in g["rounds"]:
+                    has_replay = d.pop("has_replay")
+                    d["steps_pending"] = pending and not has_replay
+                g["steps_pending"] = any(d["steps_pending"] for d in g["rounds"])
         return games, total
 
     async def fetch_saved_challenge_tokens(self, challenge_tokens: list[str]) -> set[str]:
@@ -393,6 +406,73 @@ class GameRepository:
                         r["round_number"],
                         json.dumps(replay_events),
                     )
+
+    async def fetch_missing_replay_rounds(
+        self,
+        since: datetime | None,
+        challenge_token: str | None = None,
+        game_id: str | None = None,
+    ) -> list[dict]:
+        """Rounds of non-challenge games (played since `since`, if given; of one game, if given)
+        that have no stored replay yet. Newest games first.
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT r.challenge_token, r.game_id, r.round_number,
+                       r.real_latitude, r.real_longitude, g.match_type, g.move_type
+                FROM round r
+                JOIN game g ON g.challenge_token = r.challenge_token AND g.game_id = r.game_id
+                WHERE g.match_type != 'challenge'
+                  AND ($1 IS NULL OR g.played_at >= $1)
+                  AND ($2 IS NULL OR (g.challenge_token = $2 AND g.game_id = $3))
+                  AND NOT EXISTS (
+                      SELECT 1 FROM round_replay rp
+                      WHERE rp.challenge_token = r.challenge_token
+                        AND rp.game_id = r.game_id
+                        AND rp.round_number = r.round_number
+                  )
+                ORDER BY g.played_at DESC, g.game_id, r.round_number
+                """,
+                since,
+                challenge_token,
+                game_id,
+            )
+        return [dict(r) for r in rows]
+
+    async def save_round_replay(
+        self,
+        challenge_token: str,
+        game_id: str,
+        round_number: int,
+        events: list[dict],
+        steps: int | None,
+    ) -> None:
+        """Store one round's replay and, when given, the steps derived from it."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            await conn.execute(
+                """
+                INSERT INTO round_replay (challenge_token, game_id, round_number, events)
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (challenge_token, game_id, round_number) DO UPDATE SET
+                    events = EXCLUDED.events
+                """,
+                challenge_token,
+                game_id,
+                round_number,
+                json.dumps(events),
+            )
+            if steps is not None:
+                await conn.execute(
+                    """
+                    UPDATE round SET steps = $4
+                    WHERE challenge_token = $1 AND game_id = $2 AND round_number = $3
+                    """,
+                    challenge_token,
+                    game_id,
+                    round_number,
+                    steps,
+                )
 
     async def fetch_rows(self, query: str, *args) -> list[dict]:
         """Execute a query and return rows as a list of dicts."""

@@ -1,9 +1,38 @@
+import asyncio
 import json
+import time
 
 import httpx
 
 BASE_URL_V3 = "https://www.geoguessr.com/api/v3"
 BASE_URL_V4 = "https://www.geoguessr.com/api/v4"
+
+# Seconds to wait between requests to GeoGuessr (it answers 429 when asked too fast). Tweak here.
+GAME_REQUEST_DELAY = 0.2
+REPLAY_REQUEST_DELAY = 0.5
+
+
+class _Pacer:
+    """Starts requests at least `delay` seconds apart."""
+
+    def __init__(self, delay: float) -> None:
+        self._delay = delay
+        self._lock = asyncio.Lock()
+        self._last = 0.0
+
+    async def wait(self) -> None:
+        async with self._lock:
+            pause = self._last + self._delay - time.monotonic()
+            if pause > 0:
+                await asyncio.sleep(pause)
+            self._last = time.monotonic()
+
+    def touch(self) -> None:
+        self._last = time.monotonic()
+
+
+_GAME_PACER = _Pacer(GAME_REQUEST_DELAY)
+_REPLAY_PACER = _Pacer(REPLAY_REQUEST_DELAY)
 
 
 class CookieExpiredError(Exception):
@@ -29,7 +58,9 @@ class GeoguessrClient:
         )
         self._owns_client = http_client is None
 
-    async def _get(self, url: str) -> httpx.Response:
+    async def _get(self, url: str, pacer: _Pacer | None = _GAME_PACER) -> httpx.Response:
+        if pacer is not None:
+            await pacer.wait()
         headers = {
             "Cookie": f"_ncfa={self._ncfa_cookie}",
             "User-Agent": "Mozilla/5.0",
@@ -91,10 +122,20 @@ class GeoguessrClient:
         r.raise_for_status()
         return [e["duel"] for e in r.json().get("entries", []) if "duel" in e]
 
-    async def fetch_replay(self, user_id: str, game_token: str, round_number: int) -> list[dict]:
+    async def fetch_replay(
+        self,
+        user_id: str,
+        game_token: str,
+        round_number: int,
+        priority: bool = False,
+    ) -> list[dict]:
+        """A priority fetch (someone is waiting on this game) skips the wait between requests."""
         r = await self._get(
             f"{BASE_URL_V4}/replays/{user_id}/{game_token}/{round_number}",
+            None if priority else _REPLAY_PACER,
         )
+        if priority:
+            _REPLAY_PACER.touch()
         if r.status_code == 404:
             return []
         r.raise_for_status()

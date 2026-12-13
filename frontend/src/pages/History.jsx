@@ -96,7 +96,7 @@ function RoundCell({ r }) {
   return <td><div className="rc">
     <div className="rc-top"><Flag code={r.country_code} width={24} /><span style={{ color: tone(r.score) }}>{num(r.score)}</span></div>
     <span className="muted">{time(r.time_sec)}</span>
-    <span className="muted">{t(r.steps === 1 ? "history.stepOne" : "history.stepsMany", { n: r.steps })}</span>
+    <span className="muted">{r.steps_pending ? "…" : t(r.steps === 1 ? "history.stepOne" : "history.stepsMany", { n: r.steps })}</span>
   </div></td>;
 }
 
@@ -127,7 +127,7 @@ function Detail({ g, onReport }) {
         <PlaceLine kind="guess" p={{ has_guess: r.has_guess, country_code: r.guess_country_code, country: r.guess_country, state: r.guess_state, subregion: r.guess_subregion, city: r.guess_city, area_type: r.guess_area_type, lat: r.guess_lat, lng: r.guess_lng }} />
       </div>
       <div className="rd-stat"><span className="muted">{t("history.time")}</span>{time(r.time_sec)}</div>
-      <div className="rd-stat"><span className="muted">{t("history.steps")}</span>{r.steps}</div>
+      <div className="rd-stat"><span className="muted">{t("history.steps")}</span>{r.steps_pending ? "…" : r.steps}</div>
       <div>
         <div className="rd-score" style={{ color: tone(r.score) }}>{num(r.score)} <small>{t("history.ptsUnit")}</small></div>
         <div className="rd-track"><i style={{ width: `${Math.min(100, r.score / 50)}%`, background: tone(r.score) }} /></div>
@@ -251,7 +251,7 @@ export default function History({ seg = [] }) {
               <td><b>{gameName(g, t)}</b>{sub && <div className="muted">{sub}</div>}{g.rounds.length > MAX_ROUND_COLS && <div className="more">{t("history.moreRounds", { n: g.rounds.length - MAX_ROUND_COLS })}</div>}</td>
               {Array.from({ length: MAX_ROUND_COLS }, (_, i) => <RoundCell key={i} r={g.rounds[i]} />)}
               <td className="num"><span className="tot" style={{ color: tone(g.total_score / (g.rounds.length || 1)) }}>{num(g.total_score)}</span></td>
-              <td className="num">{num(g.total_steps)}</td>
+              <td className="num">{g.steps_pending ? "…" : num(g.total_steps)}</td>
               <td className="num">{time(g.total_time_sec)}</td>
             </tr>
             {isOpen && <tr className="hist-detail"><td colSpan={colSpan}><Detail g={g} onReport={openReport} /></td></tr>}

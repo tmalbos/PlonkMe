@@ -6,7 +6,7 @@ from src.db.repositories.game_repository import GameRepository
 from src.explore.country_clues.anki.anki_connect import AnkiConnectClient
 from src.geo.enrichment_service import GeoEnrichClient
 from src.geoguessr.client import GeoguessrClient
-from src.geoguessr.normalize import normalize_challenge_rounds
+from src.geoguessr.normalize import move_type_from_challenge, normalize_challenge_rounds
 from src.shared.events import Emit, log
 from src.sync.game_ingest import process_game
 from src.sync.user_identity import user_id
@@ -46,7 +46,6 @@ async def fetch_challenge_worker(
 
 
 async def process_challenge(
-    client: GeoguessrClient,
     token: str,
     game_token: str,
     match_type: str,
@@ -69,14 +68,12 @@ async def process_challenge(
         game_id=game_token,
         challenge_token=token,
         match_type=match_type,
+        move_type=move_type_from_challenge(forbid_flags),
         map_name=game_data["mapName"],
         played_at=played_at,
         time_limit_sec=game_data["timeLimit"],
         db=db,
         geo_client=geo_client,
         anki_client=anki_client,
-        client=client,
-        user_id=user_id(),
-        forbid_flags=forbid_flags,
         emit=emit,
     )
