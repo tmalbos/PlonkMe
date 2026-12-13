@@ -1,5 +1,6 @@
 """clues.py — Data layer for per-country clues: the yaml, its files, medals and read access."""
 
+import copy
 import csv
 import io
 import json
@@ -143,14 +144,49 @@ _Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 _Dumper = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
 
 
+_YAML_CACHE: dict[str, tuple[tuple[int, int], list[dict]]] = {}
+_YAML_CACHE_LOCK = threading.Lock()
+_YAML_CACHE_MAX = 8
+_PLAIN_SCALARS = (str, int, float, bool, type(None))
+
+
+def _stamp(p: Path) -> tuple[int, int]:
+    st = p.stat()
+    return st.st_mtime_ns, st.st_size
+
+
+def _is_plain(value) -> bool:
+    if type(value) is dict:
+        return all(type(k) in _PLAIN_SCALARS and _is_plain(v) for k, v in value.items())
+    if type(value) is list:
+        return all(_is_plain(v) for v in value)
+    return type(value) in _PLAIN_SCALARS
+
+
+def _remember(key: str, stamp: tuple[int, int], items: list[dict]) -> None:
+    with _YAML_CACHE_LOCK:
+        _YAML_CACHE.pop(key, None)
+        _YAML_CACHE[key] = (stamp, items)
+        while len(_YAML_CACHE) > _YAML_CACHE_MAX:
+            _YAML_CACHE.pop(next(iter(_YAML_CACHE)))
+
+
 def _load(cc: str) -> list[dict]:
     p = _yaml_path(cc)
     if not p.is_file():
         return []
+    key = str(p)
+    stamp = _stamp(p)
+    with _YAML_CACHE_LOCK:
+        hit = _YAML_CACHE.get(key)
+    if hit is not None and hit[0] == stamp:
+        return copy.deepcopy(hit[1])
     try:
-        return yaml.load(p.read_text(encoding="utf-8"), Loader=_Loader) or []
+        items = yaml.load(p.read_text(encoding="utf-8"), Loader=_Loader) or []
     except yaml.YAMLError as e:
         raise HTTPException(500, f"{p.name} for {cc} is corrupted") from e
+    _remember(key, stamp, copy.deepcopy(items))
+    return items
 
 
 def _save(cc: str, items: list[dict]) -> None:
@@ -161,7 +197,13 @@ def _save(cc: str, items: list[dict]) -> None:
         yaml.dump(items, Dumper=_Dumper, allow_unicode=True, sort_keys=False, width=100),
         encoding="utf-8",
     )
+    stamp = _stamp(tmp)
     tmp.replace(p)
+    if _is_plain(items):
+        _remember(str(p), stamp, copy.deepcopy(items))
+    else:
+        with _YAML_CACHE_LOCK:
+            _YAML_CACHE.pop(str(p), None)
 
 
 def _asset(cc: str, name: str) -> Path:

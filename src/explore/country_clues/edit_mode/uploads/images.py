@@ -11,6 +11,20 @@ IMAGE_QUALITY = 88
 
 def _process_image(data: bytes, out: Path) -> dict:
     img = Image.open(io.BytesIO(data))
+    if (
+        img.format == "WEBP"
+        and getattr(img, "n_frames", 1) == 1
+        and max(img.size) <= IMAGE_MAX_PX
+        and "exif" not in img.info
+        and "xmp" not in img.info
+    ):
+        out.write_bytes(data)
+        return {
+            "width": img.width,
+            "height": img.height,
+            "bytes_in": len(data),
+            "bytes_out": len(data),
+        }
     img.load()
     img = ImageOps.exif_transpose(img)
     if max(img.size) > IMAGE_MAX_PX:
