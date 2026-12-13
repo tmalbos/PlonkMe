@@ -10,6 +10,7 @@ import PaintedLayer, { Units } from "./PaintedLayer.jsx";
 import { setDrawBusy } from "./drawBusy.js";
 import { TileBackdrop, TilesIcon, WarpedBackdrop } from "./drawTiles.jsx";
 import { makeProjection } from "../../map/projections.js";
+import { routeAvailable } from "../../../../../lib/mapProviders.js";
 import { clampView, pathOf, W, zoomView } from "./view.js";
 import LockBox, { lockView } from "./LockBox.jsx";
 import "./draw.css";
@@ -22,6 +23,7 @@ const TOOLS = [
   ["fill", <svg key="f" {...ico}><path d="M5 11l7-7 8 8-7 7z" /><path d="M5 11l8 8" /><path d="M20 17c0 1.5-1 2.5-1 2.5s-1-1-1-2.5a1 1 0 0 1 2 0z" /></svg>],
   ["paint", <svg key="p" {...ico}><path d="M18 3l3 3-9 9-3-3z" /><path d="M9 12c-3 0-4 2-4 4s-1 3-2 4c3 1 8 0 8-5" /></svg>],
   ["erase", <svg key="e" {...ico}><path d="M4 16l9-9 6 6-6 6H8z" /><path d="M8 20h12" /></svg>],
+  ["route", <svg key="r" {...ico}><circle cx="6" cy="18" r="2" /><circle cx="18" cy="6" r="2" /><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6" /></svg>],
 ];
 
 const alpha = (shade) => 0.85 * shadeFactor(shade);
@@ -48,6 +50,10 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
   const [view, setView] = useState({ x: 0, y: 0, w: W });
   const [busy, setBusy] = useState(false);
   const [tiles, setTiles] = useState(false); // show the real map behind the drawing
+  const [mode, setMode] = useState("walking"); // route tool: how the route is travelled
+  const [ends, setEnds] = useState([]); // route tool: the point(s) clicked so far, in map units
+  const lastRoute = useRef(null); // the stroke the last route made: while it is the last item, the brush size changes its width
+  const routing = useRef(false);
   const [locked, setLocked] = useState(storedView ?? null);
   const viewApplied = useRef(false);
   const known = useRef(new Set()); // gids of the shapes the server already holds: their geometry is not sent again
@@ -245,6 +251,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
     onView?.(next);
   };
 
+  useEffect(() => { if (tool !== "route") setEnds([]); }, [tool]);
   const painting = tool !== "fill";
 
   const toSvg = (e) => {
@@ -269,7 +276,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
 
   const down = (e) => {
     const alt = e.button === 1 || e.button === 2;
-    if (alt || (tool === "fill" && e.button === 0)) {
+    if (alt || ((tool === "fill" || tool === "route") && e.button === 0)) {
       if (alt) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); swallowContextMenu(); }
       drag.current = { kind: "pan", x: e.clientX, y: e.clientY, v: view, moved: alt };
       panned.current = false;
@@ -322,6 +329,37 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
     setItems((it) => [...it, tool === "erase" ? item : { ...item, slot: sel }]);
   };
 
+  // Route tool: click the start, then the end. The route becomes a stroke like any other (undo, erase).
+  const routeClick = async (e) => {
+    if (panned.current || routing.current) return;
+    const p = toSvg(e);
+    if (!p) return;
+    if (ends.length !== 1) { setEnds([p]); return; }
+    setEnds([ends[0], p]);
+    setErr("");
+    routing.current = true;
+    try {
+      const [lng1, lat1] = proj.inv(ends[0]);
+      const [lng2, lat2] = proj.inv(p);
+      const r = await api(`/route?lat1=${lat1}&lng1=${lng1}&lat2=${lat2}&lng2=${lng2}&mode=${mode}`);
+      const w = (size * view.w) / W;
+      const item = { op: "stroke", slot: sel, width: w / proj.perLat(r.points[0]), points: r.points, w, d: pathOf(r.points.map(proj.fwd)) };
+      lastRoute.current = item;
+      setItems((it) => [...it, item]);
+    } catch (ex) { setErr(errorText(ex)); }
+    routing.current = false;
+    setEnds([]);
+  };
+  const resize = (v) => {
+    setSize(v);
+    const r = lastRoute.current;
+    if (tool !== "route" || !r || items[items.length - 1] !== r) return;
+    const w = (v * view.w) / W;
+    const next = { ...r, w, width: w / proj.perLat(r.points[0]) };
+    lastRoute.current = next;
+    setItems((it) => (it[it.length - 1] === r ? [...it.slice(0, -1), next] : it));
+  };
+
   const unit = (view.w / W) * size;
 
   return <>
@@ -334,20 +372,23 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
         </div>
         <svg ref={svg} className="dm-svg" viewBox={`${view.x} ${view.y} ${view.w} ${(view.w * proj.H) / W}`} role="img" aria-label={t("country.edit.draw.mapAria")}
           style={{ cursor: painting ? "crosshair" : undefined }} onContextMenu={(e) => e.preventDefault()}
-          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={tool === "route" ? routeClick : undefined}>
           <path className="cl-r" d={landD} fillRule="evenodd" />
           <Units paths={unitPaths} click={tool === "fill"} onPick={onPick} />
           <g className="dm-paint"><PaintedLayer items={items} fwd={proj.fwd} perLat={proj.perLat} H={proj.H} land={landD} fillOf={fillOf} /></g>
           <LockBox locked={locked} setLocked={setLocked} onView={onView} proj={proj} view={view} toSvg={toSvg} />
           {live && <path d={pathOf(live)} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={unit}
             stroke={tool === "erase" ? "#ff7357" : "#ffffff"} strokeOpacity=".5" style={{ pointerEvents: "none" }} />}
+          {tool === "route" && ends.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={(view.w / W) * 6} fill="#ffffff" stroke="#000000" strokeWidth={(view.w / W) * 1.5} style={{ pointerEvents: "none" }} />)}
         </svg>
       </> : err ? <p className="err">{err}</p> : <p className="muted">{t("country.edit.draw.loading")}</p>}
     </div>
     <div className="ed-tools dm-tools" role="toolbar" aria-label={t("country.edit.draw.toolsAria")}>
-      {TOOLS.map(([k, icon]) => <button key={k} type="button" className="ed-tool" aria-pressed={tool === k} aria-label={t(`country.edit.draw.tools.${k}`)} title={t(`country.edit.draw.tools.${k}`)}
+      {TOOLS.filter(([k]) => k !== "route" || routeAvailable()).map(([k, icon]) => <button key={k} type="button" className="ed-tool" aria-pressed={tool === k} aria-label={t(`country.edit.draw.tools.${k}`)} title={t(`country.edit.draw.tools.${k}`)}
         onClick={() => setTool(k)}>{icon}</button>)}
-      {painting && <input type="range" min="4" max="80" value={size} aria-label={t("country.edit.draw.brushSize")} title={t("country.edit.draw.brushSize")} onChange={(e) => setSize(Number(e.target.value))} />}
+      {painting && <input type="range" min="4" max="80" value={size} aria-label={t("country.edit.draw.brushSize")} title={t("country.edit.draw.brushSize")} onChange={(e) => resize(Number(e.target.value))} />}
+      {tool === "route" && [["walking", "🚶"], ["driving", "🚗"]].map(([m, icon]) => <button key={m} type="button" className="ed-tool" aria-pressed={mode === m} aria-label={t(`country.edit.draw.routeMode.${m}`)} title={t(`country.edit.draw.routeMode.${m}`)}
+        onClick={() => setMode(m)}>{icon}</button>)}
       <i className="ed-sep" />
       <button type="button" className="ed-tool" aria-label={t("country.edit.draw.undo")} title={t("country.edit.draw.undo")} disabled={!items.length} onClick={() => setItems((it) => it.slice(0, -1))}>↶</button>
       <button type="button" className="ed-tool" aria-label={t("common.actions.clear")} title={t("country.edit.draw.clear")} disabled={!items.length} onClick={() => setItems([])}>×</button>

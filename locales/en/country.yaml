@@ -252,6 +252,10 @@ edit:
       fill: Fill a subdivision
       paint: Freeform paint
       erase: Eraser (hold Shift and click to erase a whole subdivision)
+      route: Route (click the start, then the end)
+    routeMode:
+      walking: Walking route
+      driving: Driving route
   image:
     alt: Clue
     editFailed: Could not edit the image

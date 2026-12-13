@@ -57,6 +57,7 @@ export const tileUrl = (x, y, z) => current.tileUrl(x, y, z);
 export const maxTileZoom = () => current.maxZoom ?? 21;
 export const attribution = () => current.attribution;
 export const streetViewAvailable = () => !!config.street_view;
+export const routeAvailable = () => !!config.route;
 export const mapConfig = () => config;
 
 export const providerOptions = () => [

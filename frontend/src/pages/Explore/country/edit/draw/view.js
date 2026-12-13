@@ -1,7 +1,7 @@
 // The view maths both draw maps use (DrawMap / ShadeDraw).
 
 export const W = 1000;
-export const MAX_ZOOM = 320;
+export const MAX_ZOOM = 2000;
 
 // The view may leave the country: it can be panned up to 3 whole maps past each edge.
 export const clampView = (v, H) => ({ w: v.w, x: Math.min(Math.max(v.x, -3 * W), 4 * W - v.w), y: Math.min(Math.max(v.y, -3 * H), 4 * H - (v.w * H) / W) });
