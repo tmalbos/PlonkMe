@@ -22,6 +22,8 @@ Strokes use vector-effect="non-scaling-stroke": they stay the same width in scre
 import itertools
 import logging
 import math
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 import geopandas as gpd
@@ -166,6 +168,32 @@ def _opacity(op: float | None) -> str:
     return "" if op is None else f' fill-opacity="{op:.3f}" stroke-opacity="{op:.3f}"'
 
 
+_BASES: OrderedDict[tuple, tuple] = OrderedDict()
+_BASES_LOCK = threading.Lock()
+_BASES_MAX = 16
+
+
+def _base(outline, borders, key: tuple, proj) -> tuple[str, str, float, tuple | None]:
+    with _BASES_LOCK:
+        hit = _BASES.get(key)
+        if hit is not None and hit[0] is outline and hit[1] is borders:
+            _BASES.move_to_end(key)
+            return hit[2]
+    po = proj(outline) if outline is not None else None
+    land = _shapes(po)[0] if po is not None else ""
+    border_d = _shapes(proj(borders))[1] if borders is not None and not borders.is_empty else ""
+    total = po.area if po is not None else 0.0
+    box = None
+    if outline is not None and not outline.is_empty:
+        box = tuple(float(v) for v in shapely.bounds(po))
+    out = (land, border_d, total, box)
+    with _BASES_LOCK:
+        _BASES[key] = (outline, borders, out)
+        while len(_BASES) > _BASES_MAX:
+            _BASES.popitem(last=False)
+    return out
+
+
 def render_overlay(
     outline,
     borders,
@@ -205,9 +233,9 @@ def render_overlay(
     def proj(g):
         return shapely.transform(g, project)
 
-    land = _shapes(proj(outline))[0] if outline is not None else ""
-    border_d = _shapes(proj(borders))[1] if borders is not None and not borders.is_empty else ""
-    total = proj(outline).area if outline is not None else 0.0
+    land, border_d, total, outline_box = _base(
+        outline, borders, (projection, (x0, y0, x1, y1), umin, vmax, s), proj
+    )
 
     parts: list[str] = []
     if land:
@@ -225,7 +253,9 @@ def render_overlay(
         nonlocal minx, miny, maxx, maxy
         minx, miny, maxx, maxy = min(minx, a), min(miny, b), max(maxx, c), max(maxy, d)
 
-    for g in (outline, *(g for geoms, _ in layers for g in geoms)):
+    if outline_box is not None:
+        grow(*outline_box)
+    for g in (g for geoms, _ in layers for g in geoms):
         if g is None or g.is_empty:
             continue
         a, b, c, d = shapely.bounds(proj(g))
