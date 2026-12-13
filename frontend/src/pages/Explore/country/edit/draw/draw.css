@@ -38,6 +38,9 @@
 .dm-tools input[type="range"] { width: 110px; padding: 0; border: 0; background: none; margin: 0 4px; }
 .dm-status { margin-left: 8px; font-size: 12px; }
 .dm-cats { display: grid; gap: 8px; }
+.dm-tools .dm-point { flex: 1 1 14rem; min-width: 8rem; }
+.dm-spot-size { display: flex; align-items: center; gap: 6px; }
+.dm-spot-size input[type="range"] { flex: 1; min-width: 0; margin: 0; }
 .dm-cat { display: grid; gap: 8px; min-width: 0; }
 .dm-ovl { display: grid; gap: 6px; }
 .dm-ovl-head { display: flex; align-items: center; gap: 10px; }

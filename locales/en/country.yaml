@@ -253,6 +253,14 @@ edit:
       paint: Freeform paint
       erase: Eraser (hold Shift and click to erase a whole subdivision)
       route: Route (click the start, then the end)
+      point: Point (paste coordinates or a Street View link)
+    pointPlaceholder: Paste coordinates or a Street View link
+    pointAria: Coordinates or Street View link
+    pointInvalid: That is not a coordinate or a Google Maps link.
+    spotsAria: Points
+    spot: "Point {n}"
+    spotSize: Size of the point
+    spotRemove: Remove this point
     routeMode:
       walking: Walking route
       driving: Driving route
@@ -315,6 +323,7 @@ edit:
     areasIncluded: "{n} areas included"
     areasIncludedOf: "{n} of {total} areas included"
     pictureAlt: The picture the areas are read from
+    normalFlow: Not a spotlight clue? Use its picture instead
   overlay:
     add: Add
     nameAria: "Overlay {n}"

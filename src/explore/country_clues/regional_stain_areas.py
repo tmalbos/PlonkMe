@@ -8,8 +8,6 @@ Flow:  POST /technical/stain/upload   -> raw image bytes; kept in memory, return
 Uploads live in memory only (last few); a server restart means loading the image again (410).
 All colours inside the map are returned, with the base map flagged `base`; the app's own
 country map is drawn underneath, so the UI leaves the base unselected and exports only the stains.
-Map pins (pinpoint clues, any colour) are turned into small circles around the pin tip (see src/geo/pinpoint.py)
-and flagged `pin`.
 The maths is in src/geo/stain_extract.py; the "is there a map?" check is in src/geo/map_detect.py.
 
 Country maps: the outline and the first-level borders come ready-made from LocalGeo (scripts/convert_geo.py
@@ -128,24 +126,6 @@ async def stain_upload(request: Request, path: str | None = None):
     }
 
 
-def _mark_pins(res: dict) -> dict:
-    """Flag the stains made only of map pins. The pins are found (and turned into circles around the tip)
-    in analyze, BEFORE the clip to the country, so a pin on a border is not cut first.
-
-    A stain made only of pins is tagged "Pin n"; a stain that mixes pins with ordinary areas keeps its tag.
-    """
-    n = 0
-    for c, f in zip(res["classes"], res["geojson"]["features"], strict=True):
-        props = f["properties"]
-        pins, rest = props.pop("pins", 0), props.pop("rest", 0)
-        c["pin"] = bool(pins) and rest == 0 and not c["base"]
-        if c["pin"]:
-            n += 1
-            c["tag"] = props["tag"] = f"Pin {n}"
-        props["pin"] = c["pin"]
-    return res
-
-
 class StainBody(BaseModel):
     token: str
     country: str
@@ -195,7 +175,6 @@ async def stain_analyze(body: StainBody, request: Request):
             body.debug,
             {**params, **FIXED_PARAMS},
         )
-        res = await run_in_threadpool(_use_shared_base, res, local, code)
-        return _mark_pins(res)
+        return await run_in_threadpool(_use_shared_base, res, local, code)
     except StainError as e:
         raise HTTPException(422, str(e)) from e

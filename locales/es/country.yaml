@@ -253,6 +253,14 @@ edit:
       paint: Pintar a mano alzada
       erase: Borrador (mantén Shift y haz clic para borrar una subdivisión entera)
       route: Ruta (haz clic en el inicio y luego en el final)
+      point: Punto (pega coordenadas o un enlace de Street View)
+    pointPlaceholder: Pega coordenadas o un enlace de Street View
+    pointAria: Coordenadas o enlace de Street View
+    pointInvalid: Eso no es una coordenada ni un enlace de Google Maps.
+    spotsAria: Puntos
+    spot: "Punto {n}"
+    spotSize: Tamaño del punto
+    spotRemove: Quitar este punto
     routeMode:
       walking: Ruta a pie
       driving: Ruta en coche
@@ -315,6 +323,7 @@ edit:
     areasIncluded: "{n} áreas incluidas"
     areasIncludedOf: "{n} de {total} áreas incluidas"
     pictureAlt: La imagen de la que se leen las áreas
+    normalFlow: ¿No es una pista spotlight? Usar su imagen
   overlay:
     add: Añadir
     nameAria: "Superposición {n}"

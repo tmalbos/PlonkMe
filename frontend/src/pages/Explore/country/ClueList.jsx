@@ -54,7 +54,7 @@ export default function ClueList({ id, name, editing, collapsed, query }) {
   const reload = () => setVersion((v) => v + 1);
   const { hidden, remove } = useUndoDelete({ id, toast, reload });
   const { drag, over, release, grab, hover, drop } = useReorder({ id, items, setItems, toast });
-  const { imp, plonkitImage, startImport, advance, stopImport, skipItems, loadImport, importSaved } =
+  const { imp, plonkitImage, startImport, advance, stopImport, skipItems, loadImport, importSaved, leaveSpotlight } =
     usePlonkitImport({ id, toast, reload, setForm });
 
   useEffect(() => { setFslot(document.getElementById("clue-filter-slot")); }, []);
@@ -224,6 +224,7 @@ export default function ClueList({ id, name, editing, collapsed, query }) {
         areaFile: ic.scope === "reg" ? imp.file : null, imageFile: ic.scope === "reg" ? null : imp.file,
         fallbackImage: ic.scope === "nat" && ic.street_view_url ? () => plonkitImage(imp.token, ic.index) : null,
         aspect: imp.aspect,
+        spots: ic.spotlight ? imp.spots : null, onNormal: ic.spotlight ? leaveSpotlight : null,
         progress: t("country.clues.plonkitProgress", { index: imp.index + 1, total: imp.total }),
       }}
       skipTo={skipItems}

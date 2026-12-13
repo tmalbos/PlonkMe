@@ -43,6 +43,8 @@ MAX_WAIT_S = 60.0  # longer than this to wait after a 429: stop retrying and tel
 MAPS_RE = re.compile(
     r"https?://(?:maps\.app\.goo\.gl|goo\.gl/maps|(?:www\.)?google\.[a-z.]+/maps)\S*", re.IGNORECASE
 )
+# A section whose title has this word holds spotlight clues.
+SPOTLIGHT_RE = re.compile(r"\bspotlights?\b", re.IGNORECASE)
 TITLE_KEYS = ("title", "name", "label", "heading", "header")
 
 _SESSIONS: OrderedDict[str, dict] = OrderedDict()
@@ -137,6 +139,28 @@ def _find_link(data: dict) -> str | None:
         return None
 
     return walk(data.get("image")) or walk(data)
+
+
+def _find_links(data: dict) -> list[str]:
+    """Every Google Maps link in the tip, the one on its image first, without repeats."""
+    found: list[str] = []
+
+    def walk(x) -> None:
+        if isinstance(x, str):
+            for m in MAPS_RE.finditer(x):
+                link = m.group(0).rstrip(").,;*")
+                if link not in found:
+                    found.append(link)
+        elif isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    walk(data.get("image"))
+    walk(data)
+    return found
 
 
 async def _resolve(client, url: str) -> str:
@@ -318,6 +342,7 @@ async def plonkit_start(body: StartBody, request: Request):
     # and `index` is where that first clue sits in `tips`.
     tips = []
     sections: list[dict] = []
+    spotlight = False  # the section the clue being read belongs to is a "Spotlight" one
     for step_no, step in enumerate(guide.get("steps") or [], start=1):
         pending = _section_title(step, step_no)  # title waiting for its first importable clue
         for item in step.get("items") or []:
@@ -334,6 +359,7 @@ async def plonkit_start(body: StartBody, request: Request):
                 continue  # nothing to import without text and a picture
             if pending is not None:
                 sections.append({"step": len(sections) + 1, "title": pending, "index": len(tips)})
+                spotlight = bool(SPOTLIGHT_RE.search(pending))
                 pending = None
             tags = item.get("tags") or []
             category, title, location = classify_full(text, category_for(text, tags), name)
@@ -345,6 +371,8 @@ async def plonkit_start(body: StartBody, request: Request):
                     "tags": item.get("tags") or [],
                     "image_url": image_url,
                     "link": _find_link(data),
+                    "spotlight": spotlight,
+                    "links": _find_links(data) if spotlight else [],
                     "category": category,
                     "title": title,
                     "location": location,
@@ -358,7 +386,8 @@ async def plonkit_start(body: StartBody, request: Request):
         (
             x["index"]
             for x in sections
-            if re.match(r"\s*(?:region|regional|spotlight)\b", x["title"], re.IGNORECASE)
+            if re.match(r"\s*(?:region|regional)\b", x["title"], re.IGNORECASE)
+            or SPOTLIGHT_RE.search(x["title"])
         ),
         None,
     )
@@ -414,6 +443,8 @@ async def plonkit_clue(token: str, index: int):
         "location": tip["location"] or DEFAULT_LOCATION.get(category, "Anywhere"),
         "source": f"{s['page_url']}#{tip['step']}",
         "link": tip["link"],
+        "spotlight": tip["spotlight"],
+        "links": tip["links"],
         "zone": s["reg_from"] is not None and index >= s["reg_from"],
     }
 

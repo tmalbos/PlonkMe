@@ -34,8 +34,10 @@ const rect = (r) => r && { left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width:
  *  country are listed by tag, one tag becomes the region (shape tuned under "Customize"). The staged region then
  *  carries `stats.spread_km` from the server (average distance between the points of each polygon, shades ignored),
  *  which the editor uses to rate the frequency.
- *  `clue` = the clue being edited (its stored region is drawn when nothing new was picked). */
-export default function AreaPicker({ cc, value, current, onChange, stage, initialPicture, overlayEl, clue, loading, reserve, view, onView, projection }) {
+ *  `clue` = the clue being edited (its stored region is drawn when nothing new was picked).
+ *  `spots` = [{ lat, lng }] (spotlight import): opens in Draw with one point each, and `onNormal` (async) gives the way back to the
+ *  normal flow, where the clue's picture is read by the stain tool. */
+export default function AreaPicker({ cc, value, current, onChange, stage, initialPicture, overlayEl, clue, loading, reserve, view, onView, projection, spots, onNormal }) {
   const { t } = useI18n();
   const [pic, setPic] = useState(null);     // { url, token? } — the picture shown right away
   const [up, setUp] = useState(null);       // { token, map, ... } — the picture once the stain tool has it
@@ -56,7 +58,7 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
   const [mm, setMm] = useState(null);       // mapmaking export: { token, name, total, outside, tags }
   const [warn, setWarn] = useState(false);  // tried to leave out the last stain
   const warnTimer = useRef(null);
-  const [mode, setMode] = useState(clue?.shaded ? "draw" : "import"); // region source: import | draw
+  const [mode, setMode] = useState(clue?.shaded || spots?.length ? "draw" : "import"); // region source: import | draw
 
   const strip = (s) => String(s ?? "").trim().replace(/^"|"$/g, "");
 
@@ -306,11 +308,16 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
       <button key={k} type="button" aria-pressed={mode === k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); if (k !== "draw") onView?.(value?.token === staged.current ? stainLock.current : null); }}>{l}</button>)}
   </div>;
 
+  // Spotlight: back to the normal flow. The points go away and the picture (downloaded by `onNormal`) is read by the stain tool.
+  const normal = () => { setMode("import"); onChange(null); onView?.(null); onNormal(); };
+
   return <div className="ar">
     {mode === "draw"
       ? <div className="fp">
-          <div className="fp-head"><b>{t("country.edit.area.region")}</b>{toggle}</div>
-          <ShadeDraw cc={cc} staged={!!value} onResult={onChange} stored={clue?.polygons ?? null} startWith={startWith} storedView={view} onView={onView} projection={projection} />
+          <div className="fp-head"><b>{t("country.edit.area.region")}</b>
+            {spots?.length > 0 && onNormal && <button type="button" className="btn ghost" onClick={normal}>{t("country.edit.area.normalFlow")}</button>}
+            {toggle}</div>
+          <ShadeDraw cc={cc} staged={!!value} onResult={onChange} stored={clue?.polygons ?? null} startWith={startWith} storedView={view} onView={onView} projection={projection} spots={spots} />
         </div>
       : <FilePicker kind="geometry" label={t("country.edit.area.region")} hint={t("country.edit.area.hint")} accept={ACCEPT} value={value} current={current}
           onChange={onChange} stage={stageArea} onImage={takePicture} cc={cc} preview={note} inside={inside}

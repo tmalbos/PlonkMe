@@ -1,10 +1,13 @@
 import { useCallback, useRef, useState } from "react";
 import { api, errorText } from "../../../../lib/api.js";
 import { streetViewAvailable } from "../../../../lib/mapProviders.js";
+import { pointsOfLinks } from "../edit/draw/spots.js";
 import { useI18n } from "../../../../lib/i18n.jsx";
 
 /** "Import from Plonkit": one clue at a time; the text is instant, the image downloads on demand.
- *  `sections` = [{ step, title, index }] from the start call: the guide's sections and where each one begins. */
+ *  `sections` = [{ step, title, index }] from the start call: the guide's sections and where each one begins.
+ *  A clue of a "Spotlight" section is not downloaded: every Google Maps link it carries becomes a point (`imp.spots`),
+ *  until `leaveSpotlight` turns it into a normal clue (its picture is downloaded and read by the stain tool). */
 export function usePlonkitImport({ id, toast, reload, setForm }) {
   const { t } = useI18n();
   const [imp, setImp] = useState(null); // running import: { token, index, want, total, sections, clue, file, pending, err }
@@ -37,9 +40,33 @@ export function usePlonkitImport({ id, toast, reload, setForm }) {
       const d = await api(`/import/plonkit/${token}/${index}`);
       if (!mine()) return;
       const sv = !!d.link && streetViewAvailable();
+      if (d.spotlight && sv && d.links?.length) {
+        const spots = await pointsOfLinks(d.links);
+        if (!mine()) return;
+        if (spots.length) {
+          set({ index, clue: { ...d, scope: "reg", street_view_url: d.link }, spots, file: null, aspect: null, pending: false });
+          return;
+        }
+      }
       const needsImage = d.zone || !sv; // before the Regional sections the Street View link is enough
-      set({ index, clue: { ...d, scope: d.zone && sv ? "reg" : "nat", street_view_url: sv ? d.link : null }, file: null, aspect: null, pending: needsImage });
+      set({ index, clue: { ...d, spotlight: false, scope: d.zone && sv ? "reg" : "nat", street_view_url: sv ? d.link : null }, spots: null, file: null, aspect: null, pending: needsImage });
       if (!needsImage) return;
+      const file = await plonkitImage(token, index, (w, h) => { if (mine()) set({ aspect: [w, h] }); });
+      if (mine()) set({ file, pending: false });
+    } catch (e) {
+      if (mine()) set({ err: errorText(e), pending: false });
+    }
+  };
+
+  // "Not a spotlight": the clue goes on as a normal one, with its picture downloaded.
+  const leaveSpotlight = async () => {
+    const p = impRef.current;
+    if (!p?.clue?.spotlight) return;
+    const { token, index } = p;
+    const mine = () => impRef.current?.token === token && impRef.current.index === index;
+    const set = (patch) => { impRef.current = { ...impRef.current, ...patch }; setImp(impRef.current); };
+    set({ clue: { ...p.clue, spotlight: false }, spots: null, pending: true });
+    try {
       const file = await plonkitImage(token, index, (w, h) => { if (mine()) set({ aspect: [w, h] }); });
       if (mine()) set({ file, pending: false });
     } catch (e) {
@@ -84,5 +111,5 @@ export function usePlonkitImport({ id, toast, reload, setForm }) {
     skipItems.push({ key: `c-${c.index}`, label: c.title, category: c.category, go: () => skipTo(c) });
   }
 
-  return { imp, plonkitImage, startImport, advance, skipTo, stopImport, skipItems, loadImport, importSaved };
+  return { imp, plonkitImage, startImport, advance, skipTo, stopImport, skipItems, loadImport, importSaved, leaveSpotlight };
 }

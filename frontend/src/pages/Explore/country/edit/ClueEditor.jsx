@@ -36,7 +36,8 @@ const LinkIcon = () => <svg {...ico}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0
 /** `clue` set = editing that clue; otherwise adding a new one.
  *  `prefill` (import) = a new clue with its fields already filled in: { scope, info, general, location, source,
  *  image (a staged image), mediaText (a Street View link for the media slot), mediaError, areaFile (picture of the
- *  map for the region slot), progress }. `onSkip` adds a Skip button next to Save; `skipTo` ([{ key, label, go }])
+ *  map for the region slot), spots ([{ lat, lng }]: the region opens as one point each) with onNormal (gives the picture
+ *  back to the stain tool), progress }. `onSkip` adds a Skip button next to Save; `skipTo` ([{ key, label, go }])
  *  turns it into a split button (Skip | ▾) whose caret opens one "Skip to <label>" entry each (import: the guide's later sections).
  *  The top part has the same layout as the clue card (image left; tags, text and sentences right);
  *  everything else sits below it. The region of a regional photo is drawn ON the photo (like the card),
@@ -371,7 +372,8 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
             {t("country.edit.editor.colorByPrefix")}</label>}
           {/* A photo can't say which region it is: the region is mandatory in that case. It is drawn on the photo above. */}
           {showArea && <AreaPicker cc={cc} value={area.upload} current={areaCurrent} onChange={takeArea} stage={stageInput}
-            initialPicture={prefill?.areaFile} overlayEl={ovEl} clue={clue} loading={!!prefill?.pending} reserve={prefill?.aspect ?? (importRegion ? [16, 9] : undefined)} view={view} onView={setView} projection={projection} />}
+            initialPicture={prefill?.areaFile} overlayEl={ovEl} clue={clue} loading={!!prefill?.pending} reserve={prefill?.aspect ?? (importRegion ? [16, 9] : undefined)} view={view} onView={setView} projection={projection}
+            spots={prefill?.spots} onNormal={prefill?.onNormal} />}
           <RelationChips relations={relations} others={others} nameOf={nameOf} onRemove={removeRelation} onOpen={() => setPicking(true)} />
         </div>
         <div className="clue-body ed-body">

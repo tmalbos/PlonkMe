@@ -6,6 +6,7 @@ import { bboxOf, shadeFactor, shapes } from "../../map/geoDraw.js";
 import { MAX_SHADE } from "../../../../../lib/meta.js";
 import { discardStaged } from "../imageTools.js";
 import { markKnown, newGid, sendItems, swallowContextMenu, wire } from "./drawItems.js";
+import { SPOT_MID, SPOT_STEPS, readPoint, spotItem } from "./spots.js";
 import PaintedLayer, { Units } from "./PaintedLayer.jsx";
 import { setDrawBusy } from "./drawBusy.js";
 import { TileBackdrop, TilesIcon, WarpedBackdrop } from "./drawTiles.jsx";
@@ -24,6 +25,7 @@ const TOOLS = [
   ["paint", <svg key="p" {...ico}><path d="M18 3l3 3-9 9-3-3z" /><path d="M9 12c-3 0-4 2-4 4s-1 3-2 4c3 1 8 0 8-5" /></svg>],
   ["erase", <svg key="e" {...ico}><path d="M4 16l9-9 6 6-6 6H8z" /><path d="M8 20h12" /></svg>],
   ["route", <svg key="r" {...ico}><circle cx="6" cy="18" r="2" /><circle cx="18" cy="6" r="2" /><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6" /></svg>],
+  ["point", <svg key="pt" {...ico}><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>],
 ];
 
 const alpha = (shade) => 0.85 * shadeFactor(shade);
@@ -32,8 +34,10 @@ const alpha = (shade) => 0.85 * shadeFactor(shade);
  *  Shade 1 is the main tone, the next ones are lighter (= rarer). Fill = click a subdivision, paint = freeform strokes,
  *  Shift + wheel changes the shade. Nothing is named and nothing is clickable on the card, so there is no renaming or images.
  *  The drawing is built by the same endpoint as DrawMap, staged by the server with a `shade` per feature
- *  and handed to `onResult` (null when nothing is drawn). `staged` = a region was already staged when it opened. */
-export default function ShadeDraw({ cc, staged, onResult, stored, startWith, storedView, onView, projection }) {
+ *  and handed to `onResult` (null when nothing is drawn). `staged` = a region was already staged when it opened.
+ *  Point tool: a coordinate or a Google Maps / Street View link becomes a circle (a "point"). `spots` = [{ lat, lng }] opens with one
+ *  point each (spotlight import). Every point is listed under the map, where it can be selected and resized on its own. */
+export default function ShadeDraw({ cc, staged, onResult, stored, startWith, storedView, onView, projection, spots }) {
   const { t } = useI18n();
   const [base, setBase] = useState(null);
   const [err, setErr] = useState("");
@@ -52,6 +56,8 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
   const [tiles, setTiles] = useState(false); // show the real map behind the drawing
   const [mode, setMode] = useState("walking"); // route tool: how the route is travelled
   const [ends, setEnds] = useState([]); // route tool: the point(s) clicked so far, in map units
+  const [pointText, setPointText] = useState(""); // point tool: what was typed in the box
+  const [spotSel, setSpotSel] = useState(null); // id of the point selected in the list
   const lastRoute = useRef(null); // the stroke the last route made: while it is the last item, the brush size changes its width
   const routing = useRef(false);
   const [locked, setLocked] = useState(storedView ?? null);
@@ -134,6 +140,12 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
       .map(([slot, coordinates]) => ({ op: "shape", slot, gid: newGid(), geometry: { type: "MultiPolygon", coordinates } }));
     pristine.current = loaded; // it is already the staged region: nothing to send until it is edited
     setItems(loaded);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Spotlight import: every spot opens as a point of the middle size.
+  useEffect(() => {
+    if (stored || startWith?.geometries?.length || !spots?.length) return;
+    setItems(spots.map((p) => spotItem({ id: newGid(), lat: p.lat, lng: p.lng }, SPOT_MID, 0)));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -252,7 +264,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
   };
 
   useEffect(() => { if (tool !== "route") setEnds([]); }, [tool]);
-  const painting = tool !== "fill";
+  const painting = tool !== "fill" && tool !== "point";
 
   const toSvg = (e) => {
     const m = svg.current.getScreenCTM();
@@ -276,7 +288,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
 
   const down = (e) => {
     const alt = e.button === 1 || e.button === 2;
-    if (alt || ((tool === "fill" || tool === "route") && e.button === 0)) {
+    if (alt || ((tool === "fill" || tool === "route" || tool === "point") && e.button === 0)) {
       if (alt) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); swallowContextMenu(); }
       drag.current = { kind: "pan", x: e.clientX, y: e.clientY, v: view, moved: alt };
       panned.current = false;
@@ -360,6 +372,34 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
     setItems((it) => (it[it.length - 1] === r ? [...it.slice(0, -1), next] : it));
   };
 
+  const points = items.filter((it) => it.spot).map((it) => it.spot);
+  const cur = points.find((p) => p.id === spotSel) ?? points[0];
+  const curItem = cur && items.find((it) => it.spot?.id === cur.id);
+  const curD = useMemo(() => (proj && curItem ? shapes(curItem.geometry, proj.fwd, 3).polys : ""), [proj, curItem]);
+
+  // Centre the view on a point (keeping the zoom when it is already close enough to see it).
+  const focus = (p) => {
+    if (!proj) return;
+    const [x, y] = proj.fwd([p.lng, p.lat]);
+    const w = Math.min(view.w, W / 12);
+    setView(clampView({ w, x: x - w / 2, y: y - (w * proj.H) / W / 2 }, proj.H));
+  };
+  const select = (p) => { setSpotSel(p.id); focus(p); };
+  const resizeSpot = (id, v) => setItems((it) => it.map((i) => (i.spot?.id === id ? spotItem(i.spot, v, i.slot) : i)));
+  const removeSpot = (id) => setItems((it) => it.filter((i) => i.spot?.id !== id));
+  const addPoint = async (text) => {
+    if (!proj) return;
+    setErr("");
+    try {
+      const p = await readPoint(text);
+      if (!p) { setErr(t("country.edit.draw.pointInvalid")); return; }
+      const item = spotItem({ id: newGid(), lat: p.lat, lng: p.lng }, SPOT_MID, sel);
+      setItems((it) => [...it, item]);
+      select(item.spot);
+      setPointText("");
+    } catch (ex) { setErr(errorText(ex)); }
+  };
+
   const unit = (view.w / W) * size;
 
   return <>
@@ -379,6 +419,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
           <LockBox locked={locked} setLocked={setLocked} onView={onView} proj={proj} view={view} toSvg={toSvg} />
           {live && <path d={pathOf(live)} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={unit}
             stroke={tool === "erase" ? "#ff7357" : "#ffffff"} strokeOpacity=".5" style={{ pointerEvents: "none" }} />}
+          {curD && <path d={curD} fill="none" stroke="#ffffff" strokeWidth={(view.w / W) * 2} style={{ pointerEvents: "none" }} />}
           {tool === "route" && ends.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={(view.w / W) * 6} fill="#ffffff" stroke="#000000" strokeWidth={(view.w / W) * 1.5} style={{ pointerEvents: "none" }} />)}
         </svg>
       </> : err ? <p className="err">{err}</p> : <p className="muted">{t("country.edit.draw.loading")}</p>}
@@ -387,6 +428,10 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
       {TOOLS.filter(([k]) => k !== "route" || routeAvailable()).map(([k, icon]) => <button key={k} type="button" className="ed-tool" aria-pressed={tool === k} aria-label={t(`country.edit.draw.tools.${k}`)} title={t(`country.edit.draw.tools.${k}`)}
         onClick={() => setTool(k)}>{icon}</button>)}
       {painting && <input type="range" min="4" max="80" value={size} aria-label={t("country.edit.draw.brushSize")} title={t("country.edit.draw.brushSize")} onChange={(e) => resize(Number(e.target.value))} />}
+      {tool === "point" && <input type="text" className="dm-point" value={pointText} placeholder={t("country.edit.draw.pointPlaceholder")} aria-label={t("country.edit.draw.pointAria")}
+        onChange={(e) => setPointText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addPoint(pointText); } }}
+        onPaste={(e) => { const x = e.clipboardData.getData("text"); if (x.trim()) { e.preventDefault(); addPoint(x); } }} />}
       {tool === "route" && [["walking", "🚶"], ["driving", "🚗"]].map(([m, icon]) => <button key={m} type="button" className="ed-tool" aria-pressed={mode === m} aria-label={t(`country.edit.draw.routeMode.${m}`)} title={t(`country.edit.draw.routeMode.${m}`)}
         onClick={() => setMode(m)}>{icon}</button>)}
       <i className="ed-sep" />
@@ -405,6 +450,17 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
           onClick={() => setSel(s)}><i className="dm-sw" style={{ background: color, opacity: alpha(s) }} />{t("country.edit.draw.shade", { n: s + 1 })}</button>)}
       </div>
       <span className="muted">{t("country.edit.draw.shiftShade")}</span>
+    </div>}
+    {proj && cur && <div className="dm-cats dm-spots">
+      <div className="clue-chips" role="group" aria-label={t("country.edit.draw.spotsAria")}>
+        {points.map((p, i) => <button key={p.id} type="button" className={`fchip ${p.id === cur.id ? "on" : ""}`} aria-pressed={p.id === cur.id}
+          onClick={() => select(p)}>{t("country.edit.draw.spot", { n: i + 1 })}</button>)}
+      </div>
+      <div className="dm-spot-size">
+        <input type="range" min="0" max={SPOT_STEPS} value={cur.v} aria-label={t("country.edit.draw.spotSize")} title={t("country.edit.draw.spotSize")}
+          onChange={(e) => resizeSpot(cur.id, Number(e.target.value))} />
+        <button type="button" className="ed-tool" aria-label={t("country.edit.draw.spotRemove")} title={t("country.edit.draw.spotRemove")} onClick={() => removeSpot(cur.id)}>×</button>
+      </div>
     </div>}
   </>;
 }
