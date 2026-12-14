@@ -257,6 +257,7 @@ edit:
     pointPlaceholder: Pega coordenadas o un enlace de Street View
     pointAria: Coordenadas o enlace de Street View
     pointInvalid: Eso no es una coordenada ni un enlace de Google Maps.
+    pointOutside: Ese punto está fuera del país.
     spotsAria: Puntos
     spot: "Punto {n}"
     spotSize: Tamaño del punto
@@ -323,7 +324,7 @@ edit:
     areasIncluded: "{n} áreas incluidas"
     areasIncludedOf: "{n} de {total} áreas incluidas"
     pictureAlt: La imagen de la que se leen las áreas
-    normalFlow: ¿No es una pista spotlight? Usar su imagen
+    normalFlow: Usar imagen
   overlay:
     add: Añadir
     nameAria: "Superposición {n}"

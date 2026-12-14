@@ -315,7 +315,7 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
     {mode === "draw"
       ? <div className="fp">
           <div className="fp-head"><b>{t("country.edit.area.region")}</b>
-            {spots?.length > 0 && onNormal && <button type="button" className="btn ghost" onClick={normal}>{t("country.edit.area.normalFlow")}</button>}
+            {spots?.length > 0 && onNormal && <button type="button" className="btn ghost ar-normal" onClick={normal}>{t("country.edit.area.normalFlow")}</button>}
             {toggle}</div>
           <ShadeDraw cc={cc} staged={!!value} onResult={onChange} stored={clue?.polygons ?? null} startWith={startWith} storedView={view} onView={onView} projection={projection} spots={spots} />
         </div>

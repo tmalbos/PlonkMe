@@ -257,6 +257,7 @@ edit:
     pointPlaceholder: Paste coordinates or a Street View link
     pointAria: Coordinates or Street View link
     pointInvalid: That is not a coordinate or a Google Maps link.
+    pointOutside: That point is outside the country.
     spotsAria: Points
     spot: "Point {n}"
     spotSize: Size of the point
@@ -323,7 +324,7 @@ edit:
     areasIncluded: "{n} areas included"
     areasIncludedOf: "{n} of {total} areas included"
     pictureAlt: The picture the areas are read from
-    normalFlow: Not a spotlight clue? Use its picture instead
+    normalFlow: Use image
   overlay:
     add: Add
     nameAria: "Overlay {n}"

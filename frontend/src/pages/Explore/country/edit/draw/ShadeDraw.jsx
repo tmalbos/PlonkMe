@@ -6,7 +6,7 @@ import { bboxOf, shadeFactor, shapes } from "../../map/geoDraw.js";
 import { MAX_SHADE } from "../../../../../lib/meta.js";
 import { discardStaged } from "../imageTools.js";
 import { markKnown, newGid, sendItems, swallowContextMenu, wire } from "./drawItems.js";
-import { SPOT_MID, SPOT_STEPS, readPoint, spotItem } from "./spots.js";
+import { SPOT_MID, SPOT_STEPS, isInside, readPoint, spotItem } from "./spots.js";
 import PaintedLayer, { Units } from "./PaintedLayer.jsx";
 import { setDrawBusy } from "./drawBusy.js";
 import { TileBackdrop, TilesIcon, WarpedBackdrop } from "./drawTiles.jsx";
@@ -142,11 +142,15 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
     setItems(loaded);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Spotlight import: every spot opens as a point of the middle size.
+  // Spotlight import: every spot inside the country opens as a point of the middle size (the others are dropped).
+  const seeded = useRef(false);
   useEffect(() => {
+    if (seeded.current || !base) return;
+    seeded.current = true;
     if (stored || startWith?.geometries?.length || !spots?.length) return;
-    setItems(spots.map((p) => spotItem({ id: newGid(), lat: p.lat, lng: p.lng }, SPOT_MID, 0)));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const inside = spots.filter((p) => isInside(base, p.lng, p.lat));
+    if (inside.length) setItems(inside.map((p) => spotItem({ id: newGid(), lat: p.lat, lng: p.lng }, SPOT_MID, 0)));
+  }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!items.length) {
@@ -374,8 +378,6 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
 
   const points = items.filter((it) => it.spot).map((it) => it.spot);
   const cur = points.find((p) => p.id === spotSel) ?? points[0];
-  const curItem = cur && items.find((it) => it.spot?.id === cur.id);
-  const curD = useMemo(() => (proj && curItem ? shapes(curItem.geometry, proj.fwd, 3).polys : ""), [proj, curItem]);
 
   // Centre the view on a point (keeping the zoom when it is already close enough to see it).
   const focus = (p) => {
@@ -393,6 +395,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
     try {
       const p = await readPoint(text);
       if (!p) { setErr(t("country.edit.draw.pointInvalid")); return; }
+      if (!isInside(base, p.lng, p.lat)) { setErr(t("country.edit.draw.pointOutside")); return; }
       const item = spotItem({ id: newGid(), lat: p.lat, lng: p.lng }, SPOT_MID, sel);
       setItems((it) => [...it, item]);
       select(item.spot);
@@ -419,7 +422,6 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
           <LockBox locked={locked} setLocked={setLocked} onView={onView} proj={proj} view={view} toSvg={toSvg} />
           {live && <path d={pathOf(live)} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={unit}
             stroke={tool === "erase" ? "#ff7357" : "#ffffff"} strokeOpacity=".5" style={{ pointerEvents: "none" }} />}
-          {curD && <path d={curD} fill="none" stroke="#ffffff" strokeWidth={(view.w / W) * 2} style={{ pointerEvents: "none" }} />}
           {tool === "route" && ends.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={(view.w / W) * 6} fill="#ffffff" stroke="#000000" strokeWidth={(view.w / W) * 1.5} style={{ pointerEvents: "none" }} />)}
         </svg>
       </> : err ? <p className="err">{err}</p> : <p className="muted">{t("country.edit.draw.loading")}</p>}
