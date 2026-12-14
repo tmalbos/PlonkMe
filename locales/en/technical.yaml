@@ -28,11 +28,37 @@ modes:
 tabs:
   polygonizer: Polygonizer
   stain: Stain to polygons
+  coast: Coast tagger
 
 map:
   aria: Map with the features
   zoomIn: Zoom in
   zoomOut: Zoom out
+
+coast:
+  country: Country
+  pick: Pick a country
+  noCoast: no coast yet
+  open: Open
+  opening: Opening…
+  tag: Tag coast
+  erase: Erase
+  undo: Undo
+  redo: Redo
+  stats: "{tagged} edges tagged · {vertices} vertices · {rings} rings"
+  unmatched: "{n} points of the stored coast are not on the outline and were ignored."
+  legendOn: Coast
+  legendOff: Not coast
+  save: Save the coast
+  saving: Saving…
+  saved: "Saved: {n} coast lines, at every resolution."
+  fit: Fit
+  help:
+    clickClick: "Click a node, then another: everything between them (the shorter way round) is tagged. Alt on the second click takes the other way."
+    shiftDrag: "Shift + drag: every node inside the box."
+    ctrlClick: "Ctrl + click a node: its whole ring (an island, for example)."
+    cancel: "Click empty map, or press Esc, to cancel the first node."
+    keys: "T tag · E erase · F fit · Ctrl+Z undo · Ctrl+Y redo."
 
 export:
   geojson: GeoJSON

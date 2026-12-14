@@ -1,0 +1,7 @@
+.ct .tp-row select { flex: 1; min-width: 0; }
+.ct-band { position: absolute; z-index: 4; display: none; border: 1.5px solid #fff; background: #7fd4ff26; pointer-events: none; }
+.ct-legend { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; }
+.ct-sw { display: inline-block; width: 18px; height: 4px; border-radius: 2px; }
+.ct-sw.on { background: #7fd4ff; }
+.ct-sw.off { background: #ffb454; margin-left: 8px; }
+.ct-keys { margin: 0; padding-left: 18px; font-size: 12px; display: grid; gap: 4px; }

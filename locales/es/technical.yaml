@@ -28,11 +28,37 @@ modes:
 tabs:
   polygonizer: Poligonizador
   stain: Mancha a polígonos
+  coast: Marcar costa
 
 map:
   aria: Mapa con los elementos
   zoomIn: Acercar
   zoomOut: Alejar
+
+coast:
+  country: País
+  pick: Elige un país
+  noCoast: sin costa aún
+  open: Abrir
+  opening: Abriendo…
+  tag: Marcar costa
+  erase: Borrar
+  undo: Deshacer
+  redo: Rehacer
+  stats: "{tagged} tramos marcados · {vertices} vértices · {rings} anillos"
+  unmatched: "{n} puntos de la costa guardada no están en el contorno y se ignoraron."
+  legendOn: Costa
+  legendOff: No es costa
+  save: Guardar la costa
+  saving: Guardando…
+  saved: "Guardado: {n} líneas de costa, en todas las resoluciones."
+  fit: Encuadrar
+  help:
+    clickClick: "Haz clic en un nodo y luego en otro: se marca todo lo que hay entre ellos (por el camino más corto). Con Alt en el segundo clic, por el otro camino."
+    shiftDrag: "Mayús + arrastrar: todos los nodos dentro del recuadro."
+    ctrlClick: "Ctrl + clic en un nodo: todo su anillo (una isla, por ejemplo)."
+    cancel: "Clic en el mapa vacío, o Esc, cancela el primer nodo."
+    keys: "T marcar · E borrar · F encuadrar · Ctrl+Z deshacer · Ctrl+Y rehacer."
 
 export:
   geojson: GeoJSON

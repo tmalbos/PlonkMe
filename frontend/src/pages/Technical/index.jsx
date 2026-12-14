@@ -1,6 +1,7 @@
 import { navigate } from "../../lib/router.js";
 import { useI18n, useNamespace } from "../../lib/i18n.jsx";
 import AdminExtractor from "./AdminExtractor.jsx";
+import CoastTagger from "./CoastTagger.jsx";
 import Polygonizer from "./Polygonizer.jsx";
 import StainTool from "./StainTool.jsx";
 
@@ -9,6 +10,7 @@ const TOOLS = [
   { id: "polygonizer", label: "technical.tabs.polygonizer", Component: Polygonizer },
   { id: "stain", label: "technical.tabs.stain", Component: StainTool },
   { id: "admin", label: "technical.modes.admin", Component: AdminExtractor },
+  { id: "coast", label: "technical.tabs.coast", Component: CoastTagger },
 ];
 
 export default function Technical({ seg }) {

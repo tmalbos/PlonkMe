@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from src.api.routers import (
     analysis,
+    coast_tagger,
     history,
     i18n,
     osm_extract,
@@ -72,6 +73,7 @@ for router_module in (
     technical,
     pbf_admin,
     osm_extract,
+    coast_tagger,
     stain,
     plonkit_import,
 ):
