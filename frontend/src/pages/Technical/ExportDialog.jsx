@@ -28,7 +28,7 @@ export default function ExportDialog({ ds, levels, selected, onClose, onExport }
   const [clean, setClean] = useState(true);
   const [chosen, setChosen] = useState({}); // ADM number -> "L:<osm level>" | "F:<file id>" | ""
   const [files, setFiles] = useState([]);
-  const [uploading, setUploading] = useState(0);
+  const [uploading, setUploading] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const input = useRef(null);
@@ -58,7 +58,7 @@ export default function ExportDialog({ ds, levels, selected, onClose, onExport }
       const f = await r.json();
       setFiles((l) => [...l, f]);
       setChosen((c) => ({ ...c, [k]: `F:${f.id}` }));
-    } catch (e) { setErr(e.message); } finally { setUploading(0); }
+    } catch (e) { setErr(e.message); } finally { setUploading(null); }
   };
 
   const submit = async () => {
@@ -119,7 +119,7 @@ export default function ExportDialog({ ds, levels, selected, onClose, onExport }
       {err && <ErrorBox message={err} />}
       <div className="confirm-actions">
         <button type="button" className="btn ghost" disabled={busy} onClick={onClose}>{t("common.actions.cancel")}</button>
-        <button type="button" className="btn" disabled={busy || uploading > 0 || !(name ?? "x").trim()} onClick={submit}>{busy ? t("technical.shared.building") : t("technical.shared.export")}</button>
+        <button type="button" className="btn" disabled={busy || uploading !== null || !(name ?? "x").trim()} onClick={submit}>{busy ? t("technical.shared.building") : t("technical.shared.export")}</button>
       </div>
     </div>
   </div>;
