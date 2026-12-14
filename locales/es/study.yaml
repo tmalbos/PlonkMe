@@ -50,6 +50,30 @@ scripts:
     initial: Inicial
     medial: Medial
     final: Final
+  el:
+    name: Griego
+    script: Alfabeto griego
+    difficulty: Muy fácil
+    lead: Nombres de localidades de Grecia y Chipre, escritos en griego. Escribí cómo se transliteran.
+    refLead: Letras del alfabeto griego y su transliteración (esquema basado en ELOT 743; los acentos no se escriben).
+    extraTitle: Combinaciones
+    avAf: av / af según la letra que sigue
+    evEf: ev / ef según la letra que sigue
+    mp: b al inicio, mp en el medio
+    accent: igual que sin acento
+  ru:
+    name: Ruso
+    script: Alfabeto cirílico
+    difficulty: Muy fácil
+    lead: Nombres de localidades de Rusia, escritos en cirílico. Escribí cómo se transliteran.
+    refLead: Letras del alfabeto cirílico ruso y su transliteración (esquema simplificado tipo BGN/PCGN).
+    omitted: no se escribe
+  ka:
+    name: Georgiano
+    script: Alfabeto mjedruli
+    difficulty: Fácil
+    lead: Nombres de localidades de Georgia, escritos en el alfabeto mjedruli. Escribí cómo se transliteran.
+    refLead: Letras del alfabeto georgiano y su transliteración (Sistema Nacional de Georgia, 2002). No tiene mayúsculas ni signos diacríticos.
   summary:
     heading: Se acabó el tiempo
     accuracy: precisión

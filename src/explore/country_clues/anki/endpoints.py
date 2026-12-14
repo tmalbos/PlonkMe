@@ -98,19 +98,26 @@ async def _card(
     )
     country = row["name"] if row else cc
     cat = next((tag for tag in clue.get("tags", []) if tag in GENERAL_TAGS), "")
-    cat_label = await t(f"anki.tags.{cat.lower()}") if cat else ""
-    c_tag, k_tag = (re.sub(r"\s+", "_", x.strip()) for x in (country, cat_label or cat or "clue"))
+    cat_text = await t(f"anki.tags.{cat.lower()}") if cat else ""
+    key = f"geo.countries.{cc}"
+    country_text = await t(key)
+    if country_text == key:
+        country_text = country
+    c_tag, k_tag = (
+        re.sub(r"\s+", "_", x.strip()) for x in (country_text, cat_text.capitalize() or "Clue")
+    )
+    scope = await t("anki.tagParts.regional" if reg else "anki.tagParts.national")
     tags = [
-        f"Country::{c_tag}::{'Regional' if reg else 'National'}::{k_tag}",
-        f"Scope::{'Regional' if reg else 'National'}",
-        f"Category::{k_tag}",
+        f"{await t('anki.tagParts.country')}::{c_tag}::{scope}::{k_tag}",
+        f"{await t('anki.tagParts.scope')}::{scope}",
+        f"{await t('anki.tagParts.category')}::{k_tag}",
     ]
     stem = _stem(cc, reg, cat, clue)
     if reg:
         return await run_in_threadpool(
             regional_card,
             cc,
-            country,
+            country_text,
             tags,
             clue,
             get_ctx(request).local_geo,
@@ -119,12 +126,12 @@ async def _card(
             areas or Areas(),
             stem,
         )
-    what = cat_label
+    what = cat_text
     kind = "national_inverse" if invert else "national_question"
     if not what:
         kind += "_generic"
-    question = await t(f"anki.{kind}", what=what, country=country)
-    return national_card(cc, country, tags, clue, invert, question, stem)
+    question = await t(f"anki.{kind}", what=what, country=country_text)
+    return national_card(cc, country_text, tags, clue, invert, question, stem)
 
 
 @router.get("/anki/decks")

@@ -50,6 +50,30 @@ scripts:
     initial: Initial
     medial: Medial
     final: Final
+  el:
+    name: Greek
+    script: Greek alphabet
+    difficulty: Very easy
+    lead: Place names from Greece and Cyprus, written in Greek. Type how they are transliterated.
+    refLead: Letters of the Greek alphabet and their transliteration (ELOT 743 scheme; accents are not written).
+    extraTitle: Combinations
+    avAf: av / af depending on the next letter
+    evEf: ev / ef depending on the next letter
+    mp: b at the start, mp in the middle
+    accent: same as without the accent
+  ru:
+    name: Russian
+    script: Cyrillic alphabet
+    difficulty: Very easy
+    lead: Place names from Russia, written in Cyrillic. Type how they are transliterated.
+    refLead: Letters of the Russian Cyrillic alphabet and their transliteration (simplified BGN/PCGN-style scheme).
+    omitted: not written
+  ka:
+    name: Georgian
+    script: Mkhedruli alphabet
+    difficulty: Easy
+    lead: Place names from Georgia, written in the mkhedruli alphabet. Type how they are transliterated.
+    refLead: Letters of the Georgian alphabet and their transliteration (National System of Georgia, 2002). It has no capitals or diacritics.
   summary:
     heading: Time's up
     accuracy: accuracy

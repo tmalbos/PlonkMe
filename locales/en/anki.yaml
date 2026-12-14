@@ -63,3 +63,10 @@ tags:
   camera generation: camera generation
   camera: camera
   coverage: coverage
+
+tagParts:
+  country: Country
+  scope: Scope
+  category: Category
+  national: National
+  regional: Regional

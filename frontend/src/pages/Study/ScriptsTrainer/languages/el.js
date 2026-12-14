@@ -48,16 +48,16 @@ function transliterate(text) {
 
 export default {
   id: "el",
-  name: "Griego",
-  script: "Alfabeto griego",
+  nameKey: "study.scripts.el.name",
+  scriptKey: "study.scripts.el.script",
   native: "Ελληνικά",
   dir: "ltr",
   fontFamily: '"Noto Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif',
   wordSize: "clamp(2.6rem, 10vw, 5rem)",
-  difficulty: { label: "Muy fácil", level: "muy-facil" },
+  difficulty: { labelKey: "study.scripts.el.difficulty", level: "muy-facil" },
 
-  lead: "Nombres de localidades de Grecia y Chipre, escritos en griego. Escribí cómo se transliteran.",
-  refLead: "Letras del alfabeto griego y su transliteración (esquema basado en ELOT 743; los acentos no se escriben).",
+  leadKey: "study.scripts.el.lead",
+  refLeadKey: "study.scripts.el.refLead",
 
   countries: ["GR", "CY"],
   letterRe: /[\u0370-\u03ff]/,
@@ -70,13 +70,13 @@ export default {
     ["Τ τ","t"],["Υ υ","y"],["Φ φ","f"],["Χ χ","ch"],["Ψ ψ","ps"],["Ω ω","o"]
   ],
 
-  extraTitle: "Combinaciones",
+  extraTitleKey: "study.scripts.el.extraTitle",
   extra: [
     ["ου","ou"],
-    ["αυ","av / af según la letra que sigue"],
-    ["ευ","ev / ef según la letra que sigue"],
-    ["μπ","b al inicio, mp en el medio"],
+    ["αυ","study.scripts.el.avAf"],
+    ["ευ","study.scripts.el.evEf"],
+    ["μπ","study.scripts.el.mp"],
     ["γγ","ng"],["γξ","nx"],["γχ","nch"],
-    ["ά έ ή ί ό ύ ώ","igual que sin acento"]
+    ["ά έ ή ί ό ύ ώ","study.scripts.el.accent"]
   ]
 };

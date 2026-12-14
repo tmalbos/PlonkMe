@@ -28,16 +28,16 @@ function normalizeAnswer(s) {
 
 export default {
   id: "ka",
-  name: "Georgiano",
-  script: "Alfabeto mjedruli",
+  nameKey: "study.scripts.ka.name",
+  scriptKey: "study.scripts.ka.script",
   native: "ქართული",
   dir: "ltr",
   fontFamily: '"Noto Sans Georgian", "Sylfaen", "Noto Sans", "Segoe UI", sans-serif',
   wordSize: "clamp(2.6rem, 10vw, 5rem)",
-  difficulty: { label: "Fácil", level: "facil" },
+  difficulty: { labelKey: "study.scripts.ka.difficulty", level: "facil" },
 
-  lead: "Nombres de localidades de Georgia, escritos en el alfabeto mjedruli. Escribí cómo se transliteran.",
-  refLead: "Letras del alfabeto georgiano y su transliteración (Sistema Nacional de Georgia, 2002). No tiene mayúsculas ni signos diacríticos.",
+  leadKey: "study.scripts.ka.lead",
+  refLeadKey: "study.scripts.ka.refLead",
 
   countries: ["GE"],
   letterRe: /[\u10a0-\u10ff]/,

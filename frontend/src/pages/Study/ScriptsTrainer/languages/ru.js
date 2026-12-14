@@ -17,16 +17,16 @@ function transliterate(text) {
 
 export default {
   id: "ru",
-  name: "Ruso",
-  script: "Alfabeto cirílico",
+  nameKey: "study.scripts.ru.name",
+  scriptKey: "study.scripts.ru.script",
   native: "Русский",
   dir: "ltr",
   fontFamily: '"Noto Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif',
   wordSize: "clamp(2.6rem, 10vw, 5rem)",
-  difficulty: { label: "Muy fácil", level: "muy-facil" },
+  difficulty: { labelKey: "study.scripts.ru.difficulty", level: "muy-facil" },
 
-  lead: "Nombres de localidades de Rusia, escritos en cirílico. Escribí cómo se transliteran.",
-  refLead: "Letras del alfabeto cirílico ruso y su transliteración (esquema simplificado tipo BGN/PCGN).",
+  leadKey: "study.scripts.ru.lead",
+  refLeadKey: "study.scripts.ru.refLead",
 
   // Archivos necesarios: RU.txt (grande, se lee en streaming) y BG.txt
   countries: ["BG", "RU"],
