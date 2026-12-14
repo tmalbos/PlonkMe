@@ -2,10 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "../../lib/api.js";
 import { num, time, tone } from "../../lib/format.js";
 import { useI18n, useNamespace } from "../../lib/i18n.jsx";
-import { AreaInfo } from "../Explore/country/ClueCard.jsx";
-import ClueMap from "../Explore/country/map/ClueMap.jsx";
+import { AreaInfo, Media } from "../Explore/country/ClueCard.jsx";
 import { useCountries } from "../Explore/country/countries.js";
-import { fileUrl } from "../Explore/country/url.js";
 import RichText from "../Explore/country/richText.jsx";
 import GradeIcon from "./GradeIcon.jsx";
 import RoundMap from "./RoundMap.jsx";
@@ -53,20 +51,9 @@ function ClueItem({ c }) {
   const { idOf } = useCountries();
   const [pick, setPick] = useState(null); // the area of a map-only clue that was clicked
   const pickArea = (a) => setPick((p) => (p?.name === a.name ? null : a)); // click again to close
-  const region = c.svg || c.overlay;
-  let media = null;
-  if (c.image) {
-    media = <div className="rr-clue-media">
-      <img src={fileUrl(c.cc, c.image)} alt="" loading="lazy" />
-      {region && <div className="rr-clue-ov"><img src={fileUrl(c.cc, region)} alt="" /></div>}
-    </div>;
-  } else if (c.svg) {
-    media = <div className="rr-clue-media"><img src={fileUrl(c.cc, c.svg)} alt="" loading="lazy" /></div>;
-  } else if (c.overlay || c.polygons || c.lines || c.points || c.csv) {
-    media = <div className="rr-clue-media map"><ClueMap cc={idOf(c.cc)} clue={c} onArea={pickArea} selected={pick?.name} /></div>;
-  }
+  const hasMedia = c.image || c.svg || (c.scope === "reg" && (c.overlay || c.polygons || c.lines || c.points || c.csv));
   return <li>
-    {media}
+    {hasMedia && <Media cc={idOf(c.cc)} clue={c} onArea={pickArea} selected={pick?.name} />}
     <div className="rr-act-info">
       {c.note && <b className="rr-act-note">{c.note}</b>}
       <RichText text={c.info} />

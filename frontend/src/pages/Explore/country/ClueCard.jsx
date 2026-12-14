@@ -13,6 +13,7 @@ import { useCountries } from "./countries.js";
 import { relsOf, uniq } from "./relations.js";
 import { fileUrl, hostOf } from "./url.js";
 import { photoFit, useBoxHeight } from "./map/overlayFit.js";
+import "./clues.css";
 import "./blur.css";
 import "./editor.css";
 import "./relations.css";
@@ -50,7 +51,7 @@ export function AreaInfo({ pick }) {
 // An SVG stands for the region itself: alone it is the whole card picture, next to a photo it is the overlay.
 // `clue.max_height` (px) caps the image: it keeps its proportions, so a tall image just gets narrower.
 // If the regional map is taller than that cap, the photo box grows to fit the map and the image stays centred in it.
-function Media({ cc, clue, children, onArea, selected }) {
+export function Media({ cc, clue, children, onArea, selected }) {
   const { t } = useI18n();
   const isReg = clue.scope === "reg";
   const hasSvg = !!clue.svg;

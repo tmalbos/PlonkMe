@@ -299,19 +299,21 @@ const ClueImage = forwardRef(function ClueImage({ current, blur, onBlur, maxH, o
     {has ? <div className={`clue-media ed-media ${over ? "over" : ""} ${limited ? "limited" : ""} ${mode === "crop" ? "cropping" : ""}`}
         style={limited ? { "--mh": `${maxH}px` } : undefined} {...dropProps}>
       {custom ? preview : <div className="clue-photo" style={photoFit(ovH)}>
-        <img ref={img} src={displayUrl} alt={t("country.edit.image.alt")} draggable={false} className={blur && mode === "view" ? "clue-blur" : undefined} style={reserve ? { aspectRatio: `auto ${reserve[0]} / ${reserve[1]}` } : undefined} />
+        <div className="clue-pic">
+          <img ref={img} src={displayUrl} alt={t("country.edit.image.alt")} draggable={false} className={blur && mode === "view" ? "clue-blur" : undefined} style={reserve ? { aspectRatio: `auto ${reserve[0]} / ${reserve[1]}` } : undefined} />
+          {mode === "crop" && crop && <div className="ed-crop" ref={overlay}
+            onPointerDown={cropDown} onPointerMove={cropMove} onPointerUp={cropUp} onPointerCancel={cropUp}>
+            <div className="ed-sel" style={{ left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.w * 100}%`, height: `${crop.h * 100}%` }}
+              onDoubleClick={confirmCrop}>
+              {HANDLES.map(([id, x, y, cursor]) =>
+                <i key={id} className="ed-h" style={{ left: `${x * 100}%`, top: `${y * 100}%`, cursor }} />)}
+            </div>
+          </div>}
+        </div>
         {regionSlot && mode === "view" && <div className="clue-ov live" ref={setOv} />}
       </div>}
       {badges}
       {busy && <div className="ed-busy"><StatusIcon kind="wait" /></div>}
-      {!custom && mode === "crop" && crop && <div className="ed-crop" ref={overlay}
-        onPointerDown={cropDown} onPointerMove={cropMove} onPointerUp={cropUp} onPointerCancel={cropUp}>
-        <div className="ed-sel" style={{ left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.w * 100}%`, height: `${crop.h * 100}%` }}
-          onDoubleClick={confirmCrop}>
-          {HANDLES.map(([id, x, y, cursor]) =>
-            <i key={id} className="ed-h" style={{ left: `${x * 100}%`, top: `${y * 100}%`, cursor }} />)}
-        </div>
-      </div>}
       {!custom && mode === "view" && !busy && <>
         {hh != null && <span className="ed-hval">{hh} px</span>}
         <div className={`ed-hh ${limited ? "set" : ""} ${hh != null ? "on" : ""}`} role="slider" tabIndex={0} aria-orientation="vertical"

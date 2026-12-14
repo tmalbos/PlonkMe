@@ -1,16 +1,21 @@
 /* ── Height limit (card + editor). The image keeps its proportions: a taller-than-wide image just gets narrower. ── */
-.clue-media.limited:not(.cropping) { width: 100%; max-width: 100%; margin-inline: 0; }
+.clue-media.limited { width: 100%; max-width: 100%; margin-inline: 0; }
 /* The photo box spans the whole card (the image itself stays centred), so the regional map overlay
    sits on the card's right edge instead of the middle when a height-limited image is narrower.
    When the regional map is taller than the image, JS gives the photo box a min-height and flex-centres the image
    (see photoFit in overlayFit.js), so the extra room is split above and below it. */
-.clue-media.limited:not(.cropping) .clue-photo { width: 100%; max-width: 100%; border-radius: 8px; overflow: hidden; }
+.clue-media.limited .clue-photo { width: 100%; max-width: 100%; border-radius: 8px; overflow: hidden; }
 /* Height is set explicitly (rather than capped with max-height): with `width: auto` + only a max-height,
    an image smaller than its column stays at its intrinsic width, so every limit above its natural
    height renders identically ("normal" or "really small", nothing in between). */
-.clue-media.limited:not(.cropping) > img,
-.clue-media.limited:not(.cropping) .clue-photo > img { height: var(--mh); width: auto; max-width: 100%; object-fit: contain; margin-inline: auto; }
-.clue-media.limited:not(.cropping) > img { margin-inline: auto; border-radius: 8px; }
+.clue-media.limited > img,
+.clue-media.limited .clue-photo > img,
+.clue-media.limited .clue-pic > img { height: var(--mh); width: auto; max-width: 100%; object-fit: contain; margin-inline: auto; }
+.clue-media.limited > img { margin-inline: auto; border-radius: 8px; }
+
+/* The image and its crop box share one wrapper, so the crop box always matches the image (full width, or height-limited and centred). */
+.clue-pic { position: relative; width: 100%; }
+.clue-media.limited .clue-pic { width: fit-content; max-width: 100%; margin-inline: auto; }
 
 /* Editor: the map overlay on the photo is live (its stains can be clicked), only the stains take the mouse. */
 .clue-ov.live { pointer-events: none; }

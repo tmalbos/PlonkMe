@@ -7,11 +7,7 @@
 .rr-act-clues { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
 /* Same proportions as a clue on the Explore page: media up to 560px on the left, text on the right. */
 .rr-act-clues li { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 24px; align-items: start; }
-.rr-act-clues li:not(:has(.rr-clue-media)) { grid-template-columns: minmax(0, 1fr); }
-.rr-clue-media { position: relative; background: var(--paper); border-radius: 8px; overflow: hidden; }
-.rr-clue-media img { display: block; width: 100%; height: auto; }
-.rr-clue-media.map { padding: 14px; }
-.rr-clue-ov { position: absolute; right: 8px; bottom: 8px; width: 38%; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); pointer-events: none; }
+.rr-act-clues li:not(:has(.clue-media)) { grid-template-columns: minmax(0, 1fr); }
 .rr-act-info { font-size: 18px; line-height: 1.45; overflow-wrap: anywhere; }
 .rr-act-note { display: block; margin-bottom: 6px; color: var(--sea-hi); }
 @media (max-width: 900px) { .rr-act-clues li { grid-template-columns: 1fr; } }
