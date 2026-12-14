@@ -156,7 +156,6 @@ async def get_map(request: Request):
         "provider": provider,
         "google_key": bool(mp.google_key()),
         "street_view": mp.photos_available(),
-        "route": mp.routes_available(),
         "tile_template": None,
         "error": "",
     }

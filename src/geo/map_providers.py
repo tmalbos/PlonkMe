@@ -9,8 +9,7 @@ Anything else is a local plug-in: a module in src/private/ that defines
     PROVIDER = {"id": "...", "label": "...", "photo": async (client, lat, lng, heading, pitch, fov) -> bytes}
 
 `fov` is the vertical field of view in degrees. A plug-in raises NoCoverageError when there is no
-imagery. A plug-in may also define "route": async (client, lat1, lng1, lat2, lng2, mode) -> [(lat, lng), ...]
-(mode is "walking" or "driving"; it raises NoRouteError when there is no route). src/private/ does not exist in the public repo; then there are simply no plug-ins.
+imagery. src/private/ does not exist in the public repo; then there are simply no plug-ins.
 """
 
 import importlib
@@ -43,21 +42,8 @@ class NoCoverageError(Exception):
     """The provider has no imagery at that spot."""
 
 
-class NoRouteError(Exception):
-    """The provider found no route between the two points."""
-
-
-class RouteUnavailableError(Exception):
-    """The selected provider can't make routes."""
-
-
 class PhotoUnavailableError(Exception):
     """The selected provider can't make photos (no key, or it doesn't do photos)."""
-
-
-RouteFetch = Callable[
-    [httpx.AsyncClient, float, float, float, float, str], Awaitable[list[tuple[float, float]]]
-]
 
 
 @dataclass(frozen=True)
@@ -65,7 +51,6 @@ class LocalProvider:
     id: str
     label: str
     photo: PhotoFetch
-    route: RouteFetch | None = None
 
 
 # ── local plug-ins ─────────────────────────────────────────────────────────
@@ -86,9 +71,7 @@ def _discover() -> dict[str, LocalProvider]:
             mod = importlib.import_module(f"src.private.{info.name}")
             p = getattr(mod, "PROVIDER", None)
             if p:
-                found[p["id"]] = LocalProvider(
-                    p["id"], p.get("label", p["id"]), p["photo"], p.get("route")
-                )
+                found[p["id"]] = LocalProvider(p["id"], p.get("label", p["id"]), p["photo"])
         except Exception:
             logger.exception("Could not load local provider %s", info.name)
     return found
@@ -117,11 +100,6 @@ def photos_available() -> bool:
     if choice == "google":
         return bool(google_key())
     return choice in local_providers()
-
-
-def routes_available() -> bool:
-    local = local_providers().get(selected())
-    return bool(local and local.route)
 
 
 # ── Google (official, user's key) ──────────────────────────────────────────
@@ -206,13 +184,3 @@ async def fetch_photo(
     if local is None:
         raise PhotoUnavailableError
     return await local.photo(client, lat, lng, heading, pitch, fov, pano)
-
-
-async def fetch_route(
-    client: httpx.AsyncClient, lat1: float, lng1: float, lat2: float, lng2: float, mode: str
-) -> list[tuple[float, float]]:
-    """The route between two points from the selected provider, as (lat, lng) points."""
-    local = local_providers().get(selected())
-    if local is None or local.route is None:
-        raise RouteUnavailableError
-    return await local.route(client, lat1, lng1, lat2, lng2, mode)

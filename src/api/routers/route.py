@@ -1,8 +1,4 @@
-"""route.py — A walking or driving route between two points, from the selected map source.
-
-With a source that can't make routes (see src/geo/map_providers.py), every request answers 404 and
-the UI hides the route tool.
-"""
+"""route.py — A walking or driving route between two points (see src/geo/routing.py)."""
 
 import logging
 from typing import Annotated, Literal
@@ -10,7 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from src.api.deps import get_ctx
-from src.geo import map_providers as mp
+from src.geo import routing
 
 logger = logging.getLogger("uvicorn.error")
 router = APIRouter()
@@ -30,12 +26,10 @@ async def get_route(
     if client is None:
         raise HTTPException(503, "The app is still starting. Try again in a moment.")
     try:
-        points = await mp.fetch_route(client, lat1, lng1, lat2, lng2, mode)
-    except mp.RouteUnavailableError as e:
-        raise HTTPException(404, "Routes aren't available with the selected map source.") from e
-    except mp.NoRouteError as e:
+        points = await routing.fetch_route(client, lat1, lng1, lat2, lng2, mode)
+    except routing.NoRouteError as e:
         raise HTTPException(404, "No route found between those two points.") from e
     except Exception as e:
         logger.exception("Route failed for %s,%s -> %s,%s", lat1, lng1, lat2, lng2)
         raise HTTPException(502, "Could not fetch the route.") from e
-    return {"points": [[lng, lat] for lat, lng in points]}
+    return {"points": points}

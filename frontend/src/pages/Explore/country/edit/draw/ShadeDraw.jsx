@@ -11,7 +11,6 @@ import PaintedLayer, { Units } from "./PaintedLayer.jsx";
 import { setDrawBusy } from "./drawBusy.js";
 import { TileBackdrop, TilesIcon, WarpedBackdrop } from "./drawTiles.jsx";
 import { makeProjection } from "../../map/projections.js";
-import { routeAvailable } from "../../../../../lib/mapProviders.js";
 import { clampView, pathOf, W, zoomView } from "./view.js";
 import LockBox, { lockView } from "./LockBox.jsx";
 import "./draw.css";
@@ -427,7 +426,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
       </> : err ? <p className="err">{err}</p> : <p className="muted">{t("country.edit.draw.loading")}</p>}
     </div>
     <div className="ed-tools dm-tools" role="toolbar" aria-label={t("country.edit.draw.toolsAria")}>
-      {TOOLS.filter(([k]) => k !== "route" || routeAvailable()).map(([k, icon]) => <button key={k} type="button" className="ed-tool" aria-pressed={tool === k} aria-label={t(`country.edit.draw.tools.${k}`)} title={t(`country.edit.draw.tools.${k}`)}
+      {TOOLS.map(([k, icon]) => <button key={k} type="button" className="ed-tool" aria-pressed={tool === k} aria-label={t(`country.edit.draw.tools.${k}`)} title={t(`country.edit.draw.tools.${k}`)}
         onClick={() => setTool(k)}>{icon}</button>)}
       {painting && <input type="range" min="4" max="80" value={size} aria-label={t("country.edit.draw.brushSize")} title={t("country.edit.draw.brushSize")} onChange={(e) => resize(Number(e.target.value))} />}
       {tool === "point" && <input type="text" className="dm-point" value={pointText} placeholder={t("country.edit.draw.pointPlaceholder")} aria-label={t("country.edit.draw.pointAria")}
