@@ -507,17 +507,19 @@ def _split_rings(ways: np.ndarray) -> dict | None:
     }
 
 
-def _coast_bundle(path: Path) -> dict:
+def _coast_bundle(path: Path, centre: float | None = None) -> dict:
     """The coastlines of a geometry file, read and sorted once and kept (the last MAX_COAST_FILES files).
     Caller holds _LAND.
     """
-    key = f"{path.resolve()}|{path.stat().st_mtime_ns}"
+    key = f"{path.resolve()}|{path.stat().st_mtime_ns}|{centre}"
     hit = _COAST.get(key)
     if hit is not None:
         _COAST.move_to_end(key)
         return hit
     t0 = time.perf_counter()
     ways, ids = _read_coast(path)
+    if centre is not None and len(ways):
+        ways = _recentre_lines(ways, centre)
     t1 = time.perf_counter()
     rings = _split_rings(ways) if len(ways) else None
     t2 = time.perf_counter()
@@ -715,6 +717,66 @@ def _geo_data(ds: dict, path: Path) -> dict:
     return hit
 
 
+def _unwrap(xy: np.ndarray, owner: np.ndarray, centre: float) -> np.ndarray:
+    """Longitudes of every line made continuous across the antimeridian (179.9 -> -179.9 becomes 179.9 -> 180.1), then
+    each whole line moved by 360 degree turns to sit within 180 degrees of `centre`. `owner` = line index per point.
+    """
+    x = xy[:, 0].copy()
+    same = owner[1:] == owner[:-1]
+    step = np.where(same, -360.0 * np.round(np.diff(x) / 360.0), 0.0)
+    shift = np.concatenate(([0.0], np.cumsum(step)))
+    starts = np.flatnonzero(np.concatenate(([True], ~same)))
+    counts = np.diff(np.append(starts, len(x)))
+    x += shift - np.repeat(shift[starts], counts)
+    mean = np.add.reduceat(x, starts) / counts
+    x += np.repeat(360.0 * np.round((centre - mean) / 360.0), counts)
+    out = xy.copy()
+    out[:, 0] = x
+    return out
+
+
+def _crossing_centre(rel: dict, ways: dict[int, np.ndarray]) -> float | None:
+    """Middle longitude of a relation that crosses the antimeridian (a way jumps from ~180 to ~-180, or the ways
+    reach both +180 and -180), else None.
+    """
+    parts = [ways[i] for i in (*rel["outer"], *rel["inner"]) if i in ways]
+    if not parts:
+        return None
+    x = np.concatenate([p[:, 0] for p in parts])
+    jump = any(len(p) > 1 and np.abs(np.diff(p[:, 0])).max() > 180 for p in parts)
+    if not jump and not (x.max() >= 179.9999 and x.min() <= -179.9999):
+        return None
+    a = np.radians(x)
+    return float(round(math.degrees(math.atan2(np.sin(a).mean(), np.cos(a).mean()))))
+
+
+def _recentre_lines(arr: np.ndarray, centre: float) -> np.ndarray:
+    xy, owner = shapely.get_coordinates(arr, return_index=True)
+    return shapely.linestrings(_unwrap(xy, owner, centre), indices=owner)
+
+
+def _recentred(geo: dict, centre: float) -> dict:
+    """`geo` (see _geo_data) with the longitudes of a country that crosses the antimeridian made continuous: the part
+    past the line keeps counting up (Russia reaches ~190). Kept on `geo`, so it is computed once per country file.
+    """
+    hit = geo.get("centred")
+    if hit is None or hit["centre"] != centre:
+        ids = list(geo["ways"])
+        sizes = [len(geo["ways"][i]) for i in ids]
+        xy = np.vstack([geo["ways"][i] for i in ids])
+        out = _unwrap(xy, np.repeat(np.arange(len(ids)), sizes), centre)
+        ways = dict(zip(ids, np.split(out, np.cumsum(sizes)[:-1]), strict=True))
+        boxes = {
+            i: (w[:, 0].min(), w[:, 1].min(), w[:, 0].max(), w[:, 1].max()) for i, w in ways.items()
+        }
+        nodes = {
+            i: {**v, "lon": v["lon"] + 360.0 * round((centre - v["lon"]) / 360.0)}
+            for i, v in geo["nodes"].items()
+        }
+        hit = geo["centred"] = {"centre": centre, "ways": ways, "nodes": nodes, "boxes": boxes}
+    return hit
+
+
 def _descendants(rels: dict[int, dict], root: int) -> set[int]:
     """The relation and every relation reachable through its sub-area members."""
     seen = {root}
@@ -742,6 +804,10 @@ def _extract(ds: dict, country: str) -> dict:
     # Only this country is built: its own boundary first, then its sub-areas and every boundary that lies inside it.
     # When the country's own boundary is incomplete in the file, everything is built (as before).
     cid = int(country) if country.isdigit() else None
+    centre = _crossing_centre(rels[cid], ways) if cid in rels else None
+    if centre is not None:  # crosses the antimeridian: build it with continuous longitudes
+        geo = _recentred(geo, centre)
+        ways, nodes, boxes = geo["ways"], geo["nodes"], geo["boxes"]
     country_geom = _assemble(rels[cid], ways) if cid in rels else None
     scope = wide = None
     assembled: dict[int, object] = {}
@@ -823,6 +889,7 @@ def _extract(ds: dict, country: str) -> dict:
         "levels": [{"level": level, "count": len(v["props"])} for level, v in by_level.items()],
         "diag": max(math.hypot(cmaxx - cminx, cmaxy - cminy), 1e-9),
         "path": path,
+        "centre": centre,
         "coast_loaded": False,  # coastlines are read the first time a level is finished
         "coast": None,
         "coast_ids": None,
@@ -1503,7 +1570,7 @@ def _ensure_coast(data: dict) -> None:
         if data["coast_loaded"]:
             return
         try:
-            bundle = _coast_bundle(data["path"])
+            bundle = _coast_bundle(data["path"], data.get("centre"))
             data["coast"], data["coast_ids"] = bundle["ways"], bundle["ids"]
             data["tree"], data["rings"] = bundle["tree"], bundle["rings"]
         except Exception:

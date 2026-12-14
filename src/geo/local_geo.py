@@ -46,11 +46,20 @@ def _nearest_idx(gdf, point, max_distance: float | None = None) -> int | None:
     return int(res[-1][0])
 
 
+_TURNS = (0.0, 360.0, -360.0)  # a country that crosses the antimeridian has longitudes past +-180
+
+
 def _hit_idx(gdf, point, tol: float) -> int | None:
-    idxs = gdf.sindex.query(point, predicate="intersects")
-    if len(idxs):
-        return int(idxs.min())
-    return _nearest_idx(gdf, point, tol)
+    shifted = [Point(point.x + d, point.y) for d in _TURNS]
+    for p in shifted:
+        idxs = gdf.sindex.query(p, predicate="intersects")
+        if len(idxs):
+            return int(idxs.min())
+    for p in shifted:
+        i = _nearest_idx(gdf, p, tol)
+        if i is not None:
+            return i
+    return None
 
 
 def _s(value) -> str | None:
@@ -281,9 +290,15 @@ class LocalGeo:
         """[(country code, outline)] for the locally-known countries touching the box."""
         if self.countries is None or self.countries.empty:
             return []
-        idxs = self.countries.sindex.query(box(west, south, east, north), predicate="intersects")
+        idxs = set()
+        for d in _TURNS:
+            idxs.update(
+                self.countries.sindex.query(
+                    box(west + d, south, east + d, north), predicate="intersects"
+                )
+            )
         geoms = self.countries.geometry
-        return [(self.countries["code"].iat[i], geoms.iat[i]) for i in idxs]
+        return [(self.countries["code"].iat[i], geoms.iat[i]) for i in sorted(idxs)]
 
     def lookup(self, lat: float, lon: float) -> dict:
         """Admin is None when the point is not covered locally (caller falls back to Nominatim)."""

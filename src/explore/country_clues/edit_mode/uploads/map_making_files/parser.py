@@ -138,7 +138,11 @@ def _parse_in_country(raw: bytes, local, code: str) -> dict:
         wide = _WIDE.get(code)
         if wide is None:
             wide = _WIDE[code] = shapely.buffer(shapely.simplify(geom, 0.002), COUNTRY_SLACK_DEG)
-        return shapely.contains_xy(wide, lng, lat)
+        return (
+            shapely.contains_xy(wide, lng, lat)
+            | shapely.contains_xy(wide, lng + 360, lat)
+            | shapely.contains_xy(wide, lng - 360, lat)
+        )
 
     with _COMPUTE:  # _country_geom / _valid are only touched inside the lock
         return _parse(raw, inside)

@@ -33,15 +33,17 @@ const inRing = (ring, x, y) => {
 };
 const inPolygon = (rings, x, y) => rings.reduce((n, r) => n + (inRing(r, x, y) ? 1 : 0), 0) % 2 === 1; // holes count
 
-/** Is the spot inside this GeoJSON outline (the country's)? */
-export function isInside(geo, lng, lat) {
+const hits = (geo, lng, lat) => {
   switch (geo?.type) {
     case "Polygon": return inPolygon(geo.coordinates, lng, lat);
     case "MultiPolygon": return geo.coordinates.some((p) => inPolygon(p, lng, lat));
-    case "GeometryCollection": return geo.geometries.some((g) => isInside(g, lng, lat));
+    case "GeometryCollection": return geo.geometries.some((g) => hits(g, lng, lat));
     default: return false;
   }
-}
+};
+
+/** Is the spot inside this GeoJSON outline (the country's)? A country that crosses the antimeridian has longitudes past 180 (or below -180), so the spot is also tried a turn away. */
+export const isInside = (geo, lng, lat) => hits(geo, lng, lat) || hits(geo, lng + 360, lat) || hits(geo, lng - 360, lat);
 
 const COORDS = /^\(?\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*\)?$/;
 const inRange = (lat, lng) => Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
