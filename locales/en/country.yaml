@@ -258,10 +258,11 @@ edit:
     pointAria: Coordinates or Street View link
     pointInvalid: That is not a coordinate or a Google Maps link.
     pointOutside: That point is outside the country.
-    spotsAria: Points
+    spotsAria: Points and paths
     spot: "Point {n}"
-    spotSize: Size of the point
-    spotRemove: Remove this point
+    path: "Path {n}"
+    spotSize: Size
+    spotRemove: Remove the selected point or path
     routeMode:
       walking: Walking route
       driving: Driving route

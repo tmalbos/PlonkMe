@@ -41,6 +41,7 @@
 .dm-tools .dm-point { flex: 1 1 14rem; min-width: 8rem; }
 .fp-head .ar-normal { margin-left: 8px; padding: 2px 8px; font-size: 12px; line-height: 1.4; }
 .dm-spot-size { display: flex; align-items: center; gap: 6px; }
+.dm-spot-size .dm-color-btn { padding: 4px 6px; color: var(--ink); white-space: nowrap; }
 .dm-spot-size input[type="range"] { flex: 1; min-width: 0; max-width: none; margin: 0; padding: 0; border: 0; background: none; }
 .dm-cat { display: grid; gap: 8px; min-width: 0; }
 .dm-ovl { display: grid; gap: 6px; }

@@ -11,15 +11,28 @@ export const SPOT_MID = SPOT_STEPS / 2;
 
 const spotKm = (v) => MIN_KM * (MAX_KM / MIN_KM) ** (Math.min(SPOT_STEPS, Math.max(0, v)) / SPOT_STEPS);
 
+/** Degrees of latitude across a circle (or a line) of slider position `v`: the brush's width unit. */
+export const spotWidth = (v) => (2 * spotKm(v)) / 110.574;
+
 /** A draw item for the spot `{ id, lat, lng }` at slider position `v`, painted with shade `slot`.
  *  `width` is in degrees of latitude, as the brush's is; `w` only tells the preview that it is a line. */
 export const spotItem = (spot, v, slot) => ({
   op: "stroke",
   slot,
-  width: (2 * spotKm(v)) / 110.574,
+  width: spotWidth(v),
   points: [[spot.lng, spot.lat]],
   w: 0,
   spot: { id: spot.id, lat: spot.lat, lng: spot.lng, v },
+});
+
+/** A draw item for a walked / driven route `{ id, points }` ([[lng, lat], ...]) at slider position `v`: a stroke as wide as a point of that size. */
+export const routeItem = (route, v, slot) => ({
+  op: "stroke",
+  slot,
+  width: spotWidth(v),
+  points: route.points,
+  w: 0,
+  route: { id: route.id, v },
 });
 
 const inRing = (ring, x, y) => {

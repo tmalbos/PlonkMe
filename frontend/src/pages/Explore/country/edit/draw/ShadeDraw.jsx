@@ -6,7 +6,7 @@ import { bboxOf, shadeFactor, shapes } from "../../map/geoDraw.js";
 import { MAX_SHADE } from "../../../../../lib/meta.js";
 import { discardStaged } from "../imageTools.js";
 import { markKnown, newGid, sendItems, swallowContextMenu, wire } from "./drawItems.js";
-import { SPOT_MID, SPOT_STEPS, isInside, readPoint, spotItem } from "./spots.js";
+import { SPOT_MID, SPOT_STEPS, isInside, readPoint, routeItem, spotItem, spotWidth } from "./spots.js";
 import PaintedLayer, { Units } from "./PaintedLayer.jsx";
 import { setDrawBusy } from "./drawBusy.js";
 import { TileBackdrop, TilesIcon, WarpedBackdrop } from "./drawTiles.jsx";
@@ -57,7 +57,8 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
   const [ends, setEnds] = useState([]); // route tool: the point(s) clicked so far, in map units
   const [pointText, setPointText] = useState(""); // point tool: what was typed in the box
   const [spotSel, setSpotSel] = useState(null); // id of the point selected in the list
-  const lastRoute = useRef(null); // the stroke the last route made: while it is the last item, the brush size changes its width
+  const [spotOpen, setSpotOpen] = useState(false); // the list of points and paths is open
+  const spotRef = useRef(null);
   const routing = useRef(false);
   const [locked, setLocked] = useState(storedView ?? null);
   const viewApplied = useRef(false);
@@ -267,6 +268,14 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
   };
 
   useEffect(() => { if (tool !== "route") setEnds([]); }, [tool]);
+  useEffect(() => {
+    if (!spotOpen) return undefined;
+    const onDown = (e) => { if (spotRef.current && !spotRef.current.contains(e.target)) setSpotOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") setSpotOpen(false); };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [spotOpen]);
   const painting = tool !== "fill" && tool !== "point";
 
   const toSvg = (e) => {
@@ -357,26 +366,17 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
       const [lng1, lat1] = proj.inv(ends[0]);
       const [lng2, lat2] = proj.inv(p);
       const r = await api(`/route?lat1=${lat1}&lng1=${lng1}&lat2=${lat2}&lng2=${lng2}&mode=${mode}`);
-      const w = (size * view.w) / W;
-      const item = { op: "stroke", slot: sel, width: w / proj.perLat(r.points[0]), points: r.points, w, d: pathOf(r.points.map(proj.fwd)) };
-      lastRoute.current = item;
+      const item = routeItem({ id: newGid(), points: r.points }, SPOT_MID, sel);
       setItems((it) => [...it, item]);
+      setSpotSel(item.route.id);
     } catch (ex) { setErr(errorText(ex)); }
     routing.current = false;
     setEnds([]);
   };
-  const resize = (v) => {
-    setSize(v);
-    const r = lastRoute.current;
-    if (tool !== "route" || !r || items[items.length - 1] !== r) return;
-    const w = (v * view.w) / W;
-    const next = { ...r, w, width: w / proj.perLat(r.points[0]) };
-    lastRoute.current = next;
-    setItems((it) => (it[it.length - 1] === r ? [...it.slice(0, -1), next] : it));
-  };
-
-  const points = items.filter((it) => it.spot).map((it) => it.spot);
-  const cur = points.find((p) => p.id === spotSel) ?? points[0];
+  // Points and paths share one list: each has its own size on the ground (see spots.js).
+  const entries = items.filter((it) => it.spot || it.route).map((it) => ({ ...(it.spot ?? it.route), kind: it.spot ? "spot" : "route", points: it.points }));
+  const cur = entries.find((e) => e.id === spotSel) ?? entries[0];
+  const label = (e) => t(e.kind === "spot" ? "country.edit.draw.spot" : "country.edit.draw.path", { n: entries.filter((x) => x.kind === e.kind).findIndex((x) => x.id === e.id) + 1 });
 
   // Centre the view on a point (keeping the zoom when it is already close enough to see it).
   const focus = (p) => {
@@ -385,9 +385,22 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
     const w = Math.min(view.w, W / 12);
     setView(clampView({ w, x: x - w / 2, y: y - (w * proj.H) / W / 2 }, proj.H));
   };
-  const select = (p) => { setSpotSel(p.id); focus(p); };
-  const resizeSpot = (id, v) => setItems((it) => it.map((i) => (i.spot?.id === id ? spotItem(i.spot, v, i.slot) : i)));
-  const removeSpot = (id) => setItems((it) => it.filter((i) => i.spot?.id !== id));
+  // Fit the view to a path.
+  const focusPath = (pts) => {
+    if (!proj) return;
+    const xy = pts.map(proj.fwd);
+    const xs = xy.map((p) => p[0]);
+    const ys = xy.map((p) => p[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const w = Math.max((x1 - x0) * 1.3, ((y1 - y0) * 1.3 * W) / proj.H, W / 12);
+    setView(clampView({ w, x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - (w * proj.H) / W / 2 }, proj.H));
+  };
+  const select = (e) => { setSpotSel(e.id); if (e.kind === "route") focusPath(e.points); else focus(e); };
+  const resizeSpot = (id, v) => setItems((it) => it.map((i) => {
+    if (i.spot?.id === id) return spotItem(i.spot, v, i.slot);
+    return i.route?.id === id ? { ...i, width: spotWidth(v), route: { ...i.route, v } } : i;
+  }));
+  const removeSpot = (id) => setItems((it) => it.filter((i) => i.spot?.id !== id && i.route?.id !== id));
   const addPoint = async (text) => {
     if (!proj) return;
     setErr("");
@@ -428,7 +441,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
     <div className="ed-tools dm-tools" role="toolbar" aria-label={t("country.edit.draw.toolsAria")}>
       {TOOLS.map(([k, icon]) => <button key={k} type="button" className="ed-tool" aria-pressed={tool === k} aria-label={t(`country.edit.draw.tools.${k}`)} title={t(`country.edit.draw.tools.${k}`)}
         onClick={() => setTool(k)}>{icon}</button>)}
-      {painting && <input type="range" min="4" max="80" value={size} aria-label={t("country.edit.draw.brushSize")} title={t("country.edit.draw.brushSize")} onChange={(e) => resize(Number(e.target.value))} />}
+      {painting && tool !== "route" && <input type="range" min="4" max="80" value={size} aria-label={t("country.edit.draw.brushSize")} title={t("country.edit.draw.brushSize")} onChange={(e) => setSize(Number(e.target.value))} />}
       {tool === "point" && <input type="text" className="dm-point" value={pointText} placeholder={t("country.edit.draw.pointPlaceholder")} aria-label={t("country.edit.draw.pointAria")}
         onChange={(e) => setPointText(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addPoint(pointText); } }}
@@ -453,14 +466,19 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
       <span className="muted">{t("country.edit.draw.shiftShade")}</span>
     </div>}
     {proj && cur && <div className="dm-cats dm-spots">
-      <div className="clue-chips" role="group" aria-label={t("country.edit.draw.spotsAria")}>
-        {points.map((p, i) => <button key={p.id} type="button" className={`fchip ${p.id === cur.id ? "on" : ""}`} aria-pressed={p.id === cur.id}
-          onClick={() => select(p)}>{t("country.edit.draw.spot", { n: i + 1 })}</button>)}
-      </div>
       <div className="dm-spot-size">
+        <div className="dm-color" ref={spotRef}>
+          <button type="button" className={`dm-color-btn ${entries.length > 1 ? "has-menu" : ""}`} aria-haspopup="menu" aria-expanded={spotOpen}
+            aria-label={t("country.edit.draw.spotsAria")} title={t("country.edit.draw.spotsAria")} onClick={() => setSpotOpen((o) => !o)}>{label(cur)}</button>
+          {spotOpen && entries.length > 1 && <div className="dm-menu" role="menu" aria-label={t("country.edit.draw.spotsAria")}>
+            {entries.map((e) => <button key={e.id} type="button" role="menuitemradio" aria-checked={e.id === cur.id} className={`dm-menu-item ${e.id === cur.id ? "on" : ""}`}
+              onClick={() => { select(e); setSpotOpen(false); }}>{label(e)}</button>)}
+          </div>}
+        </div>
         <input type="range" min="0" max={SPOT_STEPS} value={cur.v} aria-label={t("country.edit.draw.spotSize")} title={t("country.edit.draw.spotSize")}
           onChange={(e) => resizeSpot(cur.id, Number(e.target.value))} />
-        <button type="button" className="ed-tool" aria-label={t("country.edit.draw.spotRemove")} title={t("country.edit.draw.spotRemove")} onClick={() => removeSpot(cur.id)}>×</button>
+        <button type="button" className="ed-tool" aria-label={t("country.edit.draw.spotRemove")} title={t("country.edit.draw.spotRemove")} onClick={() => removeSpot(cur.id)}>
+          <svg {...ico}><path d="M4 7h16" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M6 7l1 13h10l1-13" /><path d="M9 7V4h6v3" /></svg></button>
       </div>
     </div>}
   </>;

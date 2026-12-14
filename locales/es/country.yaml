@@ -258,10 +258,11 @@ edit:
     pointAria: Coordenadas o enlace de Street View
     pointInvalid: Eso no es una coordenada ni un enlace de Google Maps.
     pointOutside: Ese punto está fuera del país.
-    spotsAria: Puntos
+    spotsAria: Puntos y rutas
     spot: "Punto {n}"
-    spotSize: Tamaño del punto
-    spotRemove: Quitar este punto
+    path: "Ruta {n}"
+    spotSize: Tamaño
+    spotRemove: Quitar el punto o la ruta seleccionada
     routeMode:
       walking: Ruta a pie
       driving: Ruta en coche
