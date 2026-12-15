@@ -469,7 +469,8 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
       <div className="dm-spot-size">
         <div className="dm-color" ref={spotRef}>
           <button type="button" className={`dm-color-btn ${entries.length > 1 ? "has-menu" : ""}`} aria-haspopup="menu" aria-expanded={spotOpen}
-            aria-label={t("country.edit.draw.spotsAria")} title={t("country.edit.draw.spotsAria")} onClick={() => setSpotOpen((o) => !o)}>{label(cur)}</button>
+            aria-label={t("country.edit.draw.spotsAria")} title={t("country.edit.draw.spotsAria")}
+            onClick={() => { if (entries.length > 1) setSpotOpen((o) => !o); else select(cur); }}>{label(cur)}</button>
           {spotOpen && entries.length > 1 && <div className="dm-menu" role="menu" aria-label={t("country.edit.draw.spotsAria")}>
             {entries.map((e) => <button key={e.id} type="button" role="menuitemradio" aria-checked={e.id === cur.id} className={`dm-menu-item ${e.id === cur.id ? "on" : ""}`}
               onClick={() => { select(e); setSpotOpen(false); }}>{label(e)}</button>)}
