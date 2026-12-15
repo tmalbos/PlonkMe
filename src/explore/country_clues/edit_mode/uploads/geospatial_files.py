@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import threading
 import uuid
 from collections import OrderedDict
@@ -69,16 +70,20 @@ def _to_geojson(
     `precision` rounds the coordinates (`None` keeps them exact, for the editor that builds on them).
     """
     if limit and len(geoms) > limit:
-        step = -(-len(geoms) // limit)
-        geoms = geoms[::step]
+        size = shapely.area(geoms)
+        if size.any():  # polygons: the biggest ones always make it into the preview
+            pick = np.sort(np.argsort(-size, kind="stable")[:limit])
+        else:
+            pick = np.arange(len(geoms))[:: -(-len(geoms) // limit)]
+        geoms = geoms[pick]
         if shades is not None:
-            shades = shades[::step]
+            shades = shades[pick]
         if names is not None:
-            names, colors = names[::step], colors[::step]
+            names, colors = names[pick], colors[pick]
         if extras is not None:
-            extras = extras[::step]
+            extras = extras[pick]
         if blurs is not None:
-            blurs, heights = blurs[::step], heights[::step]
+            blurs, heights = blurs[pick], heights[pick]
     g = shapely.set_precision(geoms, precision) if precision else geoms
     keep = ~shapely.is_empty(g)
     g = g[keep]
@@ -99,7 +104,8 @@ def _to_geojson(
     return out
 
 
-NAME_FIELDS = ("name", "nombre", "label", "title", "category", "tag", "id")
+# Regexes searched in each column name, by priority
+NAME_FIELDS = ("name", "nombre", "label", "title", "categor", "tag", r"(^|[^a-z])id([^a-z]|$)")
 
 
 def _topo_features(topo: dict) -> list[dict]:
@@ -166,7 +172,10 @@ def _auto_names(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     import colorsys
 
     cols = {str(c).lower(): c for c in gdf.columns if c != gdf.geometry.name}
-    field = next((cols[k] for k in NAME_FIELDS if k in cols), None)
+    if len(cols) == 1:  # a lone attribute is the name, whatever it is called
+        field = next(iter(cols.values()))
+    else:
+        field = next((c for p in NAME_FIELDS for k, c in cols.items() if re.search(p, k)), None)
     if field is None:
         field = next((c for c in cols.values() if gdf[c].dtype == object), None)
     if field is None:
