@@ -18,6 +18,7 @@ from fastapi import HTTPException, Request
 from src.api.deps import get_ctx
 from src.explore.country_clues.badges import medal_for
 from src.explore.country_clues.edit_mode.uploads.csvs import AreasError, build_areas, read_rows
+from src.explore.country_clues.edit_mode.uploads.geospatial_files import thicken
 from src.explore.country_clues.prefix_groups import build_levels
 from src.explore.country_clues.regional_stain_areas import _borders, _outline
 from src.geo.local_geo import CountryAreaMissingError
@@ -305,9 +306,13 @@ class ClueSource:
         return _load(cc) if len(cc) == 2 and cc.isalpha() else []
 
     def shape(self, cc: str, clue: dict) -> tuple | None:
-        """(geometry, area km²) of a regional clue, or None when it has no polygon."""
+        """(geometry, area km²) of a regional clue, or None when it has no area.
+
+        A file of lines / points is widened to its size (`geo_size`) and taken as one area.
+        """
         cc = cc.strip().upper()
-        name = clue.get("polygons") or clue.get("csv")
+        thin = clue.get("lines") or clue.get("points")
+        name = clue.get("polygons") or thin or clue.get("csv")
         if not name:
             return None
         path = CLUES_DIR / cc / name
@@ -315,10 +320,15 @@ class ClueSource:
             stamp = path.stat().st_mtime_ns
         except OSError:
             return None
-        key = (cc, name, stamp)
+        key = (cc, name, stamp, clue.get("geo_size") if thin else None)
         if key not in _SHAPES:
             try:
-                geom = self._polygons(path) if clue.get("polygons") else self._csv(cc, path)
+                if clue.get("polygons"):
+                    geom = self._polygons(path)
+                elif thin:
+                    geom = thicken(gpd.read_parquet(path).geometry.to_numpy(), clue.get("geo_size"))
+                else:
+                    geom = self._csv(cc, path)
             except Exception:
                 logger.exception("Could not read the area of clue %s/%s", cc, clue.get("id"))
                 geom = None
@@ -333,7 +343,8 @@ class ClueSource:
         a different answer, so they are NOT merged. Any other clue is a single piece (see shape).
         """
         cc = cc.strip().upper()
-        name = clue.get("polygons") or clue.get("csv")
+        thin = clue.get("lines") or clue.get("points")
+        name = clue.get("polygons") or thin or clue.get("csv")
         if not name:
             return []
         path = CLUES_DIR / cc / name
@@ -341,10 +352,10 @@ class ClueSource:
             stamp = path.stat().st_mtime_ns
         except OSError:
             return []
-        key = (cc, name, stamp)
+        key = (cc, name, stamp, clue.get("geo_size") if thin else None)
         if key not in _PIECES:
             try:
-                out = self._named(cc, path, bool(clue.get("polygons")))
+                out = [] if thin else self._named(cc, path, bool(clue.get("polygons")))
             except Exception:
                 logger.exception("Could not read the areas of clue %s/%s", cc, clue.get("id"))
                 out = []

@@ -24,6 +24,13 @@ PREVIEW_PRECISION = 1e-5  # ~1 m, only for the GeoJSON sent to the browser
 PREVIEW_MAX_FEATURES = 5000
 MAX_SHADE = 3  # 4 shades in total (0 = main tone); keep equal to SHADES - 1 in ShadeDraw.jsx
 
+# The size of an imported file of lines / points, as a slider position 0..SIZE_STEPS: the same scale as the draw tool's
+# points and routes (SPOT_* in frontend .../edit/draw/spots.js, keep them in step). The whole file shares one size.
+SIZE_STEPS = 100
+SIZE_DEFAULT = SIZE_STEPS // 2
+_SIZE_MIN_KM = 0.1
+_SIZE_MAX_KM = 5
+
 
 def dissolve(geoms):
     arr = np.asarray(geoms, dtype=object)
@@ -39,6 +46,34 @@ def dissolve(geoms):
             if shapely.is_valid(out) and abs(out.area - total) <= 1e-9 * total:
                 return out
     return shapely.union_all(arr)
+
+
+def size_radius(size: int | None) -> float:
+    """Degrees of latitude from the middle of a line / point to its edge, for slider position `size`."""
+    v = min(SIZE_STEPS, max(0, SIZE_DEFAULT if size is None else int(size)))
+    km = _SIZE_MIN_KM * (_SIZE_MAX_KM / _SIZE_MIN_KM) ** (v / SIZE_STEPS)
+    return km / 110.574
+
+
+def thicken(geoms, size: int | None = None):
+    """All the lines / points as ONE polygon geometry, each widened by the radius of slider position `size`.
+
+    Longitudes are squeezed by the cosine of each geometry's latitude while it is widened, so the width is the same on the
+    ground in every direction. None when there is nothing to widen.
+    """
+    radius = size_radius(size)
+    out = []
+    for g in np.asarray(geoms, dtype=object):
+        if g is None or g.is_empty:
+            continue
+        k = max(float(np.cos(np.radians(g.centroid.y))), 1e-6)
+        flat = shapely.transform(g, lambda c, k=k: c * np.array([k, 1.0]))
+        out.append(
+            shapely.transform(
+                flat.buffer(radius, quad_segs=8), lambda c, k=k: c / np.array([k, 1.0])
+            )
+        )
+    return shapely.union_all(out) if out else None
 
 
 def _vertices(geoms) -> int:

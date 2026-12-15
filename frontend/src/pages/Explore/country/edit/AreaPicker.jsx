@@ -35,9 +35,10 @@ const rect = (r) => r && { left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width:
  *  carries `stats.spread_km` from the server (average distance between the points of each polygon, shades ignored),
  *  which the editor uses to rate the frequency.
  *  `clue` = the clue being edited (its stored region is drawn when nothing new was picked).
+ *  `size` = the slider position of a region made of lines / points (drawn that wide), undefined otherwise.
  *  `spots` = [{ lat, lng }] (spotlight import): opens in Draw with one point each, and `onNormal` (async) gives the way back to the
  *  normal flow, where the clue's picture is read by the stain tool. */
-export default function AreaPicker({ cc, value, current, onChange, stage, initialPicture, overlayEl, clue, loading, reserve, view, onView, projection, spots, onNormal }) {
+export default function AreaPicker({ cc, value, current, onChange, stage, initialPicture, overlayEl, clue, loading, reserve, view, onView, projection, size, spots, onNormal }) {
   const { t } = useI18n();
   const [pic, setPic] = useState(null);     // { url, token? } — the picture shown right away
   const [up, setUp] = useState(null);       // { token, map, ... } — the picture once the stain tool has it
@@ -227,9 +228,9 @@ export default function AreaPicker({ cc, value, current, onChange, stage, initia
   } else if (value) {
     if (value.kind === "svg") overlayNode = <img src={stagedUrl(value.token, "svg")} alt="" />;
     else if (value.kind === "csv") overlayNode = <ClueMap cc={cc} clue={{ id: value.token, csv_rows: value.rows, csv_levels: value.levels }} align="right" />;
-    else if (value.geojson) overlayNode = <RegionPreview cc={cc} layers={[value.geojson]} align="right" zoom={view} projection={projection} />;
+    else if (value.geojson) overlayNode = <RegionPreview cc={cc} layers={[value.geojson]} align="right" zoom={view} projection={projection} size={size} />;
   } else if (current && clue) {
-    overlayNode = clue.svg ? <img src={fileUrl(cc, clue.svg, clue.rev)} alt="" /> : <ClueMap cc={cc} clue={{ ...clue, view, projection }} align="right" />;
+    overlayNode = clue.svg ? <img src={fileUrl(cc, clue.svg, clue.rev)} alt="" /> : <ClueMap cc={cc} clue={{ ...clue, view, projection, ...(size != null ? { geo_size: size, overlay: undefined } : {}) }} align="right" />;
   }
 
   // What the Draw view opens on when the region is not saved yet: the stains that are switched on, else the staged region.
