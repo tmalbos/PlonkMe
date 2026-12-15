@@ -41,24 +41,28 @@ coast:
   noCoast: no coast yet
   open: Open
   opening: Opening…
-  tag: Tag coast
-  erase: Erase
+  selectHint: Nothing selected. Select a stretch of the outline first.
+  selected: "{n} selected"
+  makeCoast: Make coast (Del)
+  makeLand: Make land (L)
+  clear: Clear
+  madeCoast: "{n} edges are now coast."
+  madeLand: "{n} edges are now land."
+  nothing: Nothing changed, the selection already was that.
   undo: Undo
   redo: Redo
   stats: "{tagged} edges tagged · {vertices} vertices · {rings} rings"
   unmatched: "{n} points of the stored coast are not on the outline and were ignored."
   legendOn: Coast
-  legendOff: Not coast
+  legendOff: Land
   save: Save the coast
   saving: Saving…
   saved: "Saved: {n} coast lines, at every resolution."
   fit: Fit
   help:
-    clickClick: "Click a node, then another: everything between them (the shorter way round) is tagged. Alt on the second click takes the other way."
-    shiftDrag: "Shift + drag: every node inside the box."
-    ctrlClick: "Ctrl + click a node: its whole ring (an island, for example)."
-    cancel: "Click empty map, or press Esc, to cancel the first node."
-    keys: "T tag · E erase · F fit · Ctrl+Z undo · Ctrl+Y redo."
+    select: "1. Select: click a node, then another (the shorter way round; Alt takes the other way). Shift + drag selects a box, double-click a node selects its whole ring. Hold Ctrl to add to the selection."
+    act: "2. Then press Del to make the selection coast, or L to make it land."
+    keys: "Esc clears the selection · F fits the view · Ctrl+Z undo · Ctrl+Y redo."
 
 export:
   geojson: GeoJSON

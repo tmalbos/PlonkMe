@@ -235,12 +235,13 @@ class Outline:
             self.redo.clear()
         return len(changed)
 
-    def apply(self, ranges: list[tuple[int, int]], value: int) -> int:
+    def apply(self, ranges: list[tuple[int, int]], edges: list[np.ndarray], value: int) -> int:
+        """Set the edges of a whole selection at once (one undo step). Edges that already have the value are left alone."""
         parts = [np.flatnonzero(self.tag[a:b] != value) + a for a, b in ranges]
-        return self._set(np.concatenate(parts) if parts else np.empty(0, dtype=np.int64), value)
-
-    def apply_edges(self, edges: np.ndarray, value: int) -> int:
-        return self._set(edges[self.tag[edges] != value], value)
+        parts += [e[self.tag[e] != value] for e in edges]
+        return self._set(
+            np.unique(np.concatenate(parts)) if parts else np.empty(0, dtype=np.int64), value
+        )
 
     def _replay(self, entry, value: int) -> None:
         starts, ends, _ = entry
@@ -317,7 +318,7 @@ class Outline:
                     "-simplify",
                     f"interval={cg._interval_m(bounds, side):.3f}",
                     "keep-shapes",
-                ]  # noqa: SLF001
+                ]
                 _, coast = cg._mapshaper(full, simplify, coast=raw)  # noqa: SLF001
             cg._write_coast(coast, GEO / res / "coast" / f"{self.code}.parquet")  # noqa: SLF001
         return len(raw.geoms)
@@ -330,9 +331,8 @@ class CodeBody(BaseModel):
     code: str
 
 
-class EditBody(CodeBody):
+class Piece(BaseModel):
     op: Literal["range", "box", "ring"]
-    value: bool = True
     a: int | None = None
     b: int | None = None
     other: bool = False
@@ -340,6 +340,11 @@ class EditBody(CodeBody):
     s: float | None = None
     e: float | None = None
     n: float | None = None
+
+
+class EditBody(CodeBody):
+    value: bool  # True: the selection becomes coast, False: it becomes land
+    items: list[Piece]
 
 
 def _code(code: str) -> str:
@@ -434,18 +439,18 @@ def view(
 def edit(body: EditBody):
     with _lock:
         o = _get(body.code)
-        value = int(body.value)
-        if body.op == "box":
-            if None in {body.w, body.s, body.e, body.n}:
-                raise HTTPException(400, "A box needs w, s, e, n.")
-            return _state(o, o.apply_edges(o.box_edges(body.w, body.s, body.e, body.n), value))
-        if body.a is None or not 0 <= body.a < len(o.x):
-            raise HTTPException(400, "Not a node.")
-        if body.op == "ring":
-            return _state(o, o.apply(o.ring_edges(body.a), value))
-        if body.b is None or not 0 <= body.b < len(o.x):
-            raise HTTPException(400, "Not a node.")
-        return _state(o, o.apply(o.arc(body.a, body.b, body.other), value))
+        ranges, edges = [], []
+        for it in body.items:
+            if it.op == "box":
+                if None in {it.w, it.s, it.e, it.n}:
+                    raise HTTPException(400, "A box needs w, s, e, n.")
+                edges.append(o.box_edges(it.w, it.s, it.e, it.n))
+                continue
+            nodes = [it.a] if it.op == "ring" else [it.a, it.b]
+            if any(v is None or not 0 <= v < len(o.x) for v in nodes):
+                raise HTTPException(400, "Not a node.")
+            ranges += o.ring_edges(it.a) if it.op == "ring" else o.arc(it.a, it.b, it.other)
+        return _state(o, o.apply(ranges, edges, int(body.value)))
 
 
 @router.post("/undo")

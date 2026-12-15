@@ -41,24 +41,28 @@ coast:
   noCoast: sin costa aún
   open: Abrir
   opening: Abriendo…
-  tag: Marcar costa
-  erase: Borrar
+  selectHint: Nada seleccionado. Primero selecciona un tramo del contorno.
+  selected: "{n} seleccionado(s)"
+  makeCoast: Convertir en costa (Supr)
+  makeLand: Convertir en tierra (L)
+  clear: Limpiar
+  madeCoast: "{n} tramos ahora son costa."
+  madeLand: "{n} tramos ahora son tierra."
+  nothing: No cambió nada, la selección ya era así.
   undo: Deshacer
   redo: Rehacer
   stats: "{tagged} tramos marcados · {vertices} vértices · {rings} anillos"
   unmatched: "{n} puntos de la costa guardada no están en el contorno y se ignoraron."
   legendOn: Costa
-  legendOff: No es costa
+  legendOff: Tierra
   save: Guardar la costa
   saving: Guardando…
   saved: "Guardado: {n} líneas de costa, en todas las resoluciones."
   fit: Encuadrar
   help:
-    clickClick: "Haz clic en un nodo y luego en otro: se marca todo lo que hay entre ellos (por el camino más corto). Con Alt en el segundo clic, por el otro camino."
-    shiftDrag: "Mayús + arrastrar: todos los nodos dentro del recuadro."
-    ctrlClick: "Ctrl + clic en un nodo: todo su anillo (una isla, por ejemplo)."
-    cancel: "Clic en el mapa vacío, o Esc, cancela el primer nodo."
-    keys: "T marcar · E borrar · F encuadrar · Ctrl+Z deshacer · Ctrl+Y rehacer."
+    select: "1. Selecciona: haz clic en un nodo y luego en otro (por el camino más corto; con Alt, por el otro). Mayús + arrastrar selecciona un recuadro, doble clic en un nodo selecciona todo su anillo. Con Ctrl se añade a la selección."
+    act: "2. Luego pulsa Supr para convertir la selección en costa, o L para convertirla en tierra."
+    keys: "Esc limpia la selección · F encuadra · Ctrl+Z deshacer · Ctrl+Y rehacer."
 
 export:
   geojson: GeoJSON
