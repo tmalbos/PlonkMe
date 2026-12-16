@@ -104,6 +104,7 @@ def _clue_out(cc: str, clue: dict, note: str | None = None, depth: int | None = 
         "polygons": clue.get("polygons"),
         "lines": clue.get("lines"),
         "points": clue.get("points"),
+        "geo_size": clue.get("geo_size"),
         "csv": clue.get("csv"),
         "levels": clue.get("levels"),
         "view": clue.get("view"),

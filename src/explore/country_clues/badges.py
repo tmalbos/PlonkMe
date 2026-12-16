@@ -21,7 +21,7 @@ import pandas as pd
 import shapely
 
 from src.analysis.report_actions import area_km2
-from src.explore.country_clues.edit_mode.uploads.geospatial_files import dissolve
+from src.explore.country_clues.edit_mode.uploads.geospatial_files import dissolve, thicken
 from src.geo.local_geo import CountryAreaMissingError
 
 
@@ -113,6 +113,11 @@ def _stain_areas(src, folder, cc: str, clue: dict, override: dict) -> list[tuple
         path = override.get(name) or folder / name
         stat = path.stat()
         return list(_polygon_areas(path, stat.st_mtime_ns, stat.st_size))
+    name = clue.get("lines") or clue.get("points")
+    if name:
+        path = override.get(name) or folder / name
+        geom = thicken(gpd.read_parquet(path).geometry.to_numpy(), clue.get("geo_size"))
+        return [(0, area_km2(geom))] if geom is not None else []
     name = clue.get("csv")
     if name:
         geom = src._csv(cc, override.get(name) or folder / name)  # noqa: SLF001

@@ -77,7 +77,7 @@ def _stem(cc: str, reg: bool, cat: str, clue: dict) -> str:
     num = next(
         (
             m.group(1)
-            for f in (clue.get("image"), clue.get("polygons"), clue.get("csv"))
+            for f in (clue.get(k) for k in ("image", "polygons", "lines", "points", "csv"))
             if f and (m := re.search(r"_(\d{5})\.", str(f)))
         ),
         f"{zlib.crc32(str(clue.get('id')).encode()) % 100000:05d}",

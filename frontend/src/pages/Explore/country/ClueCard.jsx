@@ -171,7 +171,7 @@ function ClueCard({ cc, clue, editing, onDelete, onEdit, dragging, over, onGrab,
     onClick={unfolded ? refold : undefined}>
     {editing && <span className="clue-grip" draggable title={t("country.clue.drag")} aria-label={t("country.clue.drag")}
       onDragStart={onGrab} onDragEnd={onRelease}><Grip /></span>}
-    {!editing && (clue.scope === "nat" || (clue.scope === "reg" && clue.polygons)) && <AnkiExport cc={cc} clue={clue} />}
+    {!editing && (clue.scope === "nat" || (clue.scope === "reg" && (clue.polygons || clue.lines || clue.points))) && <AnkiExport cc={cc} clue={clue} />}
     <Media cc={cc} clue={clue} onArea={pickArea} selected={pick?.name}><Badges clue={clue} /></Media>
     {shown.map((c) => <RelatedMedia key={c} cc={c} ids={idsOf(c)} name={nameOf(c)} onClose={() => toggleOpen(c)} />)}
     <div className={`clue-body ${editing ? "has-tools" : ""}`}>

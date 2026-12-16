@@ -35,7 +35,7 @@ function GeoThumb({ gj }) {
 }
 
 /** `cc` = the clue's country: a geometry is then drawn on the country instead of floating alone. */
-export function Preview({ kind, v, cc, showNames, projection }) {
+export function Preview({ kind, v, cc, showNames, projection, size }) {
   const { t } = useI18n();
   let stats = `${kb(v.bytes_in)} → ${kb(v.bytes_out)}`;
   if (kind === "image" || kind === "svg") stats = kind === "image" ? `${v.width}×${v.height} · ${stats}` : stats;
@@ -43,7 +43,7 @@ export function Preview({ kind, v, cc, showNames, projection }) {
   else stats = `${v.kind} · ${t("country.edit.file.features", { n: v.features.toLocaleString() })} · ${t("country.edit.file.vertices", { before: v.vertices_before.toLocaleString(), after: v.vertices_after.toLocaleString() })} · ${stats}`;
   return <div className="fp-prev">
     {(kind === "image" || kind === "svg") && <img className="fp-img" src={stagedUrl(v.token, kind)} alt={t("country.edit.file.previewAlt")} />}
-    {v.geojson && (cc ? <RegionPreview cc={cc} layers={[v.geojson]} showNames={showNames} projection={projection} /> : <GeoThumb gj={v.geojson} />)}
+    {v.geojson && (cc ? <RegionPreview cc={cc} layers={[v.geojson]} showNames={showNames} projection={projection} size={size} /> : <GeoThumb gj={v.geojson} />)}
     {kind === "csv" && <div className="fp-csv"><table><tbody>
       {v.rows.slice(0, 6).map((r, i) => <tr key={i}>{r.slice(0, 5).map((c, j) => i ? <td key={j}>{c}</td> : <th key={j}>{c}</th>)}</tr>)}
     </tbody></table></div>}

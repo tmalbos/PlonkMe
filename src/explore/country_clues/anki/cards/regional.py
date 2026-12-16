@@ -14,6 +14,7 @@ from src.explore.country_clues.anki.svg_creator.base_map import BaseMapError, en
 from src.explore.country_clues.anki.svg_map import _polygons, hide_regions
 from src.explore.country_clues.anki.templates import note_type, sides
 from src.explore.country_clues.clues import CLUES_DIR
+from src.explore.country_clues.edit_mode.uploads.geospatial_files import thicken
 from src.shared.paths import DATA_DIR
 
 MAPS_DIR = DATA_DIR / "maps"  # base country maps: {CC}.svg (made by country_to_svg)
@@ -62,6 +63,10 @@ class Areas:
 
 def _read(cc: str, clue: dict, no_polygons: str) -> tuple[dict, dict[int, object]]:
     """({name: lon/lat geometry}, {shade: lon/lat geometry}): the first for named areas, the second for stains."""
+    thin = clue.get("lines") or clue.get("points")
+    if thin and not clue.get("polygons"):
+        lines = gpd.read_parquet(CLUES_DIR / cc / thin).geometry.to_numpy()
+        return {}, {0: thicken(lines, clue.get("geo_size"))}
     name = clue.get("polygons")
     if not name:
         raise HTTPException(422, no_polygons)

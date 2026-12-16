@@ -379,7 +379,7 @@ def _import(raw: bytes, request: Request) -> dict:
                             counts["updated"] += 1
                             before = list(old.get("relations") or [])
                             entry = final
-                            if taken & set(GEOM_KINDS):
+                            if taken & {*GEOM_KINDS, "geo_size"}:
                                 redo.add(key)
                         touched.append((cc, entry, before))
 
@@ -404,7 +404,13 @@ def _import(raw: bytes, request: Request) -> dict:
                         continue
                     geo = next((k for k in GEOM_KINDS if entry.get(k)), None)
                     if entry["scope"] == "reg" and geo:
-                        svg = _render_overlay(cc, folder / entry[geo], local, projection_for(cc))
+                        svg = _render_overlay(
+                            cc,
+                            folder / entry[geo],
+                            local,
+                            projection_for(cc),
+                            entry.get("geo_size"),
+                        )
                         if svg:
                             entry["overlay"] = _overlay_name(entry[geo])
                             _write_overlay(folder, entry["overlay"], svg)

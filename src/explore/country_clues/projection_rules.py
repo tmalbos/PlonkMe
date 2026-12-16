@@ -149,7 +149,7 @@ def rerender(codes: list[str], local, old: dict[str, str]) -> int:
                 geo = next((k for k in GEOM_KINDS if clue.get(k)), None)
                 if not geo:
                     continue
-                svg = _render_overlay(cc, folder / clue[geo], local, kind)
+                svg = _render_overlay(cc, folder / clue[geo], local, kind, clue.get("geo_size"))
                 if not svg:
                     logger.warning("Overlay of %s/%s was not redrawn", cc, clue.get("id"))
                     continue

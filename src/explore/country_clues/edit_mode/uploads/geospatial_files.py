@@ -24,9 +24,22 @@ PREVIEW_PRECISION = 1e-5  # ~1 m, only for the GeoJSON sent to the browser
 PREVIEW_MAX_FEATURES = 5000
 MAX_SHADE = 3  # 4 shades in total (0 = main tone); keep equal to SHADES - 1 in ShadeDraw.jsx
 
-# Degrees of latitude across a line / point of the middle size of the draw tool's slider: what a saved file of lines /
-# points is widened to (MIN_KM, MAX_KM and SPOT_MID in frontend .../edit/draw/spots.js, keep them in step).
-DEFAULT_SPOT_WIDTH = 2 * (0.1 * (5 / 0.1) ** 0.5) / 110.574
+# The size of lines / points as a slider position 0..SIZE_STEPS, the same scale as the draw tool's points and paths
+# (SPOT_* in frontend .../edit/draw/spots.js, keep them in step).
+SIZE_STEPS = 100
+SIZE_DEFAULT = SIZE_STEPS // 2
+_SIZE_MIN_KM = 0.1
+_SIZE_MAX_KM = 5
+
+
+def size_radius(size: int | None) -> float:
+    """Degrees of latitude from the middle of a line / point to its edge, for slider position `size`."""
+    v = min(SIZE_STEPS, max(0, SIZE_DEFAULT if size is None else int(size)))
+    return _SIZE_MIN_KM * (_SIZE_MAX_KM / _SIZE_MIN_KM) ** (v / SIZE_STEPS) / 110.574
+
+
+# What the lines / points of a photo clue's region are widened to when they are saved as polygons.
+DEFAULT_SPOT_WIDTH = 2 * size_radius(None)
 
 
 def dissolve(geoms):
@@ -67,6 +80,11 @@ def widen(geoms, radius: float):
             )
         )
     return shapely.union_all(out) if out else None
+
+
+def thicken(geoms, size: int | None = None):
+    """The area that lines / points stand for at slider position `size` (see widen). Only computed, never stored."""
+    return widen(geoms, size_radius(size))
 
 
 def _vertices(geoms) -> int:
@@ -306,7 +324,7 @@ def _process_gdf(
         raise HTTPException(422, msg)
     kind = kinds.pop()
 
-    if named and (kind != "polygons" or not {"name", "color"} <= set(gdf.columns)):
+    if named and kind == "polygons" and not {"name", "color"} <= set(gdf.columns):
         msg = (
             "A map-only clue needs polygons with a text property (e.g. name) that names each area."
         )
@@ -357,6 +375,11 @@ def _process_gdf(
                 .to_numpy()[rows]
             )
     gpd.GeoDataFrame(cols, geometry=parts, crs=4326).to_parquet(out, compression="zstd")
+    if named and kind != "polygons":  # map-only lines / points: rated like the area they cover
+        areas = shapely.get_parts(thicken(parts))
+        stats = region_stats(areas, np.zeros(len(areas), dtype=int), "polygons")
+    else:
+        stats = region_stats(parts, shades, kind, cols.get("name"))
     return kind, {
         "kind": kind,
         "features": len(parts),
@@ -377,7 +400,7 @@ def _process_gdf(
         )
         if preview
         else None,
-        "stats": region_stats(parts, shades, kind, cols.get("name")),  # pre-fills the ratings
+        "stats": stats,  # pre-fills the ratings
     }
 
 

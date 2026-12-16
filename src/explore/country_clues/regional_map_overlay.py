@@ -34,6 +34,7 @@ import shapely
 from src.explore.country_clues.edit_mode.uploads.geospatial_files import (
     PREVIEW_PRECISION,
     _shades_of,
+    thicken,
 )
 from src.explore.country_clues.projections import make_projection
 from src.explore.country_clues.regional_stain_areas import _borders, _outline
@@ -340,9 +341,12 @@ def render_overlay(
 # ── overlay (the region pre-drawn on its country) ──────────────────────────
 
 
-def _render_overlay(cc: str, geo_file: Path, local, projection: str = "flat") -> str | None:
+def _render_overlay(
+    cc: str, geo_file: Path, local, projection: str = "flat", size: int | None = None
+) -> str | None:
     """SVG text of a clue's geometry drawn on its country, or None when it can't be made
     (geo layers not loaded, unreadable file). Never raises: the card then draws the geometry itself.
+    Lines / points are drawn as the area they stand for at `size` (see thicken).
     """
     if local is None:
         logger.warning("Clue overlay for %s skipped: the geo layers are not loaded yet", cc)
@@ -358,7 +362,11 @@ def _render_overlay(cc: str, geo_file: Path, local, projection: str = "flat") ->
         if outline is not None:
             keep &= shapely.dwithin(geoms, outline, 0.01)  # nothing far from the trimmed outline
         borders = _borders(local, cc) if outline is not None else None
-        return render_overlay(outline, borders, [(geoms[keep], shades[keep])], projection)
+        geoms, shades = geoms[keep], shades[keep]
+        if np.isin(shapely.get_type_id(geoms), (0, 1)).any():
+            geoms = np.array(list(_walk(thicken(geoms, size))), dtype=object)
+            shades = np.zeros(len(geoms), dtype=int)
+        return render_overlay(outline, borders, [(geoms, shades)], projection)
     except Exception:
         logger.exception("Could not draw the overlay of %s", geo_file.name)
         return None

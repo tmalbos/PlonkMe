@@ -30,7 +30,7 @@ FORMAT = 1
 KEEP = (
     "id", "scope", "info", "tags", "frequency", "ease", "reliability", "blur", "view",
     "max_height", "source", "relations", "relation_notes", "deck", "show_names",
-    "prefix_colors",
+    "prefix_colors", "geo_size",
 )  # fmt: skip
 
 
