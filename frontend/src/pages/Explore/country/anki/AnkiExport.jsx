@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useToast } from "../../../../components/Toast.jsx";
 import { api, errorText } from "../../../../lib/api.js";
 import { useI18n, useNamespace } from "../../../../lib/i18n.jsx";
+import ClueMap from "../map/ClueMap.jsx";
 import { shadeFactor } from "../map/geoDraw.js";
 import AnkiCard from "./AnkiCard.jsx";
 import "./anki-export.css";
@@ -51,8 +52,9 @@ const Choice = ({ label, value, options, onChange }) => <div className="anki-opt
   </div>
 </div>;
 
-/** Square button (top right of a national clue) + the popup that sends the clue to Anki through AnkiConnect. */
-export default function AnkiExport({ cc, clue }) {
+/** Square button (top right of a national clue) + the popup that sends the clue to Anki through AnkiConnect.
+ *  `area`: the area of a map-only clue the card starts on (the real spot, in the replay report). */
+export default function AnkiExport({ cc, clue, area: startArea = null }) {
   const toast = useToast();
   const { t } = useI18n();
   useNamespace("anki");
@@ -62,6 +64,8 @@ export default function AnkiExport({ cc, clue }) {
   const [shades, setShades] = useState(null); // the shades that are part of the map (null = all of them)
   const [separate, setSeparate] = useState(false); // each shade is its own stain
   const [clusters, setClusters] = useState(false); // each cluster of polygons is its own area
+  const [area, setArea] = useState(startArea); // the area of a map-only clue the card is about
+  const [picking, setPicking] = useState(false); // the clue's map is shown to click that area
   const [card, setCard] = useState(null);
   const [tags, setTags] = useState(null); // the card's tags, as the person edited them
   const [q, setQ] = useState("");
@@ -77,6 +81,7 @@ export default function AnkiExport({ cc, clue }) {
     if (!open) return undefined;
     let off = false;
     setErr(""); setDecks(null); setTags(null);
+    setArea(startArea); setPicking(false);
     seen.current = null;
     api("/anki/decks").then((d) => { if (!off) { setDecks(d.decks); setDeck(d.default); } })
       .catch((e) => !off && setErr(errorText(e)));
@@ -90,25 +95,28 @@ export default function AnkiExport({ cc, clue }) {
     let off = false;
     const params = new URLSearchParams({ invert, separate_shades: separate, clusters });
     if (shades) params.set("shades", shades.join(","));
+    if (area) params.set("area", area);
     api(`/anki/preview/${cc}/${clue.id}?${params}`).then((c) => {
       if (off) return;
-      setErr(""); setCard(c); setBack(false);
+      setErr(""); setCard(c); setBack(false); setPicking(c.by_area && !area);
       setTags((cur) => cur ?? c.tags);
       if (seen.current !== invert) { seen.current = invert; setQ(c.question); setA(c.answer); } // what the person typed stays while the areas change
     }).catch((e) => !off && setErr(errorText(e)));
     return () => { off = true; };
-  }, [open, invert, shades, separate, clusters, cc, clue.id]);
+  }, [open, invert, shades, separate, clusters, area, cc, clue.id]);
 
   const send = async () => {
     setBusy(true); setErr("");
     try {
-      await api("/anki/export", { method: "POST", body: { cc, clue_id: clue.id, invert, highlight, deck, question: q, answer: invert ? a : undefined, shades: shades ?? undefined, separate_shades: separate, clusters, tags } });
+      await api("/anki/export", { method: "POST", body: { cc, clue_id: clue.id, invert, highlight, deck, question: q, answer: invert ? a : undefined, shades: shades ?? undefined, separate_shades: separate, clusters, area: area ?? undefined, tags } });
       toast.push(t("anki.added"), { kind: "ok" });
       setOpen(false);
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   };
 
   const onEdit = (field, value) => (field === "question" ? setQ(value) : setA(value));
+  const pending = !!card?.by_area && !area; // a map-only clue with no area chosen yet: there is no card to show
+  const choose = (a) => { if (a?.name) setArea(a.name); };
   const opts = card?.options;
   const picked = opts?.shades.filter((s) => s.on) ?? [];
   const toggleShade = (id) => {
@@ -151,8 +159,9 @@ export default function AnkiExport({ cc, clue }) {
         <div className="anki-stage">
           <div className="anki-rail">
             <div className="anki-flip" role="group">
-              <button type="button" className={back ? "" : "on"} aria-pressed={!back} onClick={() => setBack(false)}>{t("anki.question")}</button>
-              <button type="button" className={back ? "on" : ""} aria-pressed={back} onClick={() => setBack(true)}>{t("anki.answer")}</button>
+              {card?.by_area && <button type="button" className={picking ? "on" : ""} aria-pressed={picking} onClick={() => setPicking(!(picking && area))}>{t("anki.pickArea")}</button>}
+              <button type="button" className={back || picking ? "" : "on"} aria-pressed={!back && !picking} disabled={pending} onClick={() => { setPicking(false); setBack(false); }}>{t("anki.question")}</button>
+              <button type="button" className={back && !picking ? "on" : ""} aria-pressed={back && !picking} disabled={pending} onClick={() => { setPicking(false); setBack(true); }}>{t("anki.answer")}</button>
             </div>
             {card && <div className="anki-checks">
               {card.reg
@@ -160,13 +169,17 @@ export default function AnkiExport({ cc, clue }) {
                 : <label className="anki-check"><input type="checkbox" checked={invert} onChange={(e) => setInvert(e.target.checked)} /> {t("anki.invert")}</label>}
             </div>}
           </div>
-          {card && <div className="anki-prev"><AnkiCard card={card} side={back ? "back" : "front"} highlight={highlight} question={q} answer={a} onEdit={onEdit} /></div>}
+          {picking
+            ? <div className="anki-prev anki-pick"><div className="clue-media"><div className="clue-photo"><div className="clue-full">
+                <ClueMap cc={cc} clue={clue} onArea={choose} selected={area ?? undefined} />
+              </div></div></div></div>
+            : card && !pending && <div className="anki-prev"><AnkiCard card={card} side={back ? "back" : "front"} highlight={highlight} question={q} answer={a} onEdit={onEdit} /></div>}
         </div>
         {tags && <TagEditor tags={tags} onChange={setTags} />}
         <footer className="anki-foot">
           {err && <p className="err">{err}</p>}
           <button type="button" className="btn ghost" onClick={() => setOpen(false)}>{t("anki.cancel")}</button>
-          <button type="button" className="btn" disabled={busy || !card || !decks} onClick={send}>{busy ? t("anki.adding") : t("anki.add")}</button>
+          <button type="button" className="btn" disabled={busy || !card || !decks || pending} onClick={send}>{busy ? t("anki.adding") : t("anki.add")}</button>
         </footer>
       </div>
     </div>, document.body)}

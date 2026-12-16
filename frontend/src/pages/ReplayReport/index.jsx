@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../lib/api.js";
 import { num, time, tone } from "../../lib/format.js";
 import { useI18n, useNamespace } from "../../lib/i18n.jsx";
+import AnkiExport from "../Explore/country/anki/AnkiExport.jsx";
 import { AreaInfo, Media } from "../Explore/country/ClueCard.jsx";
 import { useCountries } from "../Explore/country/countries.js";
 import RichText from "../Explore/country/richText.jsx";
@@ -53,6 +54,7 @@ function ClueItem({ c }) {
   const pickArea = (a) => setPick((p) => (p?.name === a.name ? null : a)); // click again to close
   const hasMedia = c.image || c.svg || (c.scope === "reg" && (c.overlay || c.polygons || c.lines || c.points || c.csv));
   return <li>
+    {(c.scope === "nat" || (c.scope === "reg" && c.polygons)) && <AnkiExport cc={idOf(c.cc)} clue={c} area={c.area} />}
     {hasMedia && <Media cc={idOf(c.cc)} clue={c} onArea={pickArea} selected={pick?.name} />}
     <div className="rr-act-info">
       {c.note && <b className="rr-act-note">{c.note}</b>}

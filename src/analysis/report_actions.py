@@ -86,7 +86,13 @@ def _loc_ok(clue: dict, area_type: str) -> bool:
     return loc in {want, "Anywhere", None}
 
 
-def _clue_out(cc: str, clue: dict, note: str | None = None, depth: int | None = None) -> dict:
+def _clue_out(
+    cc: str,
+    clue: dict,
+    note: str | None = None,
+    depth: int | None = None,
+    area: str | None = None,
+) -> dict:
     out = {
         "id": clue["id"],
         "cc": cc,
@@ -98,6 +104,7 @@ def _clue_out(cc: str, clue: dict, note: str | None = None, depth: int | None = 
         "tags": clue.get("tags", []),
         "note": note,
         "depth": depth,
+        "area": area,
         # What the Explore card needs to draw a regional clue (see ClueMap.jsx).
         "svg": clue.get("svg"),
         "overlay": clue.get("overlay"),
@@ -148,6 +155,13 @@ def _area_notes(src, cc: str, ranked: list[dict], real_pt, guess_pt) -> dict[str
             out[c["id"]] = (f"You guessed {where} but it was on the {real_name} region.", depth)
             break
     return out
+
+
+def _real_area(src, cc: str, clue: dict, real_pt) -> str | None:
+    """The name of the area of a map-only clue that holds the real spot (what the Anki export is about)."""
+    if clue.get("image") or not clue.get("polygons"):
+        return None
+    return next((n.strip() for n, g in src.named(cc, clue) if g.intersects(real_pt)), None)
 
 
 def _area_label(state: str, city: str, cc: str, country: str) -> str:
@@ -418,8 +432,11 @@ def _link(cc: str, scope: str, area_type: str, ranked: list[dict]) -> str:
     return f"#/explore/{cc}/clues?" + "&".join(q)
 
 
-def _action(c: dict, text: str, scope: str, ranked: list[dict], notes: dict | None = None) -> dict:
+def _action(
+    c: dict, text: str, scope: str, ranked: list[dict], notes: dict | None = None, src=None
+) -> dict:
     real = c["round"]["real"]
+    real_pt = Point(real["lng"], real["lat"])
     loc = _LOC.get((real["area_type"] or "").lower())
     words = [
         loc,
@@ -433,7 +450,12 @@ def _action(c: dict, text: str, scope: str, ranked: list[dict], notes: dict | No
         "round": c["round"]["n"],
         "text": text,
         "clues": [
-            _clue_out(real["cc"], x, *(notes or {}).get(x["id"], (None, None)))
+            _clue_out(
+                real["cc"],
+                x,
+                *(notes or {}).get(x["id"], (None, None)),
+                area=_real_area(src, real["cc"], x, real_pt) if scope == "reg" else None,
+            )
             for x in ranked[:MAX_CLUES]
         ],
         "link": _link(real["cc"], scope, real["area_type"], ranked),
@@ -483,7 +505,7 @@ def _region_action(c: dict, src) -> dict:
             if area > 0
             else []
         )
-    return _action(c, text, "reg", ranked, notes)
+    return _action(c, text, "reg", ranked, notes, src)
 
 
 def _replay_region_action(c: dict, src) -> dict:
@@ -502,7 +524,7 @@ def _replay_region_action(c: dict, src) -> dict:
         if area > 0
         else []
     )
-    return _action(c, text, "reg", ranked)
+    return _action(c, text, "reg", ranked, src=src)
 
 
 def _pinpoint_action() -> dict:

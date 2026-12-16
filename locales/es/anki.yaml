@@ -26,10 +26,13 @@ type: Tipo
 addTag: "Añadir etiqueta…"
 removeTag: Quitar etiqueta
 tagsCount: "{n} etiquetas"
+pickArea: Elegir zona
 
 not_reachable: No se puede conectar con Anki. Abre Anki con AnkiConnect instalado.
 clue_not_found: Pista no encontrada
 no_polygons: Solo se pueden enviar a Anki las pistas nacionales y las regionales con polígonos.
+no_area: Elige la zona de la que trata esta tarjeta.
+area_not_found: Esa zona no forma parte de esta pista.
 no_note_type: No se encontró el tipo de nota en Anki.
 duplicate: Esta tarjeta ya está en Anki.
 

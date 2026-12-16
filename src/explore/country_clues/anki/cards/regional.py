@@ -13,7 +13,8 @@ from fastapi import HTTPException
 from src.explore.country_clues.anki.svg_creator.base_map import BaseMapError, ensure_base_svg
 from src.explore.country_clues.anki.svg_map import _polygons, hide_regions
 from src.explore.country_clues.anki.templates import note_type, sides
-from src.explore.country_clues.clues import CLUES_DIR
+from src.explore.country_clues.category_images import clean_name
+from src.explore.country_clues.clues import CATEGORY_IMG_RE, CLUES_DIR
 from src.explore.country_clues.edit_mode.uploads.geospatial_files import thicken
 from src.shared.paths import DATA_DIR
 
@@ -59,10 +60,11 @@ class Areas:
     shades: list[int] | None = None  # the shades that are part of the map
     separate_shades: bool = False  # each shade is its own stain, not all of them one
     clusters: bool = False  # each cluster of polygons is its own area, not all of them one
+    area: str | None = None  # the named area a map-only clue's card is about
 
 
-def _read(cc: str, clue: dict, no_polygons: str) -> tuple[dict, dict[int, object]]:
-    """({name: lon/lat geometry}, {shade: lon/lat geometry}): the first for named areas, the second for stains."""
+def _read(cc: str, clue: dict, no_polygons: str) -> tuple[dict, dict[int, object], dict[str, str]]:
+    """({name: lon/lat geometry}, {shade: lon/lat geometry}, {name: extra}): named areas, stains, the areas' extras."""
     thin = clue.get("lines") or clue.get("points")
     if thin and not clue.get("polygons"):
         lines = gpd.read_parquet(CLUES_DIR / cc / thin).geometry.to_numpy()
@@ -74,13 +76,20 @@ def _read(cc: str, clue: dict, no_polygons: str) -> tuple[dict, dict[int, object
     geoms = shapely.make_valid(gdf.geometry.to_numpy())
     if "name" in gdf.columns:
         names = gdf["name"].fillna("").astype(str).str.strip().to_numpy()
-        return {n: shapely.union_all(geoms[names == n]) for n in dict.fromkeys(names)}, {}
+        extras: dict[str, str] = {}
+        if "extra" in gdf.columns:
+            for n, e in zip(names, gdf["extra"].fillna("").astype(str), strict=True):
+                if e and n not in extras:
+                    extras[n] = e
+        return {n: shapely.union_all(geoms[names == n]) for n in dict.fromkeys(names)}, {}, extras
     if "shade" in gdf.columns:
         shades = gdf["shade"].fillna(0).astype(int).to_numpy()
-        return {}, {
-            int(v): shapely.union_all(geoms[shades == v]) for v in sorted(set(shades.tolist()))
-        }
-    return {}, {0: shapely.union_all(geoms)}
+        return (
+            {},
+            {int(v): shapely.union_all(geoms[shades == v]) for v in sorted(set(shades.tolist()))},
+            {},
+        )
+    return {}, {0: shapely.union_all(geoms)}, {}
 
 
 def regional_card(
@@ -91,14 +100,38 @@ def regional_card(
     local,
     category: str,
     no_polygons: str,
+    area_missing: str,
     areas: Areas,
     stem: str,
 ) -> dict:
     """The regional card: pick on the map where the clue's picture can be found.
 
-    One area is a Single Map Selection, more than one a Multiple Map Selection.
+    One area is a Single Map Selection, more than one a Multiple Map Selection. A map-only clue (named areas,
+    no picture) is always a Single Map Selection about the one area in `areas.area`: the area's own image, or
+    its name where the image would be. Without an area the card is only a stub (`svg` is None).
     """
-    named, by_shade = _read(cc, clue, no_polygons)
+    named, by_shade, extras = _read(cc, clue, no_polygons)
+    question = (
+        f"In which region of {country} can you find these {THINGS.get(category, 'features')}?"
+    )
+    by_area = bool(named) and not clue.get("image")
+    area = (areas.area or "").strip()
+    if by_area and not area:
+        return {
+            "tags": tags,
+            "cc": cc,
+            "reg": True,
+            "by_area": True,
+            "area": None,
+            "multi": False,
+            "question": question,
+            "answer": "",
+            "image": None,
+            "label": None,
+            "svg": None,
+            "stem": stem,
+            "options": None,
+        }
     chosen = [s for s in by_shade if areas.shades is None or s in areas.shades] or list(by_shade)
     pieces = [by_shade[s] for s in chosen]
     stains = pieces if areas.separate_shades else [shapely.union_all(pieces)] if pieces else []
@@ -108,6 +141,18 @@ def regional_card(
         )
     except (BaseMapError, ValueError) as e:
         raise HTTPException(422, str(e)) from e
+    image = clue.get("image")
+    label = None
+    if by_area:
+        if area not in info["named"]:
+            raise HTTPException(422, area_missing)
+        ids = [info["named"][area]]
+        file = extras.get(area, "")
+        image = (
+            file if CATEGORY_IMG_RE.fullmatch(file) and (CLUES_DIR / cc / file).is_file() else None
+        )
+        label = None if image else area
+        stem = f"{stem}_{clean_name(area)}"
     options = None
     if not named:
         options = {
@@ -125,10 +170,13 @@ def regional_card(
         "tags": tags,
         "cc": cc,
         "reg": True,
+        "by_area": by_area,
+        "area": area if by_area else None,
         "multi": len(ids) > 1,
-        "question": f"In which region of {country} can you find these {THINGS.get(category, 'features')}?",
+        "question": question,
         "answer": "\n".join(ids),
-        "image": clue.get("image"),
+        "image": image,
+        "label": label,
         "svg": svg,
         "stem": stem,
         "options": options,
@@ -149,8 +197,12 @@ def regional_fields(card: dict, question: str, svg_name: str, highlight: str) ->
 
 
 def question_html(card: dict, text: str, image_name: str) -> str:
-    """The Question field: the question (already HTML), and the clue's picture under it."""
-    return f'{text}<br><img src="{image_name}">' if card["image"] else text
+    """The Question field: the question (already HTML), and the clue's picture (or its area's name) under it."""
+    if card["image"]:
+        return f'{text}<br><img src="{image_name}">'
+    if card.get("label"):
+        return f"{text}<br><b>{html.escape(card['label'])}</b>"
+    return text
 
 
 def regional_preview(card: dict, svg_name: str, image_name: str) -> dict:

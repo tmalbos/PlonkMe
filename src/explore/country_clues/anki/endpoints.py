@@ -14,6 +14,7 @@ from src.api.deps import get_ctx
 from src.explore.country_clues.anki.anki_connect import AnkiNotRunningError
 from src.explore.country_clues.anki.cards.national import national_card, national_preview
 from src.explore.country_clues.anki.cards.regional import (
+    MODELS,
     Areas,
     _add_regional,
     regional_card,
@@ -123,6 +124,7 @@ async def _card(
             get_ctx(request).local_geo,
             cat,
             await t("anki.no_polygons"),
+            await t("anki.area_not_found"),
             areas or Areas(),
             stem,
         )
@@ -143,8 +145,10 @@ async def anki_decks(request: Request):
     return {"decks": names if DECK in names else [DECK, *names], "default": DECK}
 
 
-def _areas(shades: list[int] | None, separate_shades: bool, clusters: bool) -> Areas:
-    return Areas(shades=shades, separate_shades=separate_shades, clusters=clusters)
+def _areas(
+    shades: list[int] | None, separate_shades: bool, clusters: bool, area: str | None
+) -> Areas:
+    return Areas(shades=shades, separate_shades=separate_shades, clusters=clusters, area=area)
 
 
 @router.get("/anki/preview/{cc}/{clue_id}")
@@ -156,10 +160,13 @@ async def anki_preview(
     shades: str | None = None,
     separate_shades: bool = False,
     clusters: bool = False,
+    area: str | None = None,
 ):
     """The card as Anki shows it. Nothing of the answer is in `front`; `back` has it."""
     picked = None if shades is None else [int(x) for x in shades.split(",") if x.strip().isdigit()]
-    card = await _card(request, cc, clue_id, invert, _areas(picked, separate_shades, clusters))
+    card = await _card(
+        request, cc, clue_id, invert, _areas(picked, separate_shades, clusters, area)
+    )
     stem = card["stem"]
     image_name = f"{stem}{Path(card['image']).suffix}" if card["image"] else ""
     out = {
@@ -169,7 +176,11 @@ async def anki_preview(
         "image": card["image"],
         "image_name": image_name,
         "reg": bool(card.get("reg")),
+        "by_area": bool(card.get("by_area")),
+        "area": card.get("area"),
     }
+    if card.get("by_area") and card["svg"] is None:
+        return {**out, "model": MODELS["single"][0]}
     if card.get("reg"):
         svg_name = f"{stem}_1.svg"
         return {
@@ -198,6 +209,7 @@ class ExportBody(BaseModel):
     shades: list[int] | None = None
     separate_shades: bool = False
     clusters: bool = False
+    area: str | None = None
     tags: list[str] | None = None
 
 
@@ -208,8 +220,10 @@ async def anki_export(body: ExportBody, request: Request):
         body.cc,
         body.clue_id,
         body.invert,
-        _areas(body.shades, body.separate_shades, body.clusters),
+        _areas(body.shades, body.separate_shades, body.clusters, body.area),
     )
+    if card.get("by_area") and card["svg"] is None:
+        raise HTTPException(422, await t("anki.no_area"))
     if body.tags is not None:  # the person's own list; Anki tags have no spaces
         card["tags"] = list(
             dict.fromkeys(re.sub(r"\s+", "_", x.strip()) for x in body.tags if x.strip())

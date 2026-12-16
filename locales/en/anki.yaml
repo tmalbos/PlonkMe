@@ -26,10 +26,13 @@ type: Type
 addTag: "Add tag…"
 removeTag: Remove tag
 tagsCount: "{n} Tags"
+pickArea: Pick area
 
 not_reachable: Anki isn't reachable. Open Anki with AnkiConnect installed.
 clue_not_found: Clue not found
 no_polygons: Only national clues and regional clues with polygons can be sent to Anki.
+no_area: Pick the area this card is about.
+area_not_found: That area isn't part of this clue.
 no_note_type: Couldn't find the note type in Anki.
 duplicate: This card is already in Anki.
 

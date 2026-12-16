@@ -114,7 +114,7 @@ def hide_regions(
 
     `regions` (name -> lon/lat geometry) are named areas: one id each, the name. `stains` (lon/lat geometries
     without a name) give stain_1, stain_2...: one id per stain, or one per cluster of its polygons when
-    `clusters` is set (see _clusters). `info` holds, per stain, how many polygons and clusters it has.
+    `clusters` is set (see _clusters). `info` holds, per stain, how many polygons and clusters it has, and the id of each named area.
 
     Each area is cut out of the land polygons it touches and put back as a path of its own inside the Land
     layer, so it is painted exactly like the land around it.
@@ -132,11 +132,17 @@ def hide_regions(
         return [p for p in found if p.area >= MIN_STAIN_PX2] or found
 
     secret: dict[str, object] = {}
+    named_ids: dict[str, str] = {}
     for name, geom in regions.items():
         found = clip(geom)
         if found:
-            secret[_unique(name, secret)] = shapely.MultiPolygon(found)
-    info: dict[str, list[int]] = {"polygons": [], "clusters": []}
+            named_ids[name] = _unique(name, secret)
+            secret[named_ids[name]] = shapely.MultiPolygon(found)
+    info: dict[str, list[int] | dict[str, str]] = {
+        "polygons": [],
+        "clusters": [],
+        "named": named_ids,
+    }
     near = (
         NEAR_UNITS / 1000 * (whole.bounds[2] - whole.bounds[0])
     )  # the map is 1000 units wide there
