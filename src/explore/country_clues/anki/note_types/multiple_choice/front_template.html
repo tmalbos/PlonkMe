@@ -1,4 +1,4 @@
-<div class="question">{{Pregunta}}</div>
+<div class="question">{{Question}}</div>
 <div class="options" id="opciones-html"></div>
 
 <script>
@@ -6,11 +6,11 @@
     sessionStorage.removeItem("seleccionadas");
     sessionStorage.removeItem("orden");
 
-    var indicesCorrectas = ("{{Respuestas}}".match(/\d+/g) || []).map(function(numero) {
+    var indicesCorrectas = ("{{Answers}}".match(/\d+/g) || []).map(function(numero) {
         return parseInt(numero, 10) - 1;
     });
     
-    var textoOpciones = `{{Opciones}}`.replace(/<br\s*\/?>/gi, "\\n");
+    var textoOpciones = `{{Options}}`.replace(/<br\s*\/?>/gi, "\\n");
     var lineasOpciones = textoOpciones.split("\\n").map(function(linea) { 
         return linea.trim(); 
     });
@@ -26,7 +26,7 @@
     var cantidadColumnas = Math.min(4, lineasOpciones.length);
     document.getElementById("opciones-html").style.gridTemplateColumns = `repeat(${cantidadColumnas}, 1fr)`;
 
-    var campoMezclar = "{{Mezclar}}".trim().toLowerCase();
+    var campoMezclar = "{{Shuffle}}".trim().toLowerCase();
     
     if (campoMezclar !== "false") {
         for (let i = arregloOpciones.length - 1; i > 0; i--) {

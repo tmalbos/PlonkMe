@@ -1,4 +1,4 @@
-<div class="question">{{Pregunta}}</div>
+<div class="question">{{Question}}</div>
 <div class="options" id="opts"></div>
 
 <script>
@@ -6,9 +6,9 @@
     sessionStorage.removeItem("selected");
     sessionStorage.removeItem("order");
 
-    var correctaIndex = parseInt("{{Respuesta}}") - 1;
+    var correctaIndex = parseInt("{{Answer}}") - 1;
 
-    var text = `{{Opciones}}`.replace(/<br\s*\/?>/gi, "\\n");
+    var text = `{{Options}}`.replace(/<br\s*\/?>/gi, "\\n");
 
     var raw = text.split("\\n")
         .map(s => s.trim());
@@ -22,7 +22,7 @@
     var cols = Math.min(4, raw.length);
     document.getElementById("opts").style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
 
-    var shuffleField = "{{Mezclar}}".trim().toLowerCase();
+    var shuffleField = "{{Shuffle}}".trim().toLowerCase();
     var shouldShuffle = !(shuffleField === "false");
 
     // shuffle condicional

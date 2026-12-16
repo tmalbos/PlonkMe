@@ -38,21 +38,13 @@ MODELS = {
     "single": (
         "Single Map Selection",
         "single_map_selection",
-        ["Pregunta", "SvgFile", "Respuesta", "Highlight"],
+        ["Question", "SvgFile", "Answer", "Highlight"],
     ),
     "multiple": (
         "Multiple Map Selection",
         "multiple_map_selection",
-        ["Pregunta", "SvgFile", "Respuestas", "Highlight"],
+        ["Question", "SvgFile", "Answers", "Highlight"],
     ),
-}
-# What each field is called in a note type made before the templates were translated
-ALIASES = {
-    "Pregunta": ("Pregunta", "Question"),
-    "SvgFile": ("SvgFile",),
-    "Respuesta": ("Respuesta", "Answer"),
-    "Respuestas": ("Respuestas", "Answers"),
-    "Highlight": ("Highlight",),
 }
 HIGHLIGHT = (
     "@@HIGHLIGHT@@"  # stands for the Highlight field in the preview, which the page fills in
@@ -142,9 +134,9 @@ def regional_fields(card: dict, question: str, svg_name: str, highlight: str) ->
     """The note's fields, by the names the templates use."""
     multi = card["multi"]
     return {
-        "Pregunta": question,
+        "Question": question,
         "SvgFile": f'<img src="{svg_name}">',
-        "Respuestas" if multi else "Respuesta": "<br>".join(
+        "Answers" if multi else "Answer": "<br>".join(
             html.escape(x) for x in card["answer"].splitlines()
         ),
         "Highlight": highlight,
@@ -152,7 +144,7 @@ def regional_fields(card: dict, question: str, svg_name: str, highlight: str) ->
 
 
 def question_html(card: dict, text: str, image_name: str) -> str:
-    """The Pregunta field: the question (already HTML), and the clue's picture under it."""
+    """The Question field: the question (already HTML), and the clue's picture under it."""
     return f'{text}<br><img src="{image_name}">' if card["image"] else text
 
 
@@ -165,11 +157,10 @@ def regional_preview(card: dict, svg_name: str, image_name: str) -> dict:
 
 
 def _field(fields: list[str], name: str) -> str:
-    found = next((f for f in ALIASES[name] if f in fields), None)
-    if found is None:
+    if name not in fields:
         msg = f"The note type has no {name} field."
         raise HTTPException(422, msg)
-    return found
+    return name
 
 
 async def _add_regional(anki, deck: str, card: dict, body) -> None:

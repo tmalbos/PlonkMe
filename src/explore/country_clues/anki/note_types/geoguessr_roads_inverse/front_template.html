@@ -1,7 +1,7 @@
-<h2>{{Pregunta}}</h2>
+<h2>{{Question}}</h2>
 
 <div id="roads-wrapper"></div>
-<button class="add-btn" onclick="addRoad()">+ Nueva Ruta</button>
+<button class="add-btn" onclick="addRoad()">+ New Road</button>
 
 <script>
 (function() {
@@ -23,9 +23,9 @@
     const RULES = ['whole-country', 'region-dependant', 'urban', 'rural'];
     
     const RULE_LABELS = {
-      'whole-country': 'Nacional',
+      'whole-country': 'National',
       'region-dependant': 'Regional',
-      'urban': 'Urbano',
+      'urban': 'Urban',
       'rural': 'Rural'
     };
     
@@ -259,7 +259,7 @@
           </div>
     
           <div class="form-group">
-            <label>Cantidad</label>
+            <label>Count</label>
             <input
               type="number"
               min="0"
@@ -328,7 +328,7 @@
       ).join('');
     
       return `
-        <span class="rule-label">Distribución</span>
+        <span class="rule-label">Distribution</span>
     
         <select onchange="handleInput(${index}, 'rule', this.value)">
           ${options}
@@ -351,8 +351,8 @@
       roadDiv.innerHTML =
         '<div class="rule-header">' + createRuleForm(index) + '</div>' +
         '<div class="road-body">' +
-          createForm(index, 'Laterales', OUTER_COLORS, OUTER_PATTERNS, 'outer') +
-          createForm(index, 'Internas', INNER_COLORS, INNER_PATTERNS, 'inner') +
+          createForm(index, 'Outer', OUTER_COLORS, OUTER_PATTERNS, 'outer') +
+          createForm(index, 'Inner', INNER_COLORS, INNER_PATTERNS, 'inner') +
           createExtraForm(index) +
         '</div>' +
         '<div class="preview-box" id="preview-' + index + '"></div>';

@@ -1,12 +1,12 @@
-<div class="question">{{Pregunta}}</div>
+<div class="question">{{Question}}</div>
 <div class="options" id="opts"></div>
 
 <script>
 (function() {
-    var correctaIndex = parseInt("{{Respuesta}}") - 1;
+    var correctaIndex = parseInt("{{Answer}}") - 1;
     var selected = parseInt(sessionStorage.getItem("selected"));
 
-    var text = `{{Opciones}}`.replace(/<br\s*\/?>/gi, "\\n");
+    var text = `{{Options}}`.replace(/<br\s*\/?>/gi, "\\n");
 
     var raw = text.split("\\n")
         .map(s => s.trim());

@@ -6,7 +6,7 @@
 (function () {
   window.onMapReady = function (svg) {
     var noRegionalBtn = document.getElementById('no-regional-btn');
-    var correct = "{{text:Respuesta}}".trim();
+    var correct = "{{text:Answer}}".trim();
     var selected = (window.selectedRegion || "").trim();
 
     var correctPaths = (correct === 'NON_REGIONAL_PHONE') ? [] : window.pathsForId(svg, correct);

@@ -1,5 +1,5 @@
-<h2>{{Pregunta}}</h2>
-<div class="card-back" id="root"><div style="color:#aaa;font-size:13px;">Cargando...</div></div>
+<h2>{{Question}}</h2>
+<div class="card-back" id="root"><div style="color:#aaa;font-size:13px;">Loading...</div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
 <script>
@@ -282,11 +282,11 @@
     const o   = road.outer;
     const inn = road.inner;
     const ex  = road.extra;
-    if (o.count > 0)   parts.push(o.count + ' lateral' + (o.count > 1 ? 'es' : '') + ' · ' + o.pattern + ' · ' + o.color);
-    if (inn && inn.count > 0) parts.push(inn.count + ' interna' + (inn.count > 1 ? 's' : '') + ' · ' + inn.pattern + ' · ' + inn.color);
-    if (ex)            parts.push('1 central · ' + ex.pattern + ' · ' + ex.color);
+    if (o.count > 0)   parts.push(o.count + ' outer' + ' · ' + o.pattern + ' · ' + o.color);
+    if (inn && inn.count > 0) parts.push(inn.count + ' inner' + ' · ' + inn.pattern + ' · ' + inn.color);
+    if (ex)            parts.push('1 extra · ' + ex.pattern + ' · ' + ex.color);
     if (road.rule)     parts.push('<em>' + road.rule + '</em>');
-    return parts.join('<br>') || 'vacía';
+    return parts.join('<br>') || 'empty';
   }
 
   function createRoadCard(road, status) {
@@ -315,7 +315,7 @@
     try {
       data = jsyaml.load(cleanAnkiHtml(YAML_RAW));
     } catch(e) {
-      root.innerHTML = '<div style="color:#F44336;font-size:12px;padding:10px;">Error parseando YAML: ' + e.message + '</div>';
+      root.innerHTML = '<div style="color:#F44336;font-size:12px;padding:10px;">Error parsing YAML: ' + e.message + '</div>';
       return;
     }
 
@@ -323,7 +323,7 @@
     try {
       correctCombos = (data.roads?.lines || []).map(normalizeRoad);
     } catch(e) {
-      root.innerHTML = '<div style="color:#F44336;font-size:12px;padding:10px;">Error leyendo rutas: ' + e.message + '</div>';
+      root.innerHTML = '<div style="color:#F44336;font-size:12px;padding:10px;">Error reading roads: ' + e.message + '</div>';
       return;
     }
 
@@ -352,13 +352,13 @@
     scoreBar.className = 'score-bar';
     scoreBar.innerHTML =
       '<div class="score-num ' + (pct === 100 ? 'perfecto' : pct >= 50 ? 'parcial' : 'malo') + '">' + pct + '%</div>'
-      + '<div><div style="font-size:16px;font-weight:bold;color:#f1f1f1">' + correct + '/' + total + '</div><div class="score-label">rutas correctas</div></div>'
-      + '<div class="score-detail">' + (missing.length > 0 ? missing.length + ' faltante' + (missing.length > 1 ? 's' : '') : '¡Perfecto!') + '</div>';
+      + '<div><div style="font-size:16px;font-weight:bold;color:#f1f1f1">' + correct + '/' + total + '</div><div class="score-label">correct roads</div></div>'
+      + '<div class="score-detail">' + (missing.length > 0 ? missing.length + ' missing' : 'Perfect!') + '</div>';
     root.appendChild(scoreBar);
 
     if (userResults.length > 0) {
       const sec = document.createElement('div');
-      sec.innerHTML = '<div class="section-title">Tus rutas</div>';
+      sec.innerHTML = '<div class="section-title">Your roads</div>';
       const grid = document.createElement('div');
       grid.className = 'roads-grid';
       userResults.forEach(r => grid.appendChild(createRoadCard(r.road, r.status)));
@@ -367,13 +367,13 @@
     } else {
       const p = document.createElement('p');
       p.style.cssText = 'color:#aaa;font-size:13px;margin-bottom:14px;text-align:center;';
-      p.textContent = 'No se encontraron rutas guardadas.';
+      p.textContent = 'No saved roads found.';
       root.appendChild(p);
     }
 
     if (missing.length > 0) {
       const sec = document.createElement('div');
-      sec.innerHTML = '<div class="section-title">Rutas que faltaron</div>';
+      sec.innerHTML = '<div class="section-title">Missing roads</div>';
       const grid = document.createElement('div');
       grid.className = 'roads-grid';
       missing.forEach(c => grid.appendChild(createRoadCard(c, 'faltante')));

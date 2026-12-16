@@ -1,4 +1,4 @@
-<div class="question" id="question-text">{{Pregunta}}</div>
+<div class="question" id="question-text">{{Question}}</div>
 <div class="phrase-display" id="phrase-display"></div>
 
 <!-- Hidden container where Anki renders the file as an <img> tag -->
@@ -7,7 +7,7 @@
 <div id="map-row">
   <div id="map-viewport">
     <div id="map-stage">
-      <div id="map-wrapper">Cargando mapa...</div>
+      <div id="map-wrapper">Loading map...</div>
     </div>
   </div>
 </div>
@@ -62,7 +62,7 @@
       var errWrapper = document.getElementById('map-wrapper');
       if (errWrapper) {
         errWrapper.textContent =
-          "Error: Highlight debe ser true o false.";
+          "Error: Highlight must be true or false.";
       }
       throw new Error("Invalid Highlight value");
     }
@@ -86,7 +86,7 @@
   var svgUrl = imgEl ? imgEl.getAttribute('src') : null;
 
   if (!svgUrl) {
-    wrapper.innerHTML = "Error: No se encontró el archivo SVG.";
+    wrapper.innerHTML = "Error: SVG file not found.";
     return;
   }
 
@@ -320,7 +320,7 @@
       }
     })
     .catch(function () {
-      wrapper.innerHTML = "Error cargando SVG.";
+      wrapper.innerHTML = "Error loading SVG.";
     });
 
 })();

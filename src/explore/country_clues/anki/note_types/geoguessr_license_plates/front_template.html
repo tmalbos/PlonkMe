@@ -1,34 +1,34 @@
-<h2>{{Pregunta}}</h2>
+<h2>{{Question}}</h2>
 
 <div id="plates-wrapper"></div>
-<button class="add-btn" onclick="addPlate()">+ Nueva Matrícula</button>
+<button class="add-btn" onclick="addPlate()">+ New Plate</button>
 
 <script>
 (function() {
   sessionStorage.removeItem('geoguessr_plates');
 
   const CAR_TYPES = [
-    'Normal', 'Comercial', 'Taxi', 'Moto', 'Militar', 'Gobierno', 'Eléctrico'
+    'Normal', 'Commercial', 'Taxi', 'Motorcycle', 'Military', 'Government', 'Electric'
   ];
 
   const PALETTE = [
-    { label: 'Blanco',          hex: '#FFFFFF' },
-    { label: 'Amarillo',        hex: '#FFFF00' },
-    { label: 'Amarillo pastel', hex: '#FFEE8C' },
-    { label: 'Azul',            hex: '#000080' },
-    { label: 'Azul claro',      hex: '#3A66A7' },
-    { label: 'Verde',           hex: '#06402B' },
-    { label: 'Naranja',         hex: '#FF6600' },
-    { label: 'Marron',          hex: '#5C2E00' },
-    { label: 'Rojo',            hex: '#8B0000' },
-    { label: 'Negro',           hex: '#000000' },
+    { label: 'White',           hex: '#FFFFFF' },
+    { label: 'Yellow',          hex: '#FFFF00' },
+    { label: 'Pastel yellow', hex: '#FFEE8C' },
+    { label: 'Blue',            hex: '#000080' },
+    { label: 'Light blue',      hex: '#3A66A7' },
+    { label: 'Green',           hex: '#06402B' },
+    { label: 'Orange',          hex: '#FF6600' },
+    { label: 'Brown',           hex: '#5C2E00' },
+    { label: 'Red',             hex: '#8B0000' },
+    { label: 'Black',           hex: '#000000' },
   ];
 
   const PLATE_SHAPES = {
-    estandar: { label: 'Estándar', w: 160, h: 60  },
-    larga:    { label: 'Larga',    w: 190, h: 60  },
-    corta:    { label: 'Corta',    w: 130, h: 60  },
-    alta:     { label: 'Alta',     w: 130, h: 80  },
+    estandar: { label: 'Standard', w: 160, h: 60  },
+    larga:    { label: 'Wide',     w: 190, h: 60  },
+    corta:    { label: 'Short',    w: 130, h: 60  },
+    alta:     { label: 'Tall',     w: 130, h: 80  },
   };
 
   const STRIP_TOP_BOTTOM_SIZE = 10;
@@ -198,26 +198,26 @@
     return `
       <div class="form-section" id="${face}-section-${idx}">
         <div class="form-group form-inline form-shape">
-          <label>Forma</label>
+          <label>Shape</label>
           <div class="shape-row">
             ${shapePicker(idx, face, p.shape)}
           </div>
         </div>
         <div class="form-group" style="align-items:flex-start;">
-          <label style="padding-top:3px;">Fondo</label>
+          <label style="padding-top:3px;">Background</label>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">${paletteSwatches(idx,face,'color',p.color)}</div>
         </div>
         <div class="form-group" style="align-items:flex-start;">
-          <label style="padding-top:3px;">Letras</label>
+          <label style="padding-top:3px;">Letters</label>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">${paletteSwatches(idx,face,'letter_color',p.letter_color)}</div>
         </div>
         <div style="font-size:10px;font-weight:bold;color:#aaa;letter-spacing:.06em;margin-top:2px;">
-            FRANJAS
+            STRIPS
         </div>
         <div id="strips-${idx}-${face}"></div>
         <button onclick="addStrip(${idx},'${face}')"
           style="background:#555;color:#eee;border:none;border-radius:4px;padding:3px 8px;font-size:12px;cursor:pointer;align-self:flex-start;">
-          + Franja
+          + Strip
         </button>
       </div>
     `;
@@ -244,7 +244,7 @@
     col1h.className = 'grid-header-cell';
     col1h.innerHTML = `
       <div class="inline-field">
-        <label class="col-label">Tipo de vehículo</label>
+        <label class="col-label">Vehicle type</label>
         <select onchange="setCarType(${idx},this.value)" style="padding:4px 8px;font-size:13px;">
           ${CAR_TYPES.map(t=>`<option value="${t}" ${p.car_type===t?'selected':''}>${t}</option>`).join('')}
         </select>
@@ -257,7 +257,7 @@
       <label class="toggle-label">
         <input type="checkbox" ${p.front.is_required !== false ? 'checked' : ''}
           onchange="toggleFrontRequired(${idx},this.checked)">
-        Tiene placa delantera
+        Has front plate
       </label>
     `;
 
@@ -269,7 +269,7 @@
           ${p.front_same_as_back ? 'checked' : ''}
           ${p.front.is_required === false ? 'disabled' : ''}
           onchange="toggleFrontSame(${idx},this.checked)">
-        Delantera igual que trasera
+        Front same as rear
       </label>
     `;
 
@@ -288,7 +288,7 @@
 
     const col1b = document.createElement('div');
     col1b.className = 'grid-body-cell';
-    col1b.innerHTML = `<div class="panel-title">TRASERA</div>`;
+    col1b.innerHTML = `<div class="panel-title">REAR</div>`;
     const backFormWrap = document.createElement('div');
     backFormWrap.innerHTML = faceForm(idx, 'back');
     col1b.appendChild(backFormWrap);
@@ -298,7 +298,7 @@
     col2b.className = 'grid-body-cell';
     col2b.id = `front-panel-${idx}`;
     col2b.style.visibility = (p.front_same_as_back || !isRequired) ? 'hidden' : 'visible';
-    col2b.innerHTML = `<div class="panel-title">DELANTERA</div>`;
+    col2b.innerHTML = `<div class="panel-title">FRONT</div>`;
     const frontFormWrap = document.createElement('div');
     frontFormWrap.innerHTML = faceForm(idx, 'front');
     col2b.appendChild(frontFormWrap);
@@ -308,13 +308,13 @@
     col3b.innerHTML = `
       <div class="preview-stack">
         <div class="preview-item">
-          <span class="preview-sublabel">Trasera</span>
+          <span class="preview-sublabel">Rear</span>
           <div class="preview-duo">
             <div id="prev-back-${idx}" class="plate-preview"></div>
           </div>
         </div>
         <div class="preview-item">
-          <span class="preview-sublabel">Delantera</span>
+          <span class="preview-sublabel">Front</span>
           <div class="preview-duo">
             <div id="prev-front-${idx}" class="plate-preview"></div>
           </div>

@@ -1,4 +1,4 @@
-<div class="card-back" id="root"><div style="color:#aaa;font-size:13px;">Cargando...</div></div>
+<div class="card-back" id="root"><div style="color:#aaa;font-size:13px;">Loading...</div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
 <script>
@@ -8,12 +8,12 @@
 
   const CAR_TYPES = {
     normal: 'Normal',
-    commercial: 'Comercial',
+    commercial: 'Commercial',
     taxi: 'Taxi',
-    motorcycle: 'Moto',
-    military: 'Militar',
-    government: 'Gobierno',
-    electric: 'Eléctrico'
+    motorcycle: 'Motorcycle',
+    military: 'Military',
+    government: 'Government',
+    electric: 'Electric'
   };
 
   const CAR_TYPE_REVERSE = Object.fromEntries(
@@ -139,13 +139,13 @@
 
     const fWrap = document.createElement('div');
     fWrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:3px;';
-    fWrap.innerHTML = '<span style="font-size:9px;color:#aaa;">DEL</span>';
+    fWrap.innerHTML = '<span style="font-size:9px;color:#aaa;">FRT</span>';
     fWrap.appendChild(buildMiniPlate(frontFace));
     previews.appendChild(fWrap);
 
     const bWrap = document.createElement('div');
     bWrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:3px;';
-    bWrap.innerHTML = '<span style="font-size:9px;color:#aaa;">TRA</span>';
+    bWrap.innerHTML = '<span style="font-size:9px;color:#aaa;">RR</span>';
     bWrap.appendChild(buildMiniPlate(backFace));
     previews.appendChild(bWrap);
 
@@ -212,7 +212,7 @@
 
     let correctPlates;
     try { correctPlates = buildCombinations(data); }
-    catch (e) { root.innerHTML = `<div style="color:#F44336;font-size:12px;padding:10px;">Error combinaciones: ${e.message}</div>`; return; }
+    catch (e) { root.innerHTML = `<div style="color:#F44336;font-size:12px;padding:10px;">Error in combinations: ${e.message}</div>`; return; }
 
     let userPlates = [];
     try { const s = sessionStorage.getItem('geoguessr_plates'); userPlates = s ? JSON.parse(s) : []; } catch(e) {}
@@ -238,28 +238,28 @@
       <div class="score-num ${pct===100?'perfecto':pct>=50?'parcial':'malo'}">${pct}%</div>
       <div>
         <div style="font-size:16px;font-weight:bold;color:#f1f1f1">${correct}/${total}</div>
-        <div class="score-label">matrículas correctas</div>
+        <div class="score-label">correct plates</div>
       </div>
-      <div class="score-detail">${missing.length > 0 ? `${missing.length} faltante${missing.length>1?'s':''}` : '¡Perfecto!'}</div>
+      <div class="score-detail">${missing.length > 0 ? `${missing.length} missing` : 'Perfect!'}</div>
     `;
     root.appendChild(scoreBar);
 
     if (userResults.length > 0) {
       const sec = document.createElement('div');
-      sec.innerHTML = '<div class="section-title">Tus matrículas</div>';
+      sec.innerHTML = '<div class="section-title">Your plates</div>';
       const grid = document.createElement('div'); grid.className = 'plates-grid';
       userResults.forEach(r => grid.appendChild(createPlateCard(r.plate, r.status)));
       sec.appendChild(grid); root.appendChild(sec);
     } else {
       const p = document.createElement('p');
       p.style.cssText = 'color:#aaa;font-size:13px;margin-bottom:14px;text-align:center;';
-      p.textContent = 'No se encontraron matrículas guardadas.';
+      p.textContent = 'No saved plates found.';
       root.appendChild(p);
     }
 
     if (missing.length > 0) {
       const sec = document.createElement('div');
-      sec.innerHTML = '<div class="section-title">Matrículas que faltaron</div>';
+      sec.innerHTML = '<div class="section-title">Missing plates</div>';
       const grid = document.createElement('div'); grid.className = 'plates-grid';
       missing.forEach(c => grid.appendChild(createPlateCard(c, 'faltante')));
       sec.appendChild(grid); root.appendChild(sec);

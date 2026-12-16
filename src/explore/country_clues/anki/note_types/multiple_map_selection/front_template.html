@@ -4,7 +4,7 @@
 <div id="map-row">
   <div id="map-viewport">
     <div id="map-stage">
-      <div id="map-wrapper">Cargando mapa...</div>
+      <div id="map-wrapper">Loading map...</div>
     </div>
   </div>
 </div>
@@ -49,7 +49,7 @@
       window.__highlight = false;
     } else {
       var errWrapper = document.getElementById('map-wrapper');
-      if (errWrapper) errWrapper.textContent = "Error: el campo Highlight debe ser 'true' o 'false' (valor recibido: '" + highlightRaw + "').";
+      if (errWrapper) errWrapper.textContent = "Error: the Highlight field must be 'true' or 'false' (received value: '" + highlightRaw + "').";
       throw new Error("Invalid Highlight field value: '" + highlightRaw + "'");
     }
   }
@@ -68,7 +68,7 @@
   var svgUrl = imgEl ? imgEl.getAttribute('src') : null;
 
   if (!svgUrl) {
-    wrapper.innerHTML = "Error: No se encontró el archivo SVG.";
+    wrapper.innerHTML = "Error: SVG file not found.";
     return;
   }
 

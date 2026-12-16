@@ -1,11 +1,11 @@
 <div class="question" id="question-text"></div>
 <div class="phrase-display" id="phrase-display"></div>
-<div class="typebox" id="typebox">{{type:Respuesta}}</div>
+<div class="typebox" id="typebox">{{type:Answer}}</div>
 
 <script>
 (function () {
   var questionDiv = document.getElementById('question-text');
-  var questionRaw = "{{text:Pregunta}}";
+  var questionRaw = "{{text:Question}}";
   questionDiv.textContent = questionRaw.replace(/\{[^{}]*\}/, "").trim();
 
   var isAnswer = !!document.getElementById('answer');

@@ -1,4 +1,4 @@
-<div class="question" id="question-text">{{Pregunta}}</div>
+<div class="question" id="question-text">{{Question}}</div>
 <div class="phone-number" id="phone-number"></div>
 
 <div id="svg-source" style="display:none;">{{SvgFile}}</div>
@@ -6,7 +6,7 @@
 <div id="map-row">
   <div id="map-viewport">
     <div id="map-stage">
-      <div id="map-wrapper">Cargando mapa...</div>
+      <div id="map-wrapper">Loading map...</div>
     </div>
   </div>
 </div>
@@ -125,7 +125,7 @@
 
   var imgEl = svgSource.querySelector('img');
   var svgUrl = imgEl ? imgEl.getAttribute('src') : null;
-  if (!svgUrl) { wrapper.innerHTML = "Error: No se encontró el archivo SVG."; return; }
+  if (!svgUrl) { wrapper.innerHTML = "Error: SVG file not found."; return; }
 
   var baseW = 0, baseH = 0;
   var vpDims = { w: 0, h: 0 };
@@ -287,6 +287,6 @@
     }
 
     if (typeof window.onMapReady === 'function') window.onMapReady(svg);
-  }).catch(function () { wrapper.innerHTML = "Error cargando el archivo SVG."; });
+  }).catch(function () { wrapper.innerHTML = "Error loading the SVG file."; });
 })();
 </script>
