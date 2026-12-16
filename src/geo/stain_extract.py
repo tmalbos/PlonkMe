@@ -79,6 +79,7 @@ import logging
 import math
 import os
 from concurrent.futures import ThreadPoolExecutor
+from itertools import starmap
 
 import numpy as np
 import shapely
@@ -196,7 +197,9 @@ CLIP_PX = (
     3  # work px: the stains are grown this far past the fitted outline so they reach the real coast
 )
 BORDER_INSET_PX = 4  # work px: grey pixels this close to the country outline are not inner borders
-PART_SEEN_MIN = 0.5  # a part of the country (an island...) is in the picture when more than this share of it is exactly a map colour
+EXACT_TOL = 8  # per channel: resampling nudges small islands a few levels off the map colour, white paper next to the cream base is 20 off
+MIN_PART_PX = 16  # a part smaller than this (px², full resolution) can't be drawn in a picture, so it is never "missing"
+PART_SEEN_MIN = 0.5  # a part of the country (an island...) is in the picture when more than this share of it is a map colour (within EXACT_TOL)
 BORDER_WHITE_MIN = 235  # a grey this bright (brightest channel) is paper / white, not a border
 MIN_MAP_SIDE_PX = 100  # a placed map must be at least this wide AND this tall (work px)
 MIN_MAP_LONG_PX = 300  # ...and its longest side at least this long (work px)
@@ -2372,15 +2375,24 @@ def analyze(
         frame = shapely.box(0, 0, wid, hgt)
         exact = np.zeros((hgt, wid), bool)
         for colour in centers:
-            exact |= (img == colour.astype(img.dtype)).all(axis=2)
+            exact |= np.abs(img.astype(np.int16) - colour.astype(np.int16)).max(axis=2) <= EXACT_TOL
         parts = [*shapely.get_parts(placed)]
+        n_main = len(parts)
         if reg.get("placed_extra") is not None:
             parts += [*shapely.get_parts(affine_transform(reg["placed_extra"], to_full))]
-        parts = [p for p in parts if p.geom_type == "Polygon" and not p.is_empty]
+        keep_idx = [i for i, p in enumerate(parts) if p.geom_type == "Polygon" and not p.is_empty]
+        parts = [parts[i] for i in keep_idx]
+        is_main = [i < n_main for i in keep_idx]
         kept = []
-        for part in parts:
+        seen = []  # per part: in the picture (the matched area always is; the small islands only when drawn)
+        for part, main in zip(parts, is_main, strict=True):
+            seen.append(False)
             cut = _poly_only(shapely.intersection(part, frame))
             if cut.is_empty:
+                continue
+            if main:  # the area the stain tool matched is the picture's map: no colour test
+                kept.append(cut)
+                seen[-1] = True
                 continue
             ax, ay, bx, by = cut.bounds
             xa, ya = max(0, math.floor(ax)), max(0, math.floor(ay))
@@ -2388,17 +2400,29 @@ def analyze(
             if xb <= xa or yb <= ya:
                 continue
             inside_part = _raster(affine_transform(cut, [1, 0, 0, 1, -xa, -ya]), (yb - ya, xb - xa))
-            core = _erode(
-                inside_part, rad(BORDER_INSET_PX)
-            )  # the edge is anti-aliased: judge the inside
+            r = rad(BORDER_INSET_PX)
+            core = _erode(inside_part, r)  # the edge is anti-aliased: judge the inside
+            while not core.any() and r > 1:  # a small island: erode as far as it allows
+                r -= 1
+                core = _erode(inside_part, r)
             core = core if core.any() else inside_part
             if core.any() and exact[ya:yb, xa:xb][core].mean() > PART_SEEN_MIN:
                 kept.append(cut)
+                seen[-1] = True
         if kept:
             ll = shapely.union_all([shapely.transform(k, to_lonlat) for k in kept])
+            sb = ll.bounds
+            slack = shapely.buffer(frame, 3)  # a map touching the picture's edge is still whole
+
+            def left_out(part, ok) -> bool:  # a part the lock box would not show
+                if part.area < MIN_PART_PX or (ok and slack.covers(part)):
+                    return False
+                b = shapely.transform(part, to_lonlat).bounds
+                return not (b[0] >= sb[0] and b[1] >= sb[1] and b[2] <= sb[2] and b[3] <= sb[3])
+
             shown = {
-                "bbox": [round(float(v), 5) for v in ll.bounds],
-                "whole": len(kept) == len(parts) and all(frame.covers(p) for p in parts),
+                "bbox": [round(float(v), 5) for v in sb],
+                "whole": not any(starmap(left_out, zip(parts, seen, strict=True))),
             }
     except Exception:
         logger.exception("stain: could not work out the part of the country shown")
