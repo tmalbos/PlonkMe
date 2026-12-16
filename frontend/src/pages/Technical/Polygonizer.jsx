@@ -11,7 +11,7 @@ import "./technical.css";
 const memo = {}; // survives leaving the page: the uploaded file lives on the server, this remembers which one
 
 export default function Polygonizer() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [ds, setDs] = useState(memo.ds ?? null); // { token, name, total, tags, points }
   const [sel, setSel] = useState(memo.sel ?? []);
   const [params, setParams] = useState({ ...SHAPE_DEFAULTS, ...memo.params });
@@ -107,7 +107,7 @@ export default function Polygonizer() {
             <input type="checkbox" checked={sel.includes(x.name)} onChange={() => toggle(x.name)} />
             <input type="color" aria-label={t("technical.polygonizer.colorOf", { name: x.name })} title={t("technical.polygonizer.changeColor")} value={colorOf(x)}
               onChange={(e) => setColors((c) => ({ ...c, [x.name]: e.target.value }))} />
-            <span>{x.name}</span><span className="muted">{x.count.toLocaleString()}</span>
+            <span>{x.name}</span><span className="muted">{x.count.toLocaleString(lang)}</span>
           </label>)}
           {!shown.length && <p className="muted">{t("technical.polygonizer.noMatch")}</p>}
         </div>

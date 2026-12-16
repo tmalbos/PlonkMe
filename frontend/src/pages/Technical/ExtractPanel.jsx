@@ -34,7 +34,7 @@ const FEW = 12; // properties shown before "Show all"
 
 /** Everything below the mode picker for the non-admin kinds. Reports the map preview up through onView. */
 export default function ExtractPanel({ ds, mode, onView }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const preset = PRESETS.find((p) => p.id === mode);
   const [shape, setShape] = useState("multipolygons");
   const [pickKey, setPickKey] = useState("");
@@ -136,7 +136,7 @@ export default function ExtractPanel({ ds, mode, onView }) {
         <label htmlFor="ex-key">{t("technical.extract.onlyWith")}</label>
         <select id="ex-key" value={pickKey} disabled={!scan} onChange={(e) => { setPickKey(e.target.value); setPicked([]); }}>
           <option value="">{scanning ? t("technical.extract.readingFile") : t("technical.extract.nothing")}</option>
-          {(scan?.fields ?? []).filter((f) => f.values.length).map((f) => <option key={f.key} value={f.key}>{f.key} ({f.count.toLocaleString()})</option>)}
+          {(scan?.fields ?? []).filter((f) => f.values.length).map((f) => <option key={f.key} value={f.key}>{f.key} ({f.count.toLocaleString(lang)})</option>)}
         </select>
       </div>
     </>}
@@ -147,7 +147,7 @@ export default function ExtractPanel({ ds, mode, onView }) {
         {options.map(([v, n]) => <label className="tp-tag" key={v} title={v}>
           <input type="checkbox" checked={picked.includes(v)} onChange={() => toggle(setPicked, v)} />
           <span className="tp-dot" style={{ background: "transparent" }} />
-          <span>{v}</span><span className="muted">{n ? n.toLocaleString() : ""}</span>
+          <span>{v}</span><span className="muted">{n ? n.toLocaleString(lang) : ""}</span>
         </label>)}
       </div>}
       {!picked.length && <p className="muted">{t("technical.extract.noneTicked")}</p>}
@@ -159,12 +159,12 @@ export default function ExtractPanel({ ds, mode, onView }) {
       {shownFields.map((f) => <label className="tp-tag" key={f.key} title={f.key}>
         <input type="checkbox" checked={fields.includes(f.key)} onChange={() => toggle(setFields, f.key)} />
         <span className="tp-dot" style={{ background: "transparent" }} />
-        <span>{f.key}</span><span className="muted">{f.count ? f.count.toLocaleString() : ""}</span>
+        <span>{f.key}</span><span className="muted">{f.count ? f.count.toLocaleString(lang) : ""}</span>
       </label>)}
       {!shownFields.length && <p className="muted">{scanning ? t("technical.extract.readingFile") : t("technical.extract.noProperties")}</p>}
     </div>
     {allFields.length > FEW && <button type="button" className="link-btn" onClick={() => setShowAll((v) => !v)}>{showAll ? t("technical.extract.showFewer") : t("technical.extract.showAll", { n: allFields.length })}</button>}
-    {scan?.partial && <p className="muted">{t("technical.extract.sampled", { n: scan.sampled.toLocaleString() })}</p>}
+    {scan?.partial && <p className="muted">{t("technical.extract.sampled", { n: scan.sampled.toLocaleString(lang) })}</p>}
 
     <h3>{t("technical.shared.export")}</h3>
     <button type="button" className="btn ghost" disabled={exporting} onClick={exportFile}>{exporting ? t("technical.shared.building") : mode === "coast" ? "GeoJSON" : "TopoJSON"}</button>

@@ -76,10 +76,10 @@ export async function loadPlaces(lang, onProgress) {
       loaded++;
     } catch { /* try the next country; we only fail if none load */ }
   }
-  if (!loaded) throw new Error("Couldn't load the place names. Check that the GeoNames files are in data/study/scripts/geonames/.");
+  if (!loaded) throw new Error("study.scripts.errors.loadFailed");
   const map = new Map();
   for (const p of acc.list) map.set(`${p.countryCode}|${p.name}`, p);
   const places = [...map.values()];
-  if (!places.length) throw new Error("No usable place names found for this language.");
+  if (!places.length) throw new Error("study.scripts.errors.noPlaces");
   return places;
 }

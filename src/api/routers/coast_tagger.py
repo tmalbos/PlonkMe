@@ -31,6 +31,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 from starlette.responses import Response
 
+from src.i18n.errors import LocalizedHTTPException
 from src.shared.paths import DATA_DIR
 
 router = APIRouter(prefix="/technical/coast")
@@ -60,7 +61,7 @@ class Outline:
         self.code = code
         path = GEO / "full" / "admin" / f"{code}.parquet"
         if not path.is_file():
-            raise HTTPException(404, f"No full admin file for {code}.")
+            raise LocalizedHTTPException(404, "no_full_admin_file", code=code)
         geoms = np.asarray(
             gpd.read_parquet(path, columns=["geometry"]).geometry.values, dtype=object
         )
@@ -201,7 +202,7 @@ class Outline:
         """Edge ranges between nodes a and b of one ring: the shorter way round, or the other one."""
         r = self.ring_of(a)
         if not self.rs[r] <= b < self.rs[r + 1]:
-            raise HTTPException(400, "Those two nodes are on different rings.")
+            raise LocalizedHTTPException(400, "different_rings")
         gs, edges = int(self.rs[r]), int(self.rs[r + 1]) - int(self.rs[r]) - 1
         la, lb = (a - gs) % edges, (b - gs) % edges
         f = (lb - la) % edges
@@ -316,7 +317,7 @@ class Outline:
 
         raw = self.lines()
         if raw.is_empty:
-            raise HTTPException(400, "Nothing is tagged yet.")
+            raise LocalizedHTTPException(400, "nothing_tagged")
         full = gpd.read_parquet(GEO / "full" / "admin" / f"{self.code}.parquet")
         bounds = cg._mainland_bounds(full.geometry.values)  # noqa: SLF001
         for res, side in cg.RESOLUTIONS.items():
@@ -357,13 +358,13 @@ class EditBody(CodeBody):
 
 def _code(code: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9]{2,3}", code):
-        raise HTTPException(400, "Not a country code.")
+        raise LocalizedHTTPException(400, "not_country_code")
     return code.upper()
 
 
 def _get(code: str) -> Outline:
     if _cur is None or _cur.code != _code(code):
-        raise HTTPException(409, "Open the country first.")
+        raise LocalizedHTTPException(409, "open_country")
     return _cur
 
 
@@ -406,7 +407,7 @@ def open_country(body: CodeBody):
             raise
         except Exception as e:
             log.exception("Coast tagger could not open %s", code)
-            raise HTTPException(500, f"Could not open {code}: {_oneline(e)}") from e
+            raise LocalizedHTTPException(500, "open_failed", code=code, reason=_oneline(e)) from e
         _cur = o
         return {
             **_state(o),
@@ -451,12 +452,12 @@ def edit(body: EditBody):
         for it in body.items:
             if it.op == "box":
                 if None in {it.w, it.s, it.e, it.n}:
-                    raise HTTPException(400, "A box needs w, s, e, n.")
+                    raise LocalizedHTTPException(400, "invalid_box")
                 edges.append(o.box_edges(it.w, it.s, it.e, it.n))
                 continue
             nodes = [it.a] if it.op == "ring" else [it.a, it.b]
             if any(v is None or not 0 <= v < len(o.x) for v in nodes):
-                raise HTTPException(400, "Not a node.")
+                raise LocalizedHTTPException(400, "not_node")
             ranges += o.ring_edges(it.a) if it.op == "ring" else o.arc(it.a, it.b, it.other)
         return _state(o, o.apply(ranges, edges, int(body.value)))
 
@@ -485,5 +486,5 @@ def save(body: CodeBody):
             raise
         except Exception as e:
             log.exception("Coast tagger could not save %s", o.code)
-            raise HTTPException(500, f"Could not save {o.code}: {_oneline(e)}") from e
+            raise LocalizedHTTPException(500, "save_failed", code=o.code, reason=_oneline(e)) from e
         return {"lines": lines}

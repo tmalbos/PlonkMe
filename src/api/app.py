@@ -32,6 +32,7 @@ from src.explore.country_clues.anki import endpoints as anki_export
 from src.explore.country_clues.clue_imports import plonkit as plonkit_import
 from src.explore.country_clues.edit_mode import endpoints as clue_edit
 from src.explore.country_clues.edit_mode.uploads.map_making_files import endpoints as technical
+from src.i18n.errors import LocalizedHTTPException, localized_http_exception_handler
 from src.i18n.lang import load as load_lang
 from src.shared import prefs
 from src.shared.paths import DATA_DIR
@@ -52,6 +53,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.add_exception_handler(LocalizedHTTPException, localized_http_exception_handler)
 
 for router_module in (
     status,

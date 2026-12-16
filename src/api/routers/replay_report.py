@@ -4,7 +4,7 @@ import json
 import logging
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 
 from src.analysis.replay_behavior import analyze_round, build_path, km_between, searched_polygons
@@ -18,6 +18,7 @@ from src.analysis.scoring import NO_GUESS_KM
 from src.api.deps import get_ctx
 from src.explore.country_clues.clues import ClueSource
 from src.geoguessr.client import CookieExpiredError
+from src.i18n.errors import LocalizedHTTPException
 from src.sync.replays import ensure_replays
 
 logger = logging.getLogger("uvicorn.error")
@@ -146,7 +147,7 @@ def _round_payload(row: dict, locate, countries_in, region_bounds) -> dict:
 async def _build(ctx, request: Request, local, challenge_token: str, game_id: str) -> dict:
     rows = await ctx.db_adapter.fetch_rows(_QUERY, challenge_token, game_id)
     if not rows:
-        raise HTTPException(404, "Game not found")
+        raise LocalizedHTTPException(404, "game_missing")
 
     def locate(lat, lng):
         try:
@@ -169,7 +170,7 @@ async def _build(ctx, request: Request, local, challenge_token: str, game_id: st
     rounds = []
     for r in rows:
         if await request.is_disconnected():  # threads can't be killed, so stop between rounds
-            raise HTTPException(499, "Client closed the request")
+            raise LocalizedHTTPException(499, "request_closed")
         rounds.append(
             await run_in_threadpool(_round_payload, r, locate, countries_in, region_bounds)
         )
@@ -203,10 +204,11 @@ async def _ensure_replays(ctx, challenge_token: str, game_id: str) -> None:
     try:
         await ensure_replays(client, ctx.db_adapter, challenge_token, game_id)
     except CookieExpiredError as e:
-        raise HTTPException(502, "GeoGuessr cookie expired. Run a sync to renew it.") from e
+        raise LocalizedHTTPException(502, "expired_geoguessr_cookie") from e
     except httpx.HTTPStatusError as e:
-        msg = f"GeoGuessr answered {e.response.status_code} while fetching the replays."
-        raise HTTPException(502, msg) from e
+        raise LocalizedHTTPException(
+            502, "replay_fetch_failed", status=e.response.status_code
+        ) from e
     finally:
         await client.aclose()
 
@@ -232,7 +234,7 @@ async def replay_report(challenge_token: str, game_id: str, request: Request):
     ctx = get_ctx(request)
     local = ctx.local_geo
     if local is None:
-        raise HTTPException(503, "Geo layers are not loaded yet. Check the Dashboard.")
+        raise LocalizedHTTPException(503, "geo_layers_dashboard")
 
     cache_key = (challenge_token, game_id)
     entry = _CACHE.get(cache_key)

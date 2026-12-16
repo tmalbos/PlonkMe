@@ -32,7 +32,7 @@ const gameName = (g, t) =>
 // Only challenges get the extra line.
 const modeSub = (g, t) => g.match_type !== "challenge" ? "" :
   [moveLabel(t, g.move_type), g.time_limit_sec != null ? t("history.minutes", { n: Math.round(g.time_limit_sec / 60) }) : null].filter(Boolean).join(" · ");
-const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—";
+const fmtDate = (iso, lang) => iso ? new Date(iso).toLocaleDateString(lang, { year: "numeric", month: "short", day: "numeric" }) : "—";
 const fmtK = (v, isMax) => (isMax && v >= MAX_TOTAL ? `${MAX_TOTAL / 1000}k+` : v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : String(v));
 
 const svgProps = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true };
@@ -91,10 +91,10 @@ function SortHeader({ col, label, sort, onSort, className }) {
 }
 
 function RoundCell({ r }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   if (!r) return <td />;
   return <td><div className="rc">
-    <div className="rc-top"><Flag code={r.country_code} width={24} /><span style={{ color: tone(r.score) }}>{num(r.score)}</span></div>
+    <div className="rc-top"><Flag code={r.country_code} width={24} /><span style={{ color: tone(r.score) }}>{num(r.score, lang)}</span></div>
     <span className="muted">{time(r.time_sec)}</span>
     <span className="muted">{r.steps_pending ? "…" : t(r.steps === 1 ? "history.stepOne" : "history.stepsMany", { n: r.steps })}</span>
   </div></td>;
@@ -115,7 +115,7 @@ function PlaceLine({ kind, p }) {
 }
 
 function Detail({ g, onReport }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   return <div className="rounds">
     <div style={{ padding: "12px 0 4px" }}>
       <a className="btn ghost" href={reportHref(g)} onClick={() => onReport(g)}>{t("history.replay")}</a>
@@ -129,7 +129,7 @@ function Detail({ g, onReport }) {
       <div className="rd-stat"><span className="muted">{t("history.time")}</span>{time(r.time_sec)}</div>
       <div className="rd-stat"><span className="muted">{t("history.steps")}</span>{r.steps_pending ? "…" : r.steps}</div>
       <div>
-        <div className="rd-score" style={{ color: tone(r.score) }}>{num(r.score)} <small>{t("history.ptsUnit")}</small></div>
+        <div className="rd-score" style={{ color: tone(r.score) }}>{num(r.score, lang)} <small>{t("history.ptsUnit")}</small></div>
         <div className="rd-track"><i style={{ width: `${Math.min(100, r.score / 50)}%`, background: tone(r.score) }} /></div>
       </div>
     </div>)}
@@ -137,7 +137,7 @@ function Detail({ g, onReport }) {
 }
 
 export default function History({ seg = [] }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   useNamespace("history");
   const { f, options, error: optError, reload: reloadOptions, ready } = useAppFilters(false);
   const { start } = useSync();
@@ -198,7 +198,7 @@ export default function History({ seg = [] }) {
 
   // The report does not need the list or the filters, so it shows right away (also when opened straight from a URL).
   if (reportGame) {
-    const title = reportGame.match_type ? `${gameName(reportGame, t)} · ${fmtDate(reportGame.played_at)}` : "";
+    const title = reportGame.match_type ? `${gameName(reportGame, t)} · ${fmtDate(reportGame.played_at, lang)}` : "";
     return <ReplayReport key={`${reportGame.challenge_token}/${reportGame.game_id}`} g={reportGame} title={title} />;
   }
 
@@ -247,11 +247,11 @@ export default function History({ seg = [] }) {
             <tr className={`g ${isOpen ? "open" : ""}`} tabIndex={0} aria-expanded={isOpen} onClick={toggle}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}>
               <td className="chev-cell"><span className="chev" aria-hidden="true">▸</span></td>
-              <td><b>{fmtDate(g.played_at)}</b></td>
+              <td><b>{fmtDate(g.played_at, lang)}</b></td>
               <td><b>{gameName(g, t)}</b>{sub && <div className="muted">{sub}</div>}{g.rounds.length > MAX_ROUND_COLS && <div className="more">{t("history.moreRounds", { n: g.rounds.length - MAX_ROUND_COLS })}</div>}</td>
               {Array.from({ length: MAX_ROUND_COLS }, (_, i) => <RoundCell key={i} r={g.rounds[i]} />)}
-              <td className="num"><span className="tot" style={{ color: tone(g.total_score / (g.rounds.length || 1)) }}>{num(g.total_score)}</span></td>
-              <td className="num">{g.steps_pending ? "…" : num(g.total_steps)}</td>
+              <td className="num"><span className="tot" style={{ color: tone(g.total_score / (g.rounds.length || 1)) }}>{num(g.total_score, lang)}</span></td>
+              <td className="num">{g.steps_pending ? "…" : num(g.total_steps, lang)}</td>
               <td className="num">{time(g.total_time_sec)}</td>
             </tr>
             {isOpen && <tr className="hist-detail"><td colSpan={colSpan}><Detail g={g} onReport={openReport} /></td></tr>}
@@ -259,7 +259,7 @@ export default function History({ seg = [] }) {
         })}</tbody>
       </table></div>}
     {!!total && <div className="pager">
-      <span className="muted">{t("history.showing", { from, to, total: num(total) })}</span>
+      <span className="muted">{t("history.showing", { from, to, total: num(total, lang) })}</span>
       <div className="pager-nav">
         <button className="btn ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t("history.previous")}</button>
         <span>{t("history.page", { page, pages })}</span>

@@ -49,7 +49,7 @@ function ClueMap({ cc, clue, align, onArea, selected }) {
       fetch(`/api/clues/${cc}/geo/${file}${clue.rev ? `?v=${clue.rev}` : ""}`)
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${file}: HTTP ${r.status}`))))
         .then((g) => !off && setGeo((p) => ({ ...p, [k]: g })))
-        .catch((e) => !off && setErr(e.message));
+        .catch((e) => !off && setErr(t("explore.geo.clueLoadFailed", { file, message: e.message })));
     }
     return () => { off = true; };
   }, [cc, clue.id, clue.rev, overlay]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -63,7 +63,7 @@ function ClueMap({ cc, clue, align, onArea, selected }) {
     fetch(`/api/clues/${cc}/geo/${file}${clue.rev ? `?v=${clue.rev}` : ""}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${file}: HTTP ${r.status}`))))
       .then((g) => !off && setGeo((p) => ({ ...p, polygons: g })))
-      .catch((e) => !off && setErr(e.message));
+      .catch((e) => !off && setErr(t("explore.geo.clueLoadFailed", { file, message: e.message })));
     return () => { off = true; };
   }, [depth]); // eslint-disable-line react-hooks/exhaustive-deps
 

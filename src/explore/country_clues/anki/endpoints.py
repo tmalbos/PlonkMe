@@ -22,6 +22,7 @@ from src.explore.country_clues.anki.cards.regional import (
 )
 from src.explore.country_clues.clues import CLUES_DIR, _cc, _load
 from src.explore.country_clues.edit_mode.auto_fillers.tags import GENERAL_TAGS
+from src.i18n.errors import LocalizedHTTPException
 from src.i18n.lang import t
 
 router = APIRouter()
@@ -262,5 +263,5 @@ async def anki_export(body: ExportBody, request: Request):
     except Exception as e:
         if "duplicate" in str(e).lower():
             raise HTTPException(409, await t("anki.duplicate")) from e
-        raise HTTPException(502, str(e)[:150]) from e
+        raise LocalizedHTTPException(502, "anki_request_failed", diagnostic=str(e)[:150]) from e
     return {"ok": True}

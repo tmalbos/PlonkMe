@@ -331,7 +331,7 @@ export default function ScriptsTrainer({ onExit }) {
         <span key={c} className={i < progress.index ? "done" : c === progress.code ? "cur" : ""}><Flag code={c} width={32} /></span>)}</div>
       <div className="bar"><i style={{ width: `${((progress.index + 0.5) / progress.total) * 100}%` }} /></div>
     </div>}
-    {status === "error" && <p className="err">{msg}</p>}
+    {status === "error" && <p className="err">{t(msg)}</p>}
     {status === "ready" && current && <div className="card">
       <div className="sc-word" lang={lang.id} dir={lang.dir}>{current.name}</div>
       {/* readOnly (not disabled) after a miss: a disabled input drops focus, so Enter would stop working. */}

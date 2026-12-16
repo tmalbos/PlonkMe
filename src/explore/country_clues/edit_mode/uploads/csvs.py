@@ -11,7 +11,6 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import shapely
-from fastapi import HTTPException
 from PIL import Image, ImageOps
 from shapely import STRtree
 from unidecode import unidecode
@@ -22,6 +21,7 @@ from src.explore.country_clues.edit_mode.uploads.geospatial_files import (
     _vertices,
     region_stats,
 )
+from src.i18n.errors import LocalizedHTTPException
 
 LEVEL_COLUMNS = ("state", "subregion", "city")
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif", ".tif", ".tiff"}
@@ -305,7 +305,7 @@ def _process_csv(data: bytes, out: Path) -> dict:
         if any(c.strip() for c in r)
     ]
     if len(rows) < 2 or len(rows[0]) < 2:
-        raise HTTPException(422, "CSV needs a header (GroupName,Level1,...) and at least one row")
+        raise LocalizedHTTPException(422, "csv_header_and_row_required")
     width = max(len(r) for r in rows)
     rows = [r + [""] * (width - len(r)) for r in rows]
     buf = io.StringIO()
@@ -325,7 +325,7 @@ def _process_csv_areas(data: bytes, cc: str, local, base_dir: Path | None, out: 
     try:
         names, colors, extras, geoms = build_areas(read_rows(data), layer, base_dir)
     except AreasError as e:
-        raise HTTPException(422, str(e)) from e
+        raise LocalizedHTTPException(422, "csv_areas_failed", diagnostic=str(e)) from e
     arr = np.empty(len(geoms), dtype=object)
     arr[:] = geoms
     shades = np.zeros(len(arr), dtype=int)

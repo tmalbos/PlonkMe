@@ -10,7 +10,7 @@ import ShapeControls, { SHAPE_DEFAULTS } from "../../../Technical/ShapeControls.
  *  `stage` ({ file }) -> the staged upload; `onPick(upload)` = what to do with the staged shape;
  *  `onClose` = give up (the caller drops `mm`). */
 export default function MapmakingPicker({ cc, mm, stage, onPick, onClose }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [sel, setSel] = useState("");       // the one tag picked
   const [params, setParams] = useState(SHAPE_DEFAULTS);
   const [busy, setBusy] = useState(false);
@@ -44,7 +44,7 @@ export default function MapmakingPicker({ cc, mm, stage, onPick, onClose }) {
   return <div className="ar-stain">
     <div className="clue-chips" role="group" aria-label={t("country.edit.area.tagAria")} style={{ maxHeight: 150, overflowY: "auto" }}>
       {mm.tags.map((t) => <button key={t.name} type="button" className={`fchip ${sel === t.name ? "on" : ""}`} aria-pressed={sel === t.name}
-        onClick={() => setSel(t.name)}>{t.name}<span className="count">{t.count.toLocaleString()}</span></button>)}
+        onClick={() => setSel(t.name)}>{t.name}<span className="count">{t.count.toLocaleString(lang)}</span></button>)}
     </div>
     <details>
       <summary style={{ cursor: "pointer", fontSize: 13 }}>{t("country.edit.area.customize")}</summary>
@@ -55,8 +55,8 @@ export default function MapmakingPicker({ cc, mm, stage, onPick, onClose }) {
         {busy ? t("country.edit.area.drawing") : err ? err
           : sel ? t("country.edit.area.regionSet", { tag: sel })
             : mm.outside
-              ? t("country.edit.area.mmSummaryOutside", { name: mm.name, count: (mm.total - mm.outside).toLocaleString(), outside: mm.outside.toLocaleString() })
-              : t("country.edit.area.mmSummary", { name: mm.name, count: (mm.total - mm.outside).toLocaleString() })}
+              ? t("country.edit.area.mmSummaryOutside", { name: mm.name, count: (mm.total - mm.outside).toLocaleString(lang), outside: mm.outside.toLocaleString(lang) })
+              : t("country.edit.area.mmSummary", { name: mm.name, count: (mm.total - mm.outside).toLocaleString(lang) })}
       </span>
       <button type="button" className="btn ghost" onClick={onClose}>{t("common.actions.close")}</button>
     </div>

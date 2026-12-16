@@ -55,6 +55,7 @@ export function I18nProvider({ lang: initial, children }) {
   const t = useCallback((key, values) => tr(lang, key, values), [lang]);
 
   useEffect(() => { setErrorTranslator(t); }, [t]);
+  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
 
   // `version` changes whenever a namespace arrives, so consumers re-render with the new copy.
   const value = useMemo(() => ({ lang, setLang, t, ensure, rev: version }), [lang, t, ensure, version]);

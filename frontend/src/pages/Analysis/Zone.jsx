@@ -23,7 +23,7 @@ function Spark({ data }) {
 }
 
 export default function Zone({ z, tiers, open, onToggle }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const title = z.name === "_global_" ? t("analysis.global") : z.name;
   return <div className={`card zone ${open ? "open" : ""}`}>
     <button type="button" className="zone-head" aria-expanded={open} onClick={onToggle}>
@@ -44,10 +44,10 @@ export default function Zone({ z, tiers, open, onToggle }) {
           <TierLadder tiers={tiers} score={z.score_high} label={z.level_label} ciLo={z.ci_lo} ciHi={z.ci_hi} /></div>
         <div><span className="muted">{t("analysis.zone.worstRounds")}</span>
           <div className="zone-stat"><TierChip tiers={tiers} label={z.p90_label} /><TrendBadge arrow={z.p90_arrow} /></div>
-          <span className="muted">{t("analysis.zone.worstP10", { km: num(z.p90_now_km) })}</span></div>
+          <span className="muted">{t("analysis.zone.worstP10", { km: num(z.p90_now_km, lang) })}</span></div>
         <div><span className="muted">{t("analysis.zone.consistency")}</span>
           <div className="zone-stat"><TierChip tiers={tiers} label={z.cons_label} /><TrendBadge arrow={z.cons_arrow} /></div>
-          <span className="muted">{t("analysis.zone.typicalStd", { km: num(z.std_now_km) })}</span></div>
+          <span className="muted">{t("analysis.zone.typicalStd", { km: num(z.std_now_km, lang) })}</span></div>
       </div>
       <Spark data={z.series} />
       {z.confusions?.[0] && <div className="conf-block"><span className="muted conf-title">{t("analysis.zone.topMixup")}</span><ConfusionRow c={z.confusions[0]} /></div>}

@@ -16,6 +16,7 @@ from src.explore.country_clues.anki.templates import note_type, sides
 from src.explore.country_clues.category_images import clean_name
 from src.explore.country_clues.clues import CATEGORY_IMG_RE, CLUES_DIR
 from src.explore.country_clues.edit_mode.uploads.geospatial_files import thicken
+from src.i18n.errors import LocalizedHTTPException
 from src.shared.paths import DATA_DIR
 
 MAPS_DIR = DATA_DIR / "maps"  # base country maps: {CC}.svg (made by country_to_svg)
@@ -140,7 +141,7 @@ def regional_card(
             ensure_base_svg(cc, local, MAPS_DIR), named, stains, areas.clusters
         )
     except (BaseMapError, ValueError) as e:
-        raise HTTPException(422, str(e)) from e
+        raise LocalizedHTTPException(422, "anki_map_failed", diagnostic=str(e)) from e
     image = clue.get("image")
     label = None
     if by_area:
@@ -215,8 +216,7 @@ def regional_preview(card: dict, svg_name: str, image_name: str) -> dict:
 
 def _field(fields: list[str], name: str) -> str:
     if name not in fields:
-        msg = f"The note type has no {name} field."
-        raise HTTPException(422, msg)
+        raise LocalizedHTTPException(422, "anki_field_missing", name=name)
     return name
 
 

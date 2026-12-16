@@ -267,6 +267,11 @@ edit:
       walking: Walking route
       driving: Driving route
   image:
+    loadFailed: "Could not load the image"
+    exportFailed: "Could not export the image"
+    unsupportedFile: "That file isn't an image, SVG, CSV or geometry file."
+    mapsLinkFailed: "Could not open that Google Maps link."
+    mapsPositionMissing: "That Google Maps link has no readable position."
     alt: Clue
     editFailed: Could not edit the image
     nothingToTrim: Nothing to trim
@@ -290,6 +295,10 @@ edit:
     notImage: That isn't an image or a Google Maps link.
     streetViewUnavailable: Street View isn't available with the current map source. Pick one in Settings.
   file:
+    geometryKinds:
+      polygons: "polygons"
+      lines: "lines"
+      points: "points"
     geometryPreviewAria: Preview of the loaded geometry
     previewAlt: Loaded file preview
     currentAlt: Current file

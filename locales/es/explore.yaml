@@ -8,6 +8,7 @@ coverage:
   speculated: Cobertura especulada
 
 geo:
+  clueLoadFailed: "No se pudo cargar el archivo de mapa {file}. ({message})"
   loadFailed: "No se pudo cargar {url}. Ejecuta \"python scripts/build_world_map.py\" si falta el archivo. ({message})"
 
 worldMap:

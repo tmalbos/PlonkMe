@@ -25,12 +25,12 @@ const Place = ({ name, code }) => <span className="conf-place">{code && <Flag co
 
 /** "Spain → Portugal ×5 ~300 km": the real place, what you guessed, how often, how far off. */
 export function ConfusionRow({ c }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   return <div className="conf-row" title={t("analysis.confusion.realToGuess")}>
     <Place name={c.real} code={c.real_code} />
     <span className="conf-arrow" role="img" aria-label={t("analysis.confusion.guessedAs")}>→</span>
     <Place name={c.guess} code={c.guess_code} />
     <span className="conf-n" title={t("analysis.confusion.times")}>×{c.freq}</span>
-    <span className="muted">~{num(c.avg_km)} km</span>
+    <span className="muted">~{num(c.avg_km, lang)} km</span>
   </div>;
 }

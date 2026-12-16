@@ -282,3 +282,14 @@ containDialog:
   pointNumbers: Números de punto (point_X)
   placing: Colocando…
   place: Colocar puntos
+
+osmJob:
+  starting: "Iniciando"
+  pullingBorders: "Extrayendo los límites de los países del archivo"
+  buildingShapes: "Construyendo las geometrías de los países"
+  cleaned: "Se limpió {name} ({n} de {total} en este lote)"
+  cuttingOne: "Lote {batch} de {total}: recortando un país (dejá la tarea en ejecución)"
+  cuttingMany: "Lote {batch} de {total}: recortando {count} países (dejá la tarea en ejecución)"
+  osmiumFailed: "Osmium no pudo completar la tarea."
+  osmiumUnavailable: "Osmium no está disponible. Instalalo antes de continuar."
+  jobFailed: "La tarea de OSM se detuvo inesperadamente."

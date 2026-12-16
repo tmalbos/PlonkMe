@@ -1,3 +1,4 @@
+import { translateError } from "../../../../lib/api.js";
 import { useEffect, useState } from "react";
 import { streetViewAvailable } from "../../../../lib/mapProviders.js";
 import { discardStaged, stageFile, stagePath } from "./imageTools.js";
@@ -43,12 +44,12 @@ export default function useMediaStage({ cc, clue, prefill }) {
     // Short links (maps.app.goo.gl) are followed by the backend; this throws if one can't be opened.
     const link = input.file ? null : await resolveStreetView(raw);
     if (link) {
-      if (!streetViewAvailable()) throw new Error("Street View isn't available with the current map source. Pick one in Settings.");
+      if (!streetViewAvailable()) throw new Error(translateError("country.edit.image.streetViewUnavailable", "Street View isn't available with the current map source. Pick one in Settings."));
       const up = await stageFile(await streetViewShot(link));
       return { ...up, kind: "image" };
     }
     const kind = input.file ? kindOfFile(input.file) : kindOfName(raw);
-    if (!kind) throw new Error("That file isn't an image, SVG, CSV or geometry file.");
+    if (!kind) throw new Error(translateError("country.edit.image.unsupportedFile", "That file isn't an image, SVG, CSV or geometry file."));
     // A .json may be a mapmaking.app export: it needs a tag picked before it can be staged (see `mm`).
     if (/\.json$/i.test(input.file ? input.file.name : raw)) {
       const data = await loadMapmaking(cc, { file: input.file, path: raw });

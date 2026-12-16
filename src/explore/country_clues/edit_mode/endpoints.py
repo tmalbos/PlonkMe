@@ -77,6 +77,7 @@ from src.explore.country_clues.edit_mode.uploads.images import _process_image
 from src.explore.country_clues.projection_rules import projection_for
 from src.explore.country_clues.regional_map_overlay import _render_overlay
 from src.explore.country_clues.regional_stain_areas import _outline
+from src.i18n.errors import LocalizedHTTPException
 from src.shared import prefs
 
 URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
@@ -107,9 +108,9 @@ def _stage(
     named: bool = False,
 ) -> dict:
     if kind not in STAGE_KINDS:
-        raise HTTPException(404, "Unknown file kind")
+        raise LocalizedHTTPException(404, "unknown_file_kind")
     if not data:
-        raise HTTPException(422, "Empty file")
+        raise LocalizedHTTPException(422, "empty_file")
     STAGING.mkdir(parents=True, exist_ok=True)
     _purge_staging()
     token = uuid.uuid4().hex
@@ -132,7 +133,9 @@ def _stage(
         raise
     except Exception as e:
         _discard(token)
-        raise HTTPException(422, f"Could not read {filename}: {e}") from e
+        raise LocalizedHTTPException(
+            422, "read_named_file_failed", filename=filename, reason=e
+        ) from e
     # Sidecar so the save / preview paths know the original name and the region stats of this upload.
     (STAGING / f"{token}.meta.json").write_text(
         json.dumps({"name": filename, "stats": info.get("stats")}), encoding="utf-8"
@@ -163,7 +166,7 @@ async def stage_from_path(kind: str, body: PathBody, request: Request):
     """Same as above for a file already on this machine (the backend runs locally)."""
     p = Path(body.path.strip().strip('"'))
     if not p.is_file():
-        raise HTTPException(404, f"No file at {p}")
+        raise LocalizedHTTPException(404, "no_file_at", path=p)
     local = get_ctx(request).local_geo
     return await run_in_threadpool(
         _json,
@@ -190,7 +193,7 @@ def staged_file(token: str, kind: str):
 def discard_staged(token: str):
     """Throw away a staged upload that was replaced or removed in the editor."""
     if not TOKEN_RE.fullmatch(token):
-        raise HTTPException(422, "Invalid staged file")
+        raise LocalizedHTTPException(422, "invalid_staged_file")
     _discard(token)
     return {"ok": True}
 
@@ -218,7 +221,7 @@ def _lines_to_polygons(
         )
         upload = _build(_local(request), cc, [stroke], STAGING, False, True)["upload"]
         if not upload:
-            raise HTTPException(422, f"The {kind} of the file are outside the country")
+            raise LocalizedHTTPException(422, "file_geometry_outside_country", kind=kind)
         _discard(files[kind])
         del staged[kind]
         staged["polygons"] = _staged_path(upload["token"], "polygons")
@@ -286,25 +289,26 @@ def _validate(b: ClueBody, have: set[str] | frozenset[str] = frozenset()) -> tup
     """`have` = file kinds the clue already stores (when editing), which count as present."""
     unknown = [t for t in b.tags if t not in LOCATION_TAGS + GENERAL_TAGS]
     if unknown:
-        raise HTTPException(422, f"Unknown tags: {', '.join(unknown)}")
+        raise LocalizedHTTPException(422, "unknown_tags", tags=", ".join(unknown))
     loc = [t for t in b.tags if t in LOCATION_TAGS]
     gen = [t for t in b.tags if t in GENERAL_TAGS]
     if len(loc) != 1:
-        raise HTTPException(422, "Pick exactly one of Urban / Rural / Anywhere")
+        raise LocalizedHTTPException(422, "pick_urban_rural_anywhere")
     if len(gen) != 1:
-        raise HTTPException(422, "Pick exactly one category tag")
+        raise LocalizedHTTPException(422, "pick_category_tag")
     if not b.info.strip():
-        raise HTTPException(422, "Info is empty")
+        raise LocalizedHTTPException(422, "empty_info")
     allowed = {"image"} if b.scope == "nat" else set(KINDS)
     extra = set(b.files) - allowed
     if extra:
-        raise HTTPException(422, f"{', '.join(sorted(extra))} not allowed in a {b.scope} clue")
+        raise LocalizedHTTPException(
+            422, "tags_not_allowed", tags=", ".join(sorted(extra)), scope=b.scope
+        )
     kinds = (set(b.files) | set(have)) - set(b.remove)
     if b.scope == "nat" and "image" not in kinds:
-        raise HTTPException(422, "A national clue needs an image")
+        raise LocalizedHTTPException(422, "national_clue_image_required")
     if b.scope == "reg" and not any(k in kinds for k in AREA_KINDS):
-        msg = "A regional clue needs a region: an SVG map, a CSV or a geometry file"
-        raise HTTPException(422, msg)
+        raise LocalizedHTTPException(422, "regional_clue_area_required")
     return loc[0], gen[0]
 
 
@@ -319,7 +323,7 @@ def _clean_source(b: ClueBody) -> str | None:
     if not url:
         return None
     if len(url) > 500 or not URL_RE.fullmatch(url):
-        raise HTTPException(422, "The source must be a link starting with http:// or https://")
+        raise LocalizedHTTPException(422, "invalid_source_link")
     return url
 
 
@@ -603,9 +607,9 @@ def update_clue(cc: str, clue_id: str, body: ClueBody, request: Request):
         items = _load(cc)
         old = next((c for c in items if c.get("id") == clue_id), None)
         if old is None:
-            raise HTTPException(404, "Clue not found")
+            raise LocalizedHTTPException(404, "clue_not_found")
         if old.get("scope") != body.scope:
-            raise HTTPException(422, "A clue can't switch between national and regional")
+            raise LocalizedHTTPException(422, "clue_scope_change")
         location, general = _validate(body, {k for k in KINDS if old.get(k)})
         # File names carry the category tag (reg_roads_00003.webp): a file with another prefix is stale.
         prefix = f"{body.scope}_{''.join(general.split()).lower()}_"
@@ -785,8 +789,7 @@ def update_clue(cc: str, clue_id: str, body: ClueBody, request: Request):
             try:
                 src.replace(folder / names[kind])
             except OSError as e:
-                msg = "Could not overwrite the old file. Close anything using it and try again."
-                raise HTTPException(500, msg) from e
+                raise LocalizedHTTPException(500, "clue_overwrite_failed") from e
         # Old files that no longer belong to the clue (replaced by a differently named file).
         kept_names = set(names.values())
         for kind in replaced | set(renamed):
@@ -812,7 +815,7 @@ def delete_clue(cc: str, clue_id: str):
         items = _load(cc)
         gone = next((c for c in items if c.get("id") == clue_id), None)
         if gone is None:
-            raise HTTPException(404, "Clue not found")
+            raise LocalizedHTTPException(404, "clue_not_found")
         remaining = [c for c in items if c is not gone]
         books = {cc: remaining}
         # Clues that pointed at this one lose the relation (and the sentence, if it was their last of that type).
@@ -848,7 +851,7 @@ def delete_clue(cc: str, clue_id: str):
 @router.get("/clues/{cc}/base")
 async def clue_base(cc: str, request: Request):
     if not re.fullmatch(r"[A-Za-z]{2}", cc):
-        raise HTTPException(422, "Invalid country code")
+        raise LocalizedHTTPException(422, "invalid_country")
     local = get_ctx(request).local_geo
     return await run_in_threadpool(_json, base, cc, local)
 
@@ -868,7 +871,7 @@ async def clue_base(cc: str, request: Request):
 def _local(request: Request):
     local = get_ctx(request).local_geo
     if local is None:
-        raise HTTPException(503, "Geo layers are not loaded yet. Check the Dashboard.")
+        raise LocalizedHTTPException(503, "geo_layers_dashboard")
     return local
 
 
@@ -899,7 +902,7 @@ def _fill(local, cc: str, body: FillBody) -> dict:
     """
     units = _units(local, cc, body.level)
     if not 0 <= body.id < len(units) or len(body.point) != 2:
-        raise HTTPException(422, "Nothing to fill there.")
+        raise LocalizedHTTPException(422, "nothing_to_fill")
     unit = units[body.id][1]
     pt = shapely.Point(body.point)
     canvas = _canvas(local, cc, body.items)
@@ -918,7 +921,7 @@ def _fill(local, cc: str, body: FillBody) -> dict:
     area = _polygonal(area)
     parts = [] if area is None else [p for p in shapely.get_parts(area) if p.geom_type == "Polygon"]
     if not parts:
-        raise HTTPException(422, "Nothing to fill there.")
+        raise LocalizedHTTPException(422, "nothing_to_fill")
     part = (
         shapely.union_all(parts) if body.whole else next((p for p in parts if p.covers(pt)), None)
     )

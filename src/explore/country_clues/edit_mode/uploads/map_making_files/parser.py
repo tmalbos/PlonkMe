@@ -11,7 +11,8 @@ import threading
 
 import numpy as np
 import shapely
-from fastapi import HTTPException
+
+from src.i18n.errors import LocalizedHTTPException
 
 COUNTRY_SLACK_DEG = (
     0.001  # ~100 m: a location on the coast still counts as inside the (simplified) outline
@@ -26,11 +27,11 @@ _WIDE: dict[
 # ── parsing ────────────────────────────────────────────────────────────────
 
 
-class _NotMapmaking(HTTPException):
+class _NotMapmaking(LocalizedHTTPException):
     """The file is valid input for something else (e.g. a GeoJSON), just not a mapmaking.app export."""
 
-    def __init__(self, msg: str) -> None:
-        super().__init__(422, msg)
+    def __init__(self, key: str) -> None:
+        super().__init__(422, key)
 
 
 def _hex(rgb) -> str:
@@ -49,11 +50,11 @@ def _parse(raw: bytes, inside=None) -> dict:
     try:
         data = json.loads(raw)
     except ValueError as e:
-        msg = "That file isn't valid JSON"
+        msg = "invalid_json"
         raise _NotMapmaking(msg) from e
     coords = data.get("customCoordinates") if isinstance(data, dict) else None
     if not isinstance(coords, list):
-        msg = "Not a mapmaking.app export: customCoordinates is missing"
+        msg = "not_mapmaking_export"
         raise _NotMapmaking(msg)
     meta = ((data.get("extra") or {}).get("tags")) or {}
 
@@ -80,11 +81,9 @@ def _parse(raw: bytes, inside=None) -> dict:
         outside = int(len(items) - keep.sum())
         items = [it for it, k in zip(items, keep, strict=True) if k]
     if not items:
-        raise HTTPException(
+        raise LocalizedHTTPException(
             422,
-            "None of the tagged locations are inside this country"
-            if inside is not None
-            else "No tagged locations found in this file",
+            "no_tagged_locations_inside" if inside is not None else "no_tagged_locations",
         )
 
     index: dict[str, int] = {}
@@ -131,10 +130,10 @@ def _parse(raw: bytes, inside=None) -> dict:
 def _parse_in_country(raw: bytes, local, code: str) -> dict:
     def inside(lat, lng):  # only runs once the file is known to be a mapmaking export
         if local is None:
-            raise HTTPException(503, "Geo layers are not loaded yet. Check the Settings page.")
+            raise LocalizedHTTPException(503, "geo_layers_settings")
         geom = _country_geom(local, code)
         if geom is None:
-            raise HTTPException(422, f"No local outline for {code}")
+            raise LocalizedHTTPException(422, "no_local_outline", code=code)
         wide = _WIDE.get(code)
         if wide is None:
             wide = _WIDE[code] = shapely.buffer(shapely.simplify(geom, 0.002), COUNTRY_SLACK_DEG)

@@ -24,6 +24,13 @@ actions:
   undo: Deshacer
 
 sync:
+  cookieMissing: "No configuraste la cookie de GeoGuessr. Agregala en Ajustes."
+  userIdMissing: "No configuraste el ID de usuario de GeoGuessr. Agregalo en Ajustes."
+  geoFailed: "No se pudieron cargar las capas geográficas. Revisá data/geo/ (consultá scripts/convert_geo.py)."
+  cookieRenewing: "La cookie venció. Renovando…"
+  cookieRefreshFailed: "No se pudo renovar la cookie. Pegá una nueva en Ajustes."
+  unexpectedFailure: "La sincronización se detuvo inesperadamente. Revisá el registro del servidor para ver el error completo."
+  noRounds: "No se encontraron rondas en esta partida."
   button: Sincronizar partidas
   running: Sincronizando…
   progress: "Sincronizando {saved} de {found}"
@@ -79,6 +86,12 @@ details: Detalles
 hide_details: Ocultar detalles
 loading: Cargando
 dismiss: Descartar
+
+statusIcon:
+  ok: "Correcto"
+  bad: "Problema"
+  warn: "Opcional"
+  wait: "Cargando"
 
 errors:
   cookie_refresh: No se pudo renovar la cookie.

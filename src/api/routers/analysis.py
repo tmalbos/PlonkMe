@@ -2,7 +2,7 @@
 
 from dataclasses import asdict
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
 from src.analysis.confusion import confusion
 from src.analysis.geo_levels import CHILD_LEVEL
@@ -10,6 +10,7 @@ from src.analysis.report import available_levels, build_groups, load_rounds
 from src.analysis.scoring import score_tiers
 from src.analysis.zone_stats import analyze
 from src.api.deps import get_ctx
+from src.i18n.errors import LocalizedHTTPException
 from src.i18n.lang import t
 
 MIN_ROUNDS = 10
@@ -91,7 +92,7 @@ async def country_analysis(code: str, request: Request):
     (see _main_combo), whatever filters are active in the UI. zone is null until it has enough rounds.
     """
     if len(code) != 2 or not code.isalpha():
-        raise HTTPException(422, "Invalid country code")
+        raise LocalizedHTTPException(422, "invalid_country")
     db = get_ctx(request).db_adapter
     row = await db.fetch_one("SELECT name FROM country WHERE code = $1", code.upper())
     if not row:

@@ -1,3 +1,4 @@
+import { translateError } from "../../../../lib/api.js";
 // What a pasted file / path / link is, and how to turn a Street View link into a picture.
 import { PHOTO_ASPECT } from "../../../../lib/meta.js";
 
@@ -100,10 +101,10 @@ export async function resolveStreetView(text) {
   const first = parseStreetView(text);
   if (!first?.short) return first;
   const r = await fetch(`/api/streetview/resolve?url=${encodeURIComponent(String(text).trim())}`);
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "Could not open that Google Maps link.");
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || translateError("country.edit.image.mapsLinkFailed", "Could not open that Google Maps link."));
   const { url } = await r.json();
   const view = parseStreetView(url);
-  if (!view || view.short) throw new Error("That Google Maps link has no readable position.");
+  if (!view || view.short) throw new Error(translateError("country.edit.image.mapsPositionMissing", "That Google Maps link has no readable position."));
   return view;
 }
 

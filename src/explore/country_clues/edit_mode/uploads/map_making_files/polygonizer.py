@@ -12,8 +12,9 @@ import math
 
 import numpy as np
 import shapely
-from fastapi import HTTPException
 from pydantic import BaseModel, Field
+
+from src.i18n.errors import LocalizedHTTPException
 
 try:  # point density for the "rarer areas" shades; without scipy the shades are skipped
     from scipy.spatial import cKDTree
@@ -336,7 +337,7 @@ def _spread_km(polys: list, xy: np.ndarray) -> float | None:
 def _base(ds: dict, body: BaseBody, local) -> dict:
     feats, _ = _run(ds, body, local, None)
     if not feats:
-        raise HTTPException(422, "There is nothing to export yet.")
+        raise LocalizedHTTPException(422, "nothing_to_export")
     items = [(f, shapely.from_geojson(json.dumps(f["geometry"]))) for f in feats]
     # The spread ignores the shades: it is measured on the flat shape (what shades = 0 would give).
     flat = None
@@ -348,7 +349,7 @@ def _base(ds: dict, body: BaseBody, local) -> dict:
         code = body.code.upper()
         full = _country_geom(local, code)
         if full is None:
-            raise HTTPException(422, f"No local outline for {code}")
+            raise LocalizedHTTPException(422, "no_local_outline", code=code)
         out = []
         for f, g in items:
             part = _polys(_intersect(g, shapely.clip_by_rect(full, *g.bounds)))

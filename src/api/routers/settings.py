@@ -1,7 +1,7 @@
 """settings.py — Cookie, language, GeoGuessr user id and map source."""
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -11,6 +11,7 @@ from src.explore.country_clues import projection_rules
 from src.geo import map_providers as mp
 from src.geoguessr.cookie_extraction import refresh_cookie
 from src.geoguessr.cookie_store import load_cookie, save_cookie
+from src.i18n.errors import LocalizedHTTPException
 from src.i18n.lang import load as load_lang
 from src.shared import prefs
 from src.sync.user_identity import user_id
@@ -77,7 +78,7 @@ async def get_settings():
 @router.put("/settings/cookie")
 async def put_cookie(body: CookieBody):
     if not body.cookie.strip():
-        raise HTTPException(422, "Cookie is empty")
+        raise LocalizedHTTPException(422, "empty_cookie")
     save_cookie(body.cookie.strip())
     return {"ok": True}
 
@@ -87,7 +88,7 @@ async def refresh():
     try:
         return {"ok": bool(await refresh_cookie())}
     except RuntimeError as e:
-        raise HTTPException(502, str(e).strip()) from e
+        raise LocalizedHTTPException(502, "cookie_refresh_failed", diagnostic=str(e).strip()) from e
 
 
 @router.put("/settings/lang")
@@ -125,7 +126,7 @@ async def put_stain_color(body: StainColorBody):
 async def put_decks(body: DecksBody):
     names = list(dict.fromkeys(d for d in map(deck_store.clean, body.decks) if d))
     if not names:
-        raise HTTPException(422, "Keep at least one deck")
+        raise LocalizedHTTPException(422, "keep_deck")
     prefs.update(decks=names)
     return {"decks": _decks_out()}
 
@@ -135,13 +136,13 @@ async def put_projections(body: ProjectionsBody, request: Request):
     """Country -> projection rules. Countries whose rule changed get their saved overlays redrawn."""
     bad = sorted({k for k in body.rules.values() if k not in projection_rules.KINDS})
     if bad:
-        raise HTTPException(422, f"Unknown projection: {', '.join(bad)}")
+        raise LocalizedHTTPException(422, "unknown_projection", names=", ".join(bad))
     rules = projection_rules.clean(body.rules)
     old = projection_rules.load()
     changed = sorted(cc for cc in old.keys() | rules.keys() if old.get(cc) != rules.get(cc))
     local = get_ctx(request).local_geo
     if changed and local is None:
-        raise HTTPException(503, "Geo layers are not loaded yet. Try again in a moment.")
+        raise LocalizedHTTPException(503, "geo_layers_retry")
     prefs.update(country_projections=rules or None)
     redrawn = await run_in_threadpool(projection_rules.rerender, changed, local, old)
     return {"rules": rules, "rerendered": redrawn}
@@ -177,6 +178,6 @@ async def put_map(body: MapBody):
         values["google_key"] = body.google_key.strip() or None
     has_key = bool(values["google_key"]) if "google_key" in values else bool(mp.google_key())
     if body.provider == "google" and not has_key:
-        raise HTTPException(422, "Paste a Google API key first.")
+        raise LocalizedHTTPException(422, "google_key_required")
     prefs.update(**values)
     return {"ok": True}

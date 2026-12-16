@@ -5,6 +5,7 @@ import asyncio
 from src.db.repositories.game_repository import GameRepository
 from src.explore.country_clues.anki.anki_connect import AnkiConnectClient
 from src.geo.enrichment_service import GeoEnrichClient
+from src.i18n.lang import t
 from src.shared.events import Emit, Event, noop
 
 
@@ -24,7 +25,7 @@ async def process_game(
 ) -> list[str]:
     """Enrich, save and generate cards for one game. Returns Anki errors."""
     if not normalized_rounds:
-        await emit(Event("log", {"message": "No rounds found in this game.", "level": "warn"}))
+        await emit(Event("log", {"message": await t("common.sync.noRounds"), "level": "warn"}))
         return []
 
     await emit(Event("game_started", {"game_id": game_id, "map_name": map_name}))

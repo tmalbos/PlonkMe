@@ -15,10 +15,11 @@ from collections import OrderedDict
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 
 from src.api.deps import get_ctx
+from src.i18n.errors import LocalizedHTTPException
 
 from .parser import _NotMapmaking, _parse, _parse_in_country
 from .polygonizer import BaseBody, PolyBody, _base, _run
@@ -36,7 +37,7 @@ async def load_mapmaking(request: Request):
     """Raw file bytes in the body (same style as the clue uploads)."""
     raw = await request.body()
     if not raw:
-        raise HTTPException(422, "Empty file")
+        raise LocalizedHTTPException(422, "empty_file")
     ds = await run_in_threadpool(_parse, raw)
     token = uuid4().hex
     with _LOCK:
@@ -54,16 +55,16 @@ async def load_mapmaking_for_country(code: str, request: Request, path: str | No
     answers {"mapmaking": false} so the caller can treat it as a normal geometry file.
     """
     if len(code) != 2 or not code.isalpha():
-        raise HTTPException(422, "Invalid country code")
+        raise LocalizedHTTPException(422, "invalid_country")
     if path is not None:
         p = Path(path.strip().strip('"'))
         if not p.is_file():
-            raise HTTPException(404, f"No file at {p}")
+            raise LocalizedHTTPException(404, "no_file_at", path=p)
         raw = await run_in_threadpool(p.read_bytes)
     else:
         raw = await request.body()
     if not raw:
-        raise HTTPException(422, "Empty file")
+        raise LocalizedHTTPException(422, "empty_file")
     try:
         ds = await run_in_threadpool(
             _parse_in_country, raw, get_ctx(request).local_geo, code.upper()
@@ -88,10 +89,10 @@ async def load_mapmaking_for_country(code: str, request: Request, path: str | No
 async def polygonize(body: PolyBody, request: Request):
     ds = _DATASETS.get(body.token)
     if ds is None:
-        raise HTTPException(410, "That upload expired. Add the file again.")
+        raise LocalizedHTTPException(410, "file_upload_expired")
     missing = [t for t in body.tags if t not in ds["xy"]]
     if missing:
-        raise HTTPException(422, f"Unknown tags: {', '.join(missing[:3])}")
+        raise LocalizedHTTPException(422, "unknown_tags", tags=", ".join(missing[:3]))
     local = get_ctx(request).local_geo
     warning = "" if local is not None else "Geo layers aren't loaded yet, so nothing was clipped."
     ds["gen"] += 1
@@ -106,11 +107,11 @@ async def polygonize_base(body: BaseBody, request: Request):
     """Without `code`: the countries the shapes span. With `code`: that country's outline plus the shapes cut to it."""
     ds = _DATASETS.get(body.token)
     if ds is None:
-        raise HTTPException(410, "That upload expired. Add the file again.")
+        raise LocalizedHTTPException(410, "file_upload_expired")
     missing = [t for t in body.tags if t not in ds["xy"]]
     if missing:
-        raise HTTPException(422, f"Unknown tags: {', '.join(missing[:3])}")
+        raise LocalizedHTTPException(422, "unknown_tags", tags=", ".join(missing[:3]))
     local = get_ctx(request).local_geo
     if local is None:
-        raise HTTPException(503, "Geo layers are not loaded yet. Check the Settings page.")
+        raise LocalizedHTTPException(503, "geo_layers_settings")
     return await run_in_threadpool(_base, ds, body, local)

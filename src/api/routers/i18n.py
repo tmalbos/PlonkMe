@@ -2,8 +2,9 @@
 
 import re
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
+from src.i18n.errors import LocalizedHTTPException
 from src.i18n.lang import catalog, current_lang
 
 router = APIRouter()
@@ -21,5 +22,5 @@ async def get_lang():
 async def get_namespace(namespace: str):
     """Every message in one namespace for the active language."""
     if not _NAMESPACE_RE.match(namespace):
-        raise HTTPException(404, "Unknown namespace")
+        raise LocalizedHTTPException(404, "unknown_namespace")
     return {"lang": current_lang(), "messages": await catalog(namespace)}

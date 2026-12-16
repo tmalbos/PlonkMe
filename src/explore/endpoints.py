@@ -8,9 +8,10 @@ import json
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
 from src.api.deps import get_ctx
+from src.i18n.errors import LocalizedHTTPException
 
 COVERAGE_FILE = Path(__file__).parent / "coverage.txt"
 SECTIONS = {"no_coverage": "none", "official": "official", "trekker": "trekker",
@@ -31,19 +32,16 @@ def _parse(text: str) -> dict[str, str]:
         if line.startswith("["):
             name = line.strip("[] ").lower().replace(" ", "_")
             if name not in SECTIONS:
-                msg = f"coverage.txt line {n}: unknown section [{name}]"
-                raise HTTPException(500, msg)
+                raise LocalizedHTTPException(500, "coverage_section", line=n, name=name)
             state = SECTIONS[name]
             continue
         for code in re.split(r"[\s,;]+", line):
             if not code:
                 continue
             if state is None:
-                msg = f"coverage.txt line {n}: '{code}' is before any [section]"
-                raise HTTPException(500, msg)
+                raise LocalizedHTTPException(500, "coverage_no_section", line=n, code=code)
             if not re.fullmatch(r"[A-Za-z]{2}", code):
-                msg = f"coverage.txt line {n}: '{code}' is not a 2-letter code"
-                raise HTTPException(500, msg)
+                raise LocalizedHTTPException(500, "coverage_invalid_code", line=n, code=code)
             out[code.upper()] = state  # a later section wins over an earlier one
     return out
 
@@ -67,7 +65,7 @@ async def country_info(code: str, request: Request):
     domain: like '.DO'. driving_side: 'L' or 'R'. currencies: symbols, e.g. ['$'].
     """
     if len(code) != 2 or not code.isalpha():
-        raise HTTPException(422, "Invalid country code")
+        raise LocalizedHTTPException(422, "invalid_country")
     row = await get_ctx(request).db_adapter.fetch_one(
         "SELECT web_domain, driving_side, currency_symbols FROM country WHERE code = $1",
         code.upper(),

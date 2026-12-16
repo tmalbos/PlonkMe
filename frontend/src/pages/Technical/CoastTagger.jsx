@@ -102,7 +102,7 @@ function pathOf(d, on) {
 }
 
 export default function CoastTagger() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [list, setList] = useState([]);
   const [code, setCode] = useState(memo.code);
   const [info, setInfo] = useState(null);
@@ -290,7 +290,7 @@ export default function CoastTagger() {
     if (!items.length) return;
     showSel([]);
     const res = await send("edit", { value, items });
-    if (res) setDone(res.changed ? t(value ? "technical.coast.madeCoast" : "technical.coast.madeLand", { n: res.changed.toLocaleString() }) : t("technical.coast.nothing"));
+    if (res) setDone(res.changed ? t(value ? "technical.coast.madeCoast" : "technical.coast.madeLand", { n: res.changed.toLocaleString(lang) }) : t("technical.coast.nothing"));
   };
   R.current.act = act;
   const undo = () => send("undo", {});
@@ -451,8 +451,8 @@ export default function CoastTagger() {
           <button type="button" className="btn ghost" disabled={!st.undo} onClick={undo}>{t("technical.coast.undo")}</button>
           <button type="button" className="btn ghost" disabled={!st.redo} onClick={redo}>{t("technical.coast.redo")}</button>
         </div>
-        <p className="tp-stats">{t("technical.coast.stats", { tagged: st.tagged.toLocaleString(), vertices: info.vertices.toLocaleString(), rings: info.rings.toLocaleString() })}</p>
-        {info.unmatched > 0 && <p className="tp-stats">{t("technical.coast.unmatched", { n: info.unmatched.toLocaleString() })}</p>}
+        <p className="tp-stats">{t("technical.coast.stats", { tagged: st.tagged.toLocaleString(lang), vertices: info.vertices.toLocaleString(lang), rings: info.rings.toLocaleString(lang) })}</p>
+        {info.unmatched > 0 && <p className="tp-stats">{t("technical.coast.unmatched", { n: info.unmatched.toLocaleString(lang) })}</p>}
         <p className="ctag-legend"><i className="ctag-sw on" /> {t("technical.coast.legendOn")} <i className="ctag-sw off" /> {t("technical.coast.legendOff")}</p>
         <div className="tp-row">
           <button type="button" className="btn" disabled={!!busy || !st.tagged} onClick={save}>{busy === "save" ? t("technical.coast.saving") : t("technical.coast.save")}</button>

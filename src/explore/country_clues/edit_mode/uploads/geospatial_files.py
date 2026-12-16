@@ -15,7 +15,8 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import shapely
-from fastapi import HTTPException
+
+from src.i18n.errors import LocalizedHTTPException
 
 GEOM_KINDS = ("polygons", "lines", "points")
 GEOM_KIND = {"Polygon": "polygons", "LineString": "lines", "Point": "points"}
@@ -247,7 +248,7 @@ def _read_geo(data: bytes, suffix: str, tmp_dir: Path) -> gpd.GeoDataFrame:
         if isinstance(doc, dict) and doc.get("type") == "Topology":
             feats = _topo_features(doc)
             if not feats:
-                raise HTTPException(422, "No geometries found in this TopoJSON")
+                raise LocalizedHTTPException(422, "empty_topojson")
             return gpd.GeoDataFrame.from_features(feats, crs=4326)
     tmp = tmp_dir / f"{uuid.uuid4().hex}.upload{suffix}"
     tmp.write_bytes(data)
@@ -257,8 +258,7 @@ def _read_geo(data: bytes, suffix: str, tmp_dir: Path) -> gpd.GeoDataFrame:
         if suffix == ".zip":
             return gpd.read_file(f"zip://{tmp}")
         if suffix == ".shp":
-            msg = "A lone .shp is not enough. Zip the .shp, .shx, .dbf and .prj together."
-            raise HTTPException(422, msg)
+            raise LocalizedHTTPException(422, "shapefile_incomplete")
         return gpd.read_file(tmp)
     finally:
         tmp.unlink(missing_ok=True)
@@ -318,17 +318,13 @@ def _process_gdf(
 
     kinds = {GEOM_KIND[g.geom_type] for g in parts if g.geom_type in GEOM_KIND}
     if not kinds:
-        raise HTTPException(422, "No polygons, lines or points found in this file")
+        raise LocalizedHTTPException(422, "no_supported_geometries")
     if len(kinds) > 1:
-        msg = f"This file mixes {' and '.join(sorted(kinds))}. Split it into one file per geometry type."
-        raise HTTPException(422, msg)
+        raise LocalizedHTTPException(422, "mixed_geometries", types=" and ".join(sorted(kinds)))
     kind = kinds.pop()
 
     if named and kind == "polygons" and not {"name", "color"} <= set(gdf.columns):
-        msg = (
-            "A map-only clue needs polygons with a text property (e.g. name) that names each area."
-        )
-        raise HTTPException(422, msg)
+        raise LocalizedHTTPException(422, "map_only_area_names_required")
 
     if kind == "polygons":
         parts, src = _flatten(shapely.make_valid(parts))
@@ -352,7 +348,7 @@ def _process_gdf(
         keep = np.array([GEOM_KIND.get(g.geom_type) == kind for g in clipped], dtype=bool)
         parts, shades = clipped[keep], shades[keep]
         if not len(parts):
-            raise HTTPException(422, "Nothing in this file falls inside the country.")
+            raise LocalizedHTTPException(422, "file_outside_country")
     rows, shades = shades[:, 1], shades[:, 0]
 
     out = out.with_name(f"{out.stem}.{kind}{out.suffix}")

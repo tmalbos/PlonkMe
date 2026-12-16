@@ -282,3 +282,14 @@ containDialog:
   pointNumbers: Point numbers (point_X)
   placing: Placing…
   place: Place points
+
+osmJob:
+  starting: "Starting"
+  pullingBorders: "Pulling the country borders out of the file"
+  buildingShapes: "Building the country shapes"
+  cleaned: "Cleaned {name} ({n} of {total} in this batch)"
+  cuttingOne: "Batch {batch} of {total}: cutting one country (keep this running)"
+  cuttingMany: "Batch {batch} of {total}: cutting {count} countries (keep this running)"
+  osmiumFailed: "Osmium could not complete the job."
+  osmiumUnavailable: "Osmium is unavailable. Install it before continuing."
+  jobFailed: "The OSM job stopped unexpectedly."

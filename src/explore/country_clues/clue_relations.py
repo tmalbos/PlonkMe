@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from fastapi import HTTPException
-
 from src.explore.country_clues.clues import _cc, _load
+from src.i18n.errors import LocalizedHTTPException
 
 if TYPE_CHECKING:
     from src.explore.country_clues.edit_mode.endpoints import ClueBody
@@ -25,7 +24,7 @@ def _relations_of(body: ClueBody, cc: str) -> tuple[list[dict], dict]:
     for r in body.relations:
         item = {"type": r.type, "cc": _cc(r.cc), "id": r.id}
         if r.type == "group" and item["cc"] != cc:
-            raise HTTPException(422, "A group can only join clues of the same country")
+            raise LocalizedHTTPException(422, "group_same_country")
         key = (item["type"], item["cc"], item["id"])
         if key not in seen:
             seen.add(key)
@@ -38,7 +37,9 @@ def _relations_of(body: ClueBody, cc: str) -> tuple[list[dict], dict]:
         n = body.relation_notes.get(t)
         text = n.text.strip() if n else ""
         if not text:
-            raise HTTPException(422, f"Finish the sentence for the {t.replace('_', ' ')} relation")
+            raise LocalizedHTTPException(
+                422, "finish_relation_sentence", relation=t.replace("_", " ")
+            )
         notes[t] = {"verb": n.verb, "text": text}
     return rels, notes
 
@@ -165,9 +166,9 @@ def _sync_relations(
 
     for _, code, cid in added:  # validate everything before touching anything
         if code == cc and cid == entry["id"]:
-            raise HTTPException(422, "A clue can't be related to itself")
+            raise LocalizedHTTPException(422, "self_relation")
         if find(code, cid) is None:
-            raise HTTPException(422, "A related clue no longer exists. Reopen the editor.")
+            raise LocalizedHTTPException(422, "related_clue_missing")
 
     for t, code, cid in removed:
         target = find(code, cid)

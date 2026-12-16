@@ -8,7 +8,7 @@ from collections import Counter
 from datetime import date
 
 import yaml
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from fastapi.responses import Response
 from pydantic import BaseModel
 
@@ -22,6 +22,7 @@ from src.explore.country_clues.clues import (
     _load,
     _valid,
 )
+from src.i18n.errors import LocalizedHTTPException
 
 router = APIRouter()
 
@@ -57,7 +58,7 @@ class ExportBody(BaseModel):
 def pack_export(body: ExportBody):
     want = {deck_store.clean(d) for d in body.decks} - {""}
     if not want:
-        raise HTTPException(422, "Pick at least one deck.")
+        raise LocalizedHTTPException(422, "pick_deck")
     chosen: dict[str, list[dict]] = {}
     for cc in _countries():
         items = [c for c in _load(cc) if deck_store.clean(c.get("deck")) in want]
@@ -104,7 +105,7 @@ def pack_export(body: ExportBody):
             json.dumps({"format": FORMAT, "decks": sorted(used), "countries": countries}),
         )
     if not countries:
-        raise HTTPException(404, "Those decks have no clues yet.")
+        raise LocalizedHTTPException(404, "empty_decks")
     return Response(
         buf.getvalue(),
         media_type="application/octet-stream",

@@ -14,7 +14,7 @@ from collections import OrderedDict
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
 from PIL import Image
 from pydantic import BaseModel
@@ -27,6 +27,7 @@ from src.explore.country_clues.clue_imports.clue_titles import (
     classify_full,
 )
 from src.explore.country_clues.regional_stain_areas import _borders, _outline
+from src.i18n.errors import LocalizedHTTPException
 
 logger = logging.getLogger("uvicorn.error")
 router = APIRouter()
@@ -327,12 +328,12 @@ class StartBody(BaseModel):
 async def plonkit_start(body: StartBody, request: Request):
     ctx = get_ctx(request)
     if not re.fullmatch(r"[A-Za-z]{2}", body.cc):
-        raise HTTPException(422, "Invalid country code")
+        raise LocalizedHTTPException(422, "invalid_country")
     cc = body.cc.upper()
     await ctx.geoguessr_ready.wait()
     row = await ctx.db_adapter.fetch_one("SELECT name FROM country WHERE code = $1", cc)
     if not row:
-        raise HTTPException(404, "That country isn't in the database.")
+        raise LocalizedHTTPException(404, "country_not_in_database")
     name = row["name"]
     slugs = list(
         dict.fromkeys([_slug(name), _slug(re.sub(r"^the ", "", name, flags=re.IGNORECASE))])
@@ -355,7 +356,7 @@ async def plonkit_start(body: StartBody, request: Request):
             guide = g
             break
     if guide is None:
-        raise HTTPException(404, f"Plonkit has no guide for {name}.")
+        raise LocalizedHTTPException(404, "plonkit_guide_missing", name=name)
 
     # Sections = what the Plonkit page shows: each step, plus each "divider" inside a step
     # (Landscape, Infrastructure...). A section is only listed once it has a clue we can import,
@@ -399,7 +400,7 @@ async def plonkit_start(body: StartBody, request: Request):
                 }
             )
     if not tips:
-        raise HTTPException(404, f"The Plonkit guide for {name} has no clues to import.")
+        raise LocalizedHTTPException(404, "plonkit_no_clues", name=name)
 
     # From the first "Regional ..." or "Spotlight" section on, every clue is expected to be regional.
     reg_from = next(
@@ -439,7 +440,7 @@ async def plonkit_wait(token: str):
     """Seconds left before the next clue can be downloaded."""
     s = _SESSIONS.get(token)
     if s is None:
-        raise HTTPException(410, "That import expired. Start it again.")
+        raise LocalizedHTTPException(410, "import_expired")
     return {"seconds": max(0, math.ceil(s["wait_until"] - time.time()))}
 
 
@@ -447,10 +448,10 @@ async def plonkit_wait(token: str):
 async def plonkit_clue(token: str, index: int):
     s = _SESSIONS.get(token)
     if s is None:
-        raise HTTPException(410, "That import expired. Start it again.")
+        raise LocalizedHTTPException(410, "import_expired")
     n = len(s["tips"])
     if not 0 <= index < n:
-        raise HTTPException(404, "No such clue")
+        raise LocalizedHTTPException(404, "no_such_clue")
     tip = s["tips"][index]
     category = tip["category"]
     return {
@@ -475,9 +476,9 @@ async def plonkit_image(token: str, index: int, request: Request):
     ctx = get_ctx(request)
     s = _SESSIONS.get(token)
     if s is None:
-        raise HTTPException(410, "That import expired. Start it again.")
+        raise LocalizedHTTPException(410, "import_expired")
     if not 0 <= index < len(s["tips"]):
-        raise HTTPException(404, "No such clue")
+        raise LocalizedHTTPException(404, "no_such_clue")
     for j in [j for j in s["tasks"] if j != index]:  # clues the user already moved away from
         s["tasks"].pop(j).cancel()
     cur = _task(ctx, s, index)
@@ -488,7 +489,7 @@ async def plonkit_image(token: str, index: int, request: Request):
     finally:
         waiter.cancel()
     if cur.cancelled():
-        raise HTTPException(409, "Superseded")
+        raise LocalizedHTTPException(409, "superseded")
     headers = {}
     if meta["size"]:
         headers = {"X-Image-Width": str(meta["size"][0]), "X-Image-Height": str(meta["size"][1])}
@@ -496,7 +497,7 @@ async def plonkit_image(token: str, index: int, request: Request):
         res = cur.result()
         if "error" in res:
             s["tasks"].pop(index, None)
-            raise HTTPException(502, res["error"])
+            raise LocalizedHTTPException(502, "plonkit_image_failed", diagnostic=res["error"])
         return Response(res["data"], media_type=res["media"], headers=headers)
 
     async def body():

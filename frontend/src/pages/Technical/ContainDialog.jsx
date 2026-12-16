@@ -7,7 +7,7 @@ import { suggestAdm } from "./ExportDialog.jsx";
 /** Points import: for each level with unnamed polygons, which coarser level holds the Voronoi cells of its points.
  *  levels = OSM levels to fill; info = [{ level, count }] of the country. onConfirm({ level: containing level | null }, name field | "") must throw on failure. */
 export default function ContainDialog({ levels, info, fields = [], onClose, onConfirm }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const suggested = useMemo(() => suggestAdm(info), [info]);
   const [chosen, setChosen] = useState({});
   const [nameField, setNameField] = useState("");
@@ -42,7 +42,7 @@ export default function ContainDialog({ levels, info, fields = [], onClose, onCo
         <label htmlFor={`contain-${l}`}>{t("technical.containDialog.heldBy", { level: l })}</label>
         <select id={`contain-${l}`} value={valueOf(l)} onChange={(e) => setChosen((c) => ({ ...c, [l]: e.target.value }))}>
           <option value="">{t("technical.containDialog.nothing")}</option>
-          {info.filter((x) => x.level < l).map((x) => <option key={x.level} value={String(x.level)}>{t("technical.containDialog.levelCount", { level: x.level, count: x.count.toLocaleString() })}</option>)}
+          {info.filter((x) => x.level < l).map((x) => <option key={x.level} value={String(x.level)}>{t("technical.containDialog.levelCount", { level: x.level, count: x.count.toLocaleString(lang) })}</option>)}
         </select>
       </div>)}
       <div className="tp-field">

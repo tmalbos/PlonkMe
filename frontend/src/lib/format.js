@@ -4,7 +4,7 @@ export const tlKey = (v) => (v == null ? "null" : String(v));
 export const tlLabel = (v, t) => (v == null ? t("common.timeLimit.none") : t("common.timeLimit.minutes", { n: Math.round(v / 60) }));
 
 export const time = (s) => (s == null ? "—" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
-export const num = (n) => (n == null ? "—" : n.toLocaleString());
+export const num = (n, lang) => (n == null ? "—" : n.toLocaleString(lang));
 export const tone = (score) => `hsl(${Math.max(0, Math.min(1, (score - 2000) / 3000)) * 150} 65% 60%)`;
 
 const AREA_HUES = { urban: 35, rural: 140 };

@@ -267,6 +267,11 @@ edit:
       walking: Ruta a pie
       driving: Ruta en coche
   image:
+    loadFailed: "No se pudo cargar la imagen"
+    exportFailed: "No se pudo exportar la imagen"
+    unsupportedFile: "Ese archivo no es una imagen, un SVG, un CSV ni un archivo de geometrías."
+    mapsLinkFailed: "No se pudo abrir ese enlace de Google Maps."
+    mapsPositionMissing: "Ese enlace de Google Maps no contiene una ubicación que se pueda leer."
     alt: Pista
     editFailed: No se pudo editar la imagen
     nothingToTrim: No hay nada que recortar
@@ -290,6 +295,10 @@ edit:
     notImage: Eso no es una imagen ni un enlace de Google Maps.
     streetViewUnavailable: Street View no está disponible con el origen de mapa actual. Elige otro en Ajustes.
   file:
+    geometryKinds:
+      polygons: "polígonos"
+      lines: "líneas"
+      points: "puntos"
     geometryPreviewAria: Vista previa de la geometría cargada
     previewAlt: Vista previa del archivo cargado
     currentAlt: Archivo actual

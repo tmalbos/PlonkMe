@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pyarrow.parquet as pq
 import yaml
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 
 from src.api.deps import get_ctx
@@ -41,6 +41,7 @@ from src.explore.country_clues.edit_mode.auto_fillers.tags import GENERAL_TAGS, 
 from src.explore.country_clues.projection_rules import projection_for
 from src.explore.country_clues.regional_map_overlay import _render_overlay
 from src.explore.export_clues import FORMAT, KEEP
+from src.i18n.errors import LocalizedHTTPException
 from src.shared.paths import DATA_DIR
 
 logger = logging.getLogger("uvicorn.error")
@@ -285,18 +286,17 @@ def _build(
 
 def _import(raw: bytes, request: Request) -> dict:
     if not raw:
-        raise HTTPException(422, "Empty file")
+        raise LocalizedHTTPException(422, "empty_file")
     try:
         z = zipfile.ZipFile(io.BytesIO(raw))
     except zipfile.BadZipFile as e:
-        raise HTTPException(422, "That is not a clue pack.") from e
+        raise LocalizedHTTPException(422, "invalid_clue_pack") from e
     local = get_ctx(request).local_geo
-    bad = "That clue pack is damaged or not supported."
     with z:
         try:
             manifest = json.loads(z.read("manifest.json"))
             if manifest.get("format") != FORMAT:
-                raise HTTPException(422, "That clue pack was made by a different version.")
+                raise LocalizedHTTPException(422, "clue_pack_version")
             packs: dict[str, list[dict]] = {}
             for name in manifest["countries"]:
                 code = _cc(name)
@@ -305,7 +305,7 @@ def _import(raw: bytes, request: Request) -> dict:
                     raise ValueError  # noqa: TRY301
                 packs[code] = [c for c in data if isinstance(c, dict)]
         except (KeyError, ValueError, TypeError, AttributeError, yaml.YAMLError) as e:
-            raise HTTPException(422, bad) from e
+            raise LocalizedHTTPException(422, "damaged_clue_pack") from e
 
         counts = {"added": 0, "updated": 0, "skipped": 0}
         written: list[Path] = []

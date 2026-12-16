@@ -57,6 +57,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, Response
 
 from src.geo import mapshaper_tool, osmium_tool, topojson_writer
+from src.i18n.errors import LocalizedHTTPException
 
 log = logging.getLogger(
     "uvicorn.error"
@@ -162,7 +163,7 @@ def _dataset(token: str) -> dict:
     with _LOCK:
         ds = _DATASETS.get(token)
         if ds is None:
-            raise HTTPException(410, "That PBF expired. Open the file again.")
+            raise LocalizedHTTPException(410, "pbf_expired")
         _DATASETS.move_to_end(token)
         return ds
 
@@ -180,7 +181,7 @@ def _scan(path: Path) -> tuple[list[dict], dict[int, dict]]:
     try:
         import osmium
     except ImportError as e:  # pragma: no cover
-        raise HTTPException(503, "The osmium package is not installed on the server.") from e
+        raise LocalizedHTTPException(503, "missing_osmium") from e
 
     countries: list[dict] = []
     seen_ids: set[str] = set()
@@ -279,9 +280,9 @@ def _geometry_file(path: Path) -> Path:
 def _open(path_text: str, temporary: bool = False, display_name: str | None = None) -> dict:
     path = Path(path_text.strip().strip('"'))
     if not path.is_file():
-        raise HTTPException(404, f"No file at {path}")
+        raise LocalizedHTTPException(404, "no_file_at", path=path)
     if not path.name.lower().endswith(".pbf"):
-        raise HTTPException(422, "That is not an .osm.pbf file")
+        raise LocalizedHTTPException(422, "invalid_pbf")
     try:
         geo_path = _geometry_file(path)
         countries, rels = _scan(geo_path)
@@ -289,11 +290,11 @@ def _open(path_text: str, temporary: bool = False, display_name: str | None = No
         raise
     except Exception as e:
         log.exception("PBF scan failed")
-        raise HTTPException(500, f"Could not read this file: {_oneline(e)}") from e
+        raise LocalizedHTTPException(500, "read_file_failed", reason=_oneline(e)) from e
     if not countries:
-        raise HTTPException(
+        raise LocalizedHTTPException(
             422,
-            "No country boundaries (boundary=administrative, admin_level=2) were found in this file.",
+            "no_country_boundaries",
         )
     token = uuid4().hex
     ds = {
@@ -792,14 +793,14 @@ def _descendants(rels: dict[int, dict], root: int) -> set[int]:
 def _extract(ds: dict, country: str) -> dict:
     country_name = next((c["name"] for c in ds["countries"] if c["id"] == country), None)
     if country_name is None:
-        raise HTTPException(404, "That country is no longer in the open file.")
+        raise LocalizedHTTPException(404, "country_missing_from_file")
 
     rels: dict[int, dict] = ds["rels"]
     path = _country_file(ds, country)
     geo = _geo_data(ds, path)
     ways, nodes, boxes = geo["ways"], geo["nodes"], geo["boxes"]
     if not ways:
-        raise HTTPException(422, "No boundary geometry could be read from this file.")
+        raise LocalizedHTTPException(422, "no_boundary_geometry")
 
     # Only this country is built: its own boundary first, then its sub-areas and every boundary that lies inside it.
     # When the country's own boundary is incomplete in the file, everything is built (as before).
@@ -844,7 +845,7 @@ def _extract(ds: dict, country: str) -> dict:
     ids = list(assembled)
     geoms = list(assembled.values())
     if not geoms:
-        raise HTTPException(422, "No complete administrative boundaries were found in this file.")
+        raise LocalizedHTTPException(422, "no_complete_boundaries")
 
     arr = np.empty(len(geoms), dtype=object)
     arr[:] = geoms
@@ -925,7 +926,7 @@ def _load(ds: dict, country: str) -> dict:
             raise
         except Exception as e:
             log.exception("PBF extraction failed")
-            raise HTTPException(500, f"Could not read this country: {_oneline(e)}") from e
+            raise LocalizedHTTPException(500, "read_country_failed", reason=_oneline(e)) from e
         with _LOCK:
             ds["extracted"][country] = data
             while len(ds["extracted"]) > MAX_COUNTRIES:
@@ -1789,10 +1790,10 @@ def _rename(data: dict, level: int, gap: int | None, idx: int | None, name: str)
     with _LAND:
         if gap is None:
             if idx is None:
-                raise HTTPException(422, "Pick a polygon to rename.")
+                raise LocalizedHTTPException(422, "pick_rename_polygon")
             hit = _current(data, level)
             if idx >= len(hit["props"]):
-                raise HTTPException(422, "That polygon is not in this level any more.")
+                raise LocalizedHTTPException(422, "polygon_missing")
             p = hit["props"][idx]
             p.setdefault("orig_name", p["name"])
             p["name"] = name or p["orig_name"]
@@ -1902,7 +1903,7 @@ def _snapshot(data: dict, level: int, item: dict) -> None:
 def _undo(data: dict) -> int:
     with _LAND:
         if not data["undo"]:
-            raise HTTPException(422, "Nothing to undo.")
+            raise LocalizedHTTPException(422, "nothing_to_undo")
         level, item = data["undo"].pop()
         data["land"][level] = item
         _drop_preview(data, level)
@@ -1915,13 +1916,13 @@ def _merge(data: dict, level: int, idxs: list[int]) -> dict:
         item = _current(data, level)
         ids = sorted(set(idxs))
         if len(ids) < 2 or ids[0] < 0 or ids[-1] >= len(item["props"]):
-            raise HTTPException(422, "Pick at least two different polygons.")
+            raise LocalizedHTTPException(422, "pick_two_polygons")
         merged = item["geoms"][ids[0]]
         for i in ids[1:]:
             merged = _safe(shapely.union, merged, item["geoms"][i])
         merged = _polys(merged)
         if merged is None:
-            raise HTTPException(422, "Those polygons could not be merged.")
+            raise LocalizedHTTPException(422, "merge_failed")
         _snapshot(data, level, item)
         keep = next(
             (item["props"][i] for i in ids if not item["props"][i].get("unnamed")),
@@ -2044,9 +2045,7 @@ def _simplify(arr: np.ndarray, tol: float) -> np.ndarray:
     if tol <= 0 or len(arr) == 0:
         return arr
     if not hasattr(shapely, "coverage_simplify"):
-        raise HTTPException(
-            503, "Simplification needs shapely 2.1 or newer. Run: pip install -U shapely"
-        )
+        raise LocalizedHTTPException(503, "shapely_version")
     try:
         return _coverage_simplify(arr, tol)
     except Exception:  # not a valid coverage (overlapping duplicates): better heavy than wrong
@@ -2214,7 +2213,7 @@ def _layer_of(ds: dict, data: dict, spec) -> dict | None:
     if spec.file:
         imp = ds.get("imports", {}).get(spec.file)
         if imp is None:
-            raise HTTPException(410, "That parent file expired. Import it again.")
+            raise LocalizedHTTPException(410, "parent_file_expired")
         return imp
     if spec.level is not None and spec.level in data["by_level"]:
         item = _current(data, spec.level)
@@ -2265,7 +2264,7 @@ def _import_parent(ds: dict, raw: bytes, filename: str) -> dict:
     try:
         df = pyogrio.read_dataframe(str(path))
     except Exception as e:
-        raise HTTPException(422, f"Could not read this file: {_oneline(e)}") from e
+        raise LocalizedHTTPException(422, "read_file_failed", reason=_oneline(e)) from e
     finally:
         path.unlink(missing_ok=True)
     keep = np.isin(shapely.get_type_id(df.geometry.to_numpy()), [3, 6]) & ~shapely.is_empty(
@@ -2273,7 +2272,7 @@ def _import_parent(ds: dict, raw: bytes, filename: str) -> dict:
     )
     df = df[keep]
     if df.empty:
-        raise HTTPException(422, "That file has no polygons.")
+        raise LocalizedHTTPException(422, "no_polygons")
     geoms = shapely.make_valid(df.geometry.to_numpy())
     cols = [c for c in df.columns if c != df.geometry.name]
     coarser = {
@@ -2289,7 +2288,7 @@ def _import_parent(ds: dict, raw: bytes, filename: str) -> dict:
     if own is None:
         own = next((c for c in cols if df[c].dtype == object), None)
     if own is None:
-        raise HTTPException(422, "No name field found in that file.")
+        raise LocalizedHTTPException(422, "no_name_field")
     names = [_clean(v) for v in df[own].tolist()]
     extra = {k: [_clean(v) for v in df[c].tolist()] for k, c in coarser.items() if k >= 0}
     inherit = [{k: v[i] for k, v in extra.items() if v[i]} for i in range(len(names))]
@@ -2308,7 +2307,7 @@ def _clean_shapes(shapes: np.ndarray) -> np.ndarray:
     try:
         return mapshaper_tool.clean(shapes, CLEAN_GAP_M2)
     except (mapshaper_tool.MapshaperMissingError, mapshaper_tool.MapshaperError) as e:
-        raise HTTPException(422, str(e)) from e
+        raise LocalizedHTTPException(422, "mapshaper_failed", diagnostic=str(e)) from e
 
 
 def _export(
@@ -2323,7 +2322,7 @@ def _export(
 ) -> tuple[Path, str]:
     chosen = [lv for lv in levels if lv in data["by_level"]]
     if not chosen:
-        raise HTTPException(422, "Pick at least one admin level")
+        raise LocalizedHTTPException(422, "pick_admin_level")
     layers: dict[int, dict] = {}
     for spec in parents:
         if 0 <= spec.adm < adm:
@@ -2360,7 +2359,7 @@ def _export(
             shapes.append(shape[keep])
 
     if not feats:
-        raise HTTPException(422, "Nothing of these levels is on land.")
+        raise LocalizedHTTPException(422, "levels_off_land")
 
     if len(feats) == 1 and feat_levels[0] < 6:
         feats[0].pop(field, None)
@@ -2454,7 +2453,7 @@ async def upload_pbf(request: Request, filename: str | None = None):
             async for chunk in request.stream():
                 f.write(chunk)
         if path.stat().st_size == 0:
-            raise HTTPException(422, "Empty file")
+            raise LocalizedHTTPException(422, "empty_file")
         return await run_in_threadpool(_open, str(path), True, filename)
     except Exception:
         path.unlink(missing_ok=True)
@@ -2484,7 +2483,7 @@ async def preview_pbf(body: ExtractBody):
 async def rename_pbf(body: RenameBody):
     data = await run_in_threadpool(_load, _dataset(body.token), body.country)
     if body.level not in data["by_level"]:
-        raise HTTPException(422, "That admin level is not in this country.")
+        raise LocalizedHTTPException(422, "admin_level_missing")
     await run_in_threadpool(_rename, data, body.level, body.gap, body.idx, body.name)
     return {"ok": True}
 
@@ -2493,11 +2492,11 @@ async def rename_pbf(body: RenameBody):
 async def fill_pbf(body: FillBody):
     data = await run_in_threadpool(_load, _dataset(body.token), body.country)
     if body.level not in data["by_level"]:
-        raise HTTPException(422, "That admin level is not in this country.")
+        raise LocalizedHTTPException(422, "admin_level_missing")
     if body.source is not None and (
         body.source == body.level or body.source not in data["by_level"]
     ):
-        raise HTTPException(422, "Pick a different admin level to fill from.")
+        raise LocalizedHTTPException(422, "different_fill_level")
     await run_in_threadpool(_set_fill, data, body.level, body.source)
     return {"fills": dict(data["fill"])}
 
@@ -2506,7 +2505,7 @@ async def fill_pbf(body: FillBody):
 async def merge_pbf(body: MergeBody):
     data = await run_in_threadpool(_load, _dataset(body.token), body.country)
     if body.level not in data["by_level"]:
-        raise HTTPException(422, "That admin level is not in this country.")
+        raise LocalizedHTTPException(422, "admin_level_missing")
     return await run_in_threadpool(_merge, data, body.level, body.idxs)
 
 
@@ -2516,7 +2515,7 @@ def _delete(data: dict, level: int, idxs: list[int]) -> None:
         item = _current(data, level)
         drop = set(idxs)
         if min(drop) < 0 or max(drop) >= len(item["props"]):
-            raise HTTPException(422, "Those polygons are not in this level any more.")
+            raise LocalizedHTTPException(422, "polygons_missing")
         _snapshot(data, level, item)
         keep = [i for i in range(len(item["props"])) if i not in drop]
         data["land"][level] = {
@@ -2530,7 +2529,7 @@ def _delete(data: dict, level: int, idxs: list[int]) -> None:
 async def delete_pbf(body: DeleteBody):
     data = await run_in_threadpool(_load, _dataset(body.token), body.country)
     if body.level not in data["by_level"]:
-        raise HTTPException(422, "That admin level is not in this country.")
+        raise LocalizedHTTPException(422, "admin_level_missing")
     await run_in_threadpool(_delete, data, body.level, body.idxs)
     return {"ok": True}
 
@@ -2541,7 +2540,7 @@ def _diff(data: dict, level: int, idx: int) -> None:
         item = _current(data, level)
         geoms = item["geoms"]
         if idx >= len(geoms):
-            raise HTTPException(422, "That polygon is not in this level any more.")
+            raise LocalizedHTTPException(422, "polygon_missing")
         g = geoms[idx]
         near = shapely.STRtree(geoms).query(g, predicate="intersects")
         near = near[near != idx]
@@ -2549,10 +2548,10 @@ def _diff(data: dict, level: int, idx: int) -> None:
             hit = _safe(lambda x, y: shapely.relate_pattern(x, y, "T********"), g, geoms[near])
             near = near[np.asarray(hit, dtype=bool)]
         if not len(near):
-            raise HTTPException(422, "This polygon overlaps nothing.")
+            raise LocalizedHTTPException(422, "polygon_no_overlap")
         cut = _polys(_safe(shapely.difference, g, shapely.union_all(geoms[near])))
         if cut is None:
-            raise HTTPException(422, "Nothing would be left of this polygon. Delete it instead.")
+            raise LocalizedHTTPException(422, "polygon_would_disappear")
         _snapshot(data, level, item)
         out = geoms.copy()
         out[idx] = cut
@@ -2564,7 +2563,7 @@ def _diff(data: dict, level: int, idx: int) -> None:
 async def diff_pbf(body: DiffBody):
     data = await run_in_threadpool(_load, _dataset(body.token), body.country)
     if body.level not in data["by_level"]:
-        raise HTTPException(422, "That admin level is not in this country.")
+        raise LocalizedHTTPException(422, "admin_level_missing")
     await run_in_threadpool(_diff, data, body.level, body.idx)
     return {"ok": True}
 
@@ -2602,7 +2601,7 @@ def _import_fill_source(ds: dict, raw: bytes, filename: str) -> dict:
     try:
         df = pyogrio.read_dataframe(str(path))
     except Exception as e:
-        raise HTTPException(422, f"Could not read this file: {_oneline(e)}") from e
+        raise LocalizedHTTPException(422, "read_file_failed", reason=_oneline(e)) from e
     finally:
         path.unlink(missing_ok=True)
     if df.crs is not None and df.crs.to_epsg() != 4326:
@@ -2612,13 +2611,13 @@ def _import_fill_source(ds: dict, raw: bytes, filename: str) -> dict:
     geoms = df.geometry.to_numpy()
     kinds = set(shapely.get_type_id(geoms).tolist())
     if not kinds:
-        raise HTTPException(422, "That file has no geometries.")
+        raise LocalizedHTTPException(422, "no_geometries")
     if kinds <= {0, 4}:
         kind = "points"
     elif kinds <= {3, 6}:
         kind = "polygons"
     else:
-        raise HTTPException(422, "That file must hold only polygons or only points.")
+        raise LocalizedHTTPException(422, "mixed_geometry_types")
     col = next(
         (c for c in ("name:en", "name", "NAME", "SUBDIVISION_NAME") if c in df.columns), None
     )
@@ -2641,7 +2640,7 @@ async def fill_source_pbf(request: Request, token: str, filename: str = "source.
     ds = _dataset(token)
     raw = await request.body()
     if not raw:
-        raise HTTPException(422, "Empty file")
+        raise LocalizedHTTPException(422, "empty_file")
     return await run_in_threadpool(_import_fill_source, ds, raw, filename)
 
 
@@ -2719,9 +2718,9 @@ def _apply_source(ds: dict, data: dict, levels: list[int]) -> list[int]:
     """
     src = ds.get("fill_source")
     if src is None:
-        raise HTTPException(422, "Import a fill source first.")
+        raise LocalizedHTTPException(422, "import_fill_source")
     if src["kind"] != "polygons":
-        raise HTTPException(422, "Only polygon files can fill the gaps for now.")
+        raise LocalizedHTTPException(422, "fill_requires_polygons")
     geoms, names = src["geoms"], src["names"]
     tree = shapely.STRtree(geoms)
     changed: list[int] = []
@@ -2892,7 +2891,7 @@ def _apply_points(
     """
     src = ds.get("fill_source")
     if src is None or src["kind"] != "points":
-        raise HTTPException(422, "Import a points file first.")
+        raise LocalizedHTTPException(422, "import_points_first")
     parts, owner = shapely.get_parts(src["geoms"], return_index=True)
     px, py = shapely.get_x(parts), shapely.get_y(parts)
     labels = src["fields"].get(name_field) if name_field else None
@@ -3032,7 +3031,7 @@ async def parent_file_pbf(request: Request, token: str, filename: str = "parent.
     ds = _dataset(token)
     raw = await request.body()
     if not raw:
-        raise HTTPException(422, "Empty file")
+        raise LocalizedHTTPException(422, "empty_file")
     return await run_in_threadpool(_import_parent, ds, raw, filename)
 
 

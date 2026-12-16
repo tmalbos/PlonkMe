@@ -58,6 +58,8 @@ from starlette.responses import FileResponse, Response
 
 from src.api.routers import pbf_admin as pbf
 from src.geo import osmium_tool, topojson_writer
+from src.i18n.errors import LocalizedHTTPException
+from src.i18n.lang import t
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter()
@@ -140,17 +142,17 @@ _dataset = pbf._dataset  # noqa: SLF001  (same open file as the admin tool)
 
 def _check_layer(layer: str) -> None:
     if layer not in LAYER_IDS:
-        raise HTTPException(422, "Unknown layer")
+        raise LocalizedHTTPException(422, "unknown_layer")
 
 
-def _guard(what: str, fn, *args):
+def _guard(error_key: str, fn, *args):
     try:
         return fn(*args)
     except HTTPException:
         raise
     except Exception as e:
-        log.exception("OSM extractor failed to %s", what)
-        raise HTTPException(500, f"Could not {what}: {_oneline(e)}") from e
+        log.exception("OSM extractor failed (%s)", error_key)
+        raise LocalizedHTTPException(500, error_key, reason=_oneline(e)) from e
 
 
 class Filter(BaseModel):
@@ -297,7 +299,7 @@ async def fields_osm(body: FieldsBody):
     if body.layer == "coast":
         return {"fields": [], "sampled": 0, "partial": False}
     return await run_in_threadpool(
-        _guard, "scan this layer", _scan_fields, ds, body.layer, body.sample
+        _guard, "scan_layer_failed", _scan_fields, ds, body.layer, body.sample
     )
 
 
@@ -341,7 +343,7 @@ def _export(ds: dict, body: ViewBody) -> Path:
     with _GDAL:
         geoms, vals = _table(ds, body.layer, body.filters, fields, None)
     if not len(geoms):
-        raise HTTPException(422, "Nothing matches this selection.")
+        raise LocalizedHTTPException(422, "no_selection_matches")
     props = [{k: vals[k][i] for k in fields if vals[k][i]} for i in range(len(geoms))]
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix="export-", suffix=".topojson", dir=CACHE_DIR)
@@ -433,7 +435,7 @@ def _preview_coast(ds: dict, gen: int) -> str:
 def _export_coast(ds: dict) -> Path:
     lines = _coast_lines(ds)
     if not len(lines):
-        raise HTTPException(422, "Nothing matches this selection.")
+        raise LocalizedHTTPException(422, "no_selection_matches")
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix="export-", suffix=".geojson", dir=CACHE_DIR)
     os.close(fd)
@@ -450,7 +452,7 @@ async def preview_osm(body: ViewBody):
     ds = _dataset(body.token)
     _check_layer(body.layer)
     ds["gen"] = ds.get("gen", 0) + 1
-    text = await run_in_threadpool(_guard, "read this layer", _preview, ds, body, ds["gen"])
+    text = await run_in_threadpool(_guard, "read_layer_failed", _preview, ds, body, ds["gen"])
     return Response(content=text, media_type="application/json")
 
 
@@ -459,14 +461,14 @@ async def export_osm(body: ViewBody):
     ds = _dataset(body.token)
     _check_layer(body.layer)
     if body.layer == "coast":
-        path = await run_in_threadpool(_guard, "export the coastline", _export_coast, ds)
+        path = await run_in_threadpool(_guard, "export_coast_failed", _export_coast, ds)
         return FileResponse(
             path,
             media_type="application/geo+json",
             headers={"Content-Disposition": 'attachment; filename="coastline.geojson"'},
             background=BackgroundTask(path.unlink, missing_ok=True),
         )
-    path = await run_in_threadpool(_guard, "export this layer", _export, ds, body)
+    path = await run_in_threadpool(_guard, "export_layer_failed", _export, ds, body)
     filename = f"{_safe(_stem(ds['path']))}-{_safe(body.name)}.topojson"
     return FileResponse(
         path,
@@ -493,69 +495,92 @@ async def osmium_save(body: OsmiumBody):
     try:
         return await run_in_threadpool(osmium_tool.save, body.path)
     except osmium_tool.OsmiumMissingError as e:
-        raise HTTPException(422, str(e)) from e
+        raise LocalizedHTTPException(422, "osmium_unavailable", diagnostic=str(e)) from e
 
 
 def _need_osmium() -> None:
     try:
         osmium_tool.require()
     except osmium_tool.OsmiumMissingError as e:
-        raise HTTPException(422, str(e)) from e
+        raise LocalizedHTTPException(422, "osmium_unavailable", diagnostic=str(e)) from e
 
 
 # ── background jobs (countries / split can take many minutes) ──────────────
 
 
-def _job_view(ds: dict) -> dict:
+async def _job_view(ds: dict) -> dict:
     j = ds.get("job")
     if j is None:
         return {"state": "idle"}
     end = j.get("ended") or time.time()
+    error = j.get("error")
+    if isinstance(error, LocalizedHTTPException):
+        error = await error.message()
+    if error_key := j.get("error_key"):
+        error = await t(error_key)
+    stage_key, stage_values = j["stage"]
     return {
         "kind": j["kind"],
         "state": j["state"],
-        "stage": j["stage"],
+        "stage": await t(stage_key, **stage_values),
         "elapsed": round(end - j["started"]),
         "result": j.get("result"),
-        "error": j.get("error"),
+        "error": error,
         "detail": j.get("detail", ""),
     }
 
 
-def _start_job(ds: dict, kind: str, fn) -> dict:
+async def _start_job(ds: dict, kind: str, fn) -> dict:
     with _JOB_LOCK:
         cur = ds.get("job")
         if cur is not None and cur["state"] == "running":
-            raise HTTPException(409, "Another job on this file is still running.")
-        job = {"kind": kind, "state": "running", "stage": "Starting", "started": time.time()}
+            raise LocalizedHTTPException(409, "job_running")
+        job = {
+            "kind": kind,
+            "state": "running",
+            "stage": ("technical.osmJob.starting", {}),
+            "started": time.time(),
+        }
         ds["job"] = job
 
-    def progress(stage: str) -> None:
-        job["stage"] = stage
+    def progress(stage: str, **values) -> None:
+        job["stage"] = (stage, values)
 
     def work() -> None:
         try:
             job["result"] = fn(progress)
             job["state"] = "done"
+        except LocalizedHTTPException as e:
+            job["error"], job["detail"], job["state"] = e, e.diagnostic, "error"
         except HTTPException as e:
             job["error"], job["state"] = str(e.detail), "error"
         except osmium_tool.OsmiumError as e:
-            job["error"], job["detail"], job["state"] = e.message, e.detail, "error"
+            job["error_key"] = "technical.osmJob.osmiumFailed"
+            job["detail"] = "\n".join(filter(None, (e.message, e.detail)))
+            job["state"] = "error"
         except osmium_tool.OsmiumMissingError as e:
-            job["error"], job["state"] = str(e), "error"
+            job["error_key"], job["detail"], job["state"] = (
+                "technical.osmJob.osmiumUnavailable",
+                str(e),
+                "error",
+            )
         except Exception as e:
             log.exception("OSM %s job failed", kind)
-            job["error"], job["state"] = _oneline(e), "error"
+            job["error_key"], job["detail"], job["state"] = (
+                "technical.osmJob.jobFailed",
+                _oneline(e),
+                "error",
+            )
         finally:
             job["ended"] = time.time()
 
     threading.Thread(target=work, daemon=True, name=f"osm-{kind}").start()
-    return _job_view(ds)
+    return await _job_view(ds)
 
 
 @router.get("/technical/osm/job")
 async def job_osm(token: str):
-    return _job_view(_dataset(token))
+    return await _job_view(_dataset(token))
 
 
 # ── countries and splitting ────────────────────────────────────────────────
@@ -574,7 +599,7 @@ def _boundaries_file(ds: dict, progress) -> Path:
         return out
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     part = CACHE_DIR / f"admin2t-{key}.part.osm.pbf"
-    progress("Pulling the country borders out of the file")
+    progress("technical.osmJob.pullingBorders")
     osmium_tool.run(
         [
             "tags-filter",
@@ -621,7 +646,7 @@ def _load_countries(ds: dict, progress) -> None:
         if ds.get("split_countries") is not None:
             return
         small = _boundaries_file(ds, progress)
-        progress("Building the country shapes")
+        progress("technical.osmJob.buildingShapes")
         rels = ds["rels"]
         territories = _territories(ds)
         cands = ds["countries"] + territories
@@ -676,7 +701,7 @@ def _countries_job(ds: dict, progress) -> dict:
 async def countries_osm(body: TokenBody):
     ds = _dataset(body.token)
     _need_osmium()
-    return _start_job(ds, "countries", lambda progress: _countries_job(ds, progress))
+    return await _start_job(ds, "countries", lambda progress: _countries_job(ds, progress))
 
 
 class SplitBody(TokenBody):
@@ -785,7 +810,7 @@ def _run_batch(
                 for n, fut in enumerate(as_completed(futures), 1):
                     label = futures[fut]
                     log.info("Cleaned %s: %s", todo[label].name, fut.result())
-                    progress(f"Cleaned {names[label]} ({n} of {len(todo)} in this batch)")
+                    progress("technical.osmJob.cleaned", name=names[label], n=n, total=len(todo))
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -795,10 +820,10 @@ def _split(ds: dict, body: SplitBody, progress) -> dict:
     ids = set(body.countries)
     chosen = [c for c in ds["split_countries"] if c["id"] in ids]
     if not chosen:
-        raise HTTPException(422, "Pick at least one country.")
+        raise LocalizedHTTPException(422, "pick_country")
     folder = body.folder.strip().strip('"')
     if ds["temporary"] and not folder:
-        raise HTTPException(422, "Enter a folder to save the country files in.")
+        raise LocalizedHTTPException(422, "country_output_folder")
     out_dir = Path(folder) if folder else ds["path"].parent / f"{_stem(ds['path'])}-countries"
     out_dir.mkdir(parents=True, exist_ok=True)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -826,8 +851,10 @@ def _split(ds: dict, body: SplitBody, progress) -> dict:
     while queue:
         batch = queue.popleft()
         progress(
-            f"Batch {finished + 1} of {finished + 1 + len(queue)}: cutting {len(batch)} "
-            f"countr{'y' if len(batch) == 1 else 'ies'} (keep this running)"
+            "technical.osmJob.cuttingOne" if len(batch) == 1 else "technical.osmJob.cuttingMany",
+            batch=finished + 1,
+            total=finished + 1 + len(queue),
+            count=len(batch),
         )
         try:
             _run_batch(ds, batch, labels, out_dir, progress)
@@ -988,4 +1015,4 @@ def _clean_file(path: Path, work: Path, label: str) -> dict:
 async def split_osm(body: SplitBody):
     ds = _dataset(body.token)
     _need_osmium()
-    return _start_job(ds, "split", lambda progress: _split(ds, body, progress))
+    return await _start_job(ds, "split", lambda progress: _split(ds, body, progress))

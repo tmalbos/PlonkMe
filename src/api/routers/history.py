@@ -2,9 +2,10 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Query, Request
 
 from src.api.deps import get_ctx
+from src.i18n.errors import LocalizedHTTPException
 
 router = APIRouter()
 
@@ -45,5 +46,5 @@ async def history(
             offset=(page - 1) * page_size,
         )
     except ValueError as e:
-        raise HTTPException(422, str(e)) from e
+        raise LocalizedHTTPException(422, "history_query_failed", diagnostic=str(e)) from e
     return {"items": items, "total": total, "page": page, "page_size": page_size}

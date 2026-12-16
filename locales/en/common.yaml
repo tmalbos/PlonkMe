@@ -24,6 +24,13 @@ actions:
   undo: Undo
 
 sync:
+  cookieMissing: "No GeoGuessr cookie set. Add one in Settings."
+  userIdMissing: "No GeoGuessr user ID set. Add it in Settings."
+  geoFailed: "Geo layers failed to load. Check data/geo/ (see scripts/convert_geo.py)."
+  cookieRenewing: "Cookie expired, renewing..."
+  cookieRefreshFailed: "Could not refresh the cookie. Paste a new one in Settings."
+  unexpectedFailure: "Sync stopped unexpectedly. Check the server log for the full error."
+  noRounds: "No rounds found in this game."
   button: Sync games
   running: Syncing…
   progress: "Syncing {saved} of {found}"
@@ -79,6 +86,12 @@ details: Details
 hide_details: Hide details
 loading: Loading
 dismiss: Dismiss
+
+statusIcon:
+  ok: "OK"
+  bad: "Problem"
+  warn: "Optional"
+  wait: "Loading"
 
 errors:
   cookie_refresh: Could not refresh the cookie.

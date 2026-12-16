@@ -20,7 +20,7 @@ export function suggestAdm(levels) {
 /** Save dialog for the admin TopoJSON: file name, ADM number, where the coarser names come from, simplification.
  *  levels = [{ level, count }] of the country; selected = ticked OSM levels. onExport(settings) must throw on failure. */
 export default function ExportDialog({ ds, levels, selected, onClose, onExport }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const suggested = useMemo(() => suggestAdm(levels), [levels]);
   const [adm, setAdm] = useState(() => Math.max(0, ...selected.map((l) => suggested[l] ?? 0)));
   const [name, setName] = useState(null); // null = follow the suggestion (ADMx)
@@ -106,8 +106,8 @@ export default function ExportDialog({ ds, levels, selected, onClose, onExport }
         <div className="tp-row">
           <select id={`ex-parent-${k}`} value={sourceOf(k)} onChange={(e) => setChosen((c) => ({ ...c, [k]: e.target.value }))}>
             <option value="">{t("technical.exportDialog.nothing")}</option>
-            {levels.map((l) => <option key={l.level} value={`L:${l.level}`}>{t("technical.exportDialog.levelOption", { level: l.level, count: l.count.toLocaleString(), adm: suggested[l.level] })}</option>)}
-            {files.map((f) => <option key={f.id} value={`F:${f.id}`}>{f.name} · {f.count.toLocaleString()}</option>)}
+            {levels.map((l) => <option key={l.level} value={`L:${l.level}`}>{t("technical.exportDialog.levelOption", { level: l.level, count: l.count.toLocaleString(lang), adm: suggested[l.level] })}</option>)}
+            {files.map((f) => <option key={f.id} value={`F:${f.id}`}>{f.name} · {f.count.toLocaleString(lang)}</option>)}
           </select>
           <button type="button" className="btn ghost" disabled={uploading === k}
             onClick={() => { target.current = k; input.current?.click(); }}>{uploading === k ? t("technical.shared.reading") : t("technical.exportDialog.import")}</button>

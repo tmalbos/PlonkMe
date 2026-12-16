@@ -34,7 +34,7 @@ const sameShortcut = (e, spec) => {
 };
 
 export default function AdminExtractor() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [ds, setDs] = useState(memo.ds);
   const [mode, setMode] = useState(memo.mode); // "admin" or one of the kinds in ExtractPanel
   const [view, setView] = useState(null); // { res, busy } of the preview of a non-admin kind
@@ -454,7 +454,7 @@ export default function AdminExtractor() {
             {info.levels.map((l) => <label className="tp-tag" key={l.level} title={`admin_level=${l.level}`}>
               <input type="checkbox" checked={levels.includes(l.level)} onChange={() => toggleLevel(l.level)} />
               <span className="tp-dot" style={{ background: colorOf(l.level) }} />
-              <span>{t("technical.shared.level", { n: l.level })}</span><span className="muted">{levels.includes(l.level) && active(l.level) != null ? `${active(l.level).toLocaleString()} / ` : ""}{l.count.toLocaleString()}</span>
+              <span>{t("technical.shared.level", { n: l.level })}</span><span className="muted">{levels.includes(l.level) && active(l.level) != null ? `${active(l.level).toLocaleString(lang)} / ` : ""}{l.count.toLocaleString(lang)}</span>
             </label>)}
           </div>
 
@@ -528,7 +528,7 @@ export default function AdminExtractor() {
         <PolyMap features={other?.geojson?.features.length ? other.geojson : null} fitKey={other?.key} />
         <div className="tp-stats muted">
           {view?.busy ? t("technical.admin.searching") : other
-            ? (other.count ? `${t("technical.admin.shown", { n: other.count.toLocaleString() })}${other.truncated ? t("technical.admin.shownTruncated") : ""}` : t("technical.admin.nothingMatches"))
+            ? (other.count ? `${t("technical.admin.shown", { n: other.count.toLocaleString(lang) })}${other.truncated ? t("technical.admin.shownTruncated") : ""}` : t("technical.admin.nothingMatches"))
             : ""}
         </div>
       </>}

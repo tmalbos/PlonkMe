@@ -9,10 +9,11 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from src.i18n.errors import LocalizedHTTPException
 from src.setup_data import HEADERS, SetupError, _download
 from src.shared.paths import DATA_DIR
 
@@ -39,7 +40,7 @@ class DownloadBody(BaseModel):
 def _clean_codes(codes: list[str]) -> list[str]:
     codes = [c.strip().upper() for c in codes if c.strip()]
     if not codes or len(codes) > 10 or not all(re.fullmatch(r"[A-Z]{2}", c) for c in codes):
-        raise HTTPException(422, "Invalid country codes")
+        raise LocalizedHTTPException(422, "invalid_countries")
     return list(dict.fromkeys(codes))
 
 
@@ -58,16 +59,16 @@ def _read_sessions() -> list[dict]:
     try:
         return json.loads(SESSIONS_FILE.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
-        raise HTTPException(500, f"{SESSIONS_FILE.name} is corrupted") from e
+        raise LocalizedHTTPException(500, "sessions_corrupted", filename=SESSIONS_FILE.name) from e
 
 
 @router.get("/study/scripts/geonames/{code}")
 async def geonames(code: str):
     if not re.fullmatch(r"[A-Za-z]{2}", code):
-        raise HTTPException(422, "Invalid country code")
+        raise LocalizedHTTPException(422, "invalid_country")
     path = GEONAMES_DIR / f"{code.upper()}.txt"
     if not path.is_file():
-        raise HTTPException(404, f"{code.upper()}.txt not found in data/study/scripts/geonames/")
+        raise LocalizedHTTPException(404, "geonames_file_missing", code=code.upper())
     return FileResponse(
         path,
         media_type="text/plain; charset=utf-8",
@@ -107,9 +108,11 @@ def geonames_download(body: DownloadBody):
                 shutil.move(str(txt), part)
                 part.replace(target)
             except SetupError as e:
-                raise HTTPException(502, str(e)) from e
+                raise LocalizedHTTPException(
+                    502, "geonames_download_failed", code=code, diagnostic=str(e)
+                ) from e
             except (zipfile.BadZipFile, KeyError, OSError) as e:
-                raise HTTPException(502, f"The {code} download is not valid. Try again.") from e
+                raise LocalizedHTTPException(502, "invalid_country_download", code=code) from e
     return {"ok": True}
 
 

@@ -1,3 +1,4 @@
+import { translateError } from "../../../../lib/api.js";
 // Helpers for the clue image editor: talking to the staging endpoints and editing pixels on a canvas.
 
 const json = async (r) => {
@@ -19,7 +20,7 @@ const make = (w, h) => { const c = document.createElement("canvas"); c.width = w
 export const loadImage = (url) => new Promise((res, rej) => {
   const i = new Image();
   i.onload = () => res(i);
-  i.onerror = () => rej(new Error("Could not load the image"));
+  i.onerror = () => rej(new Error(translateError("country.edit.image.loadFailed", "Could not load the image")));
   i.src = url;
 });
 
@@ -41,7 +42,7 @@ export function cropCanvas(c, r) {
 
 // PNG keeps the edit lossless; the server does the one lossy WebP encode.
 export const toBlob = (c) => new Promise((res, rej) =>
-  c.toBlob((b) => (b ? res(b) : rej(new Error("Could not export the image"))), "image/png"));
+  c.toBlob((b) => (b ? res(b) : rej(new Error(translateError("country.edit.image.exportFailed", "Could not export the image")))), "image/png"));
 
 // ── smart crop ──────────────────────────────────────────────────────────────
 // Trims flat borders: letterbox bars, screenshot margins, white or black padding, transparent edges.

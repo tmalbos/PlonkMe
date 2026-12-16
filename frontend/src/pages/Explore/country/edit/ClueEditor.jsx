@@ -331,7 +331,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   const areaCurrent = clue && showArea
     ? area.kind === "svg" && clue.svg ? { text: t("country.edit.editor.currentSvg") }
       : area.kind === "csv" && clue.csv ? { text: `${t("country.edit.editor.currentCsv")}${clue.csv_rows ? t("country.edit.editor.csvRows", { n: clue.csv_rows.length - 1 }) : ""}` }
-        : area.kind === "geometry" && geoKindOf(clue) ? { text: t("country.edit.editor.currentGeometry", { kind: geoKindOf(clue) }) } : null
+        : area.kind === "geometry" && geoKindOf(clue) ? { text: t("country.edit.editor.currentGeometry", { kind: t(`country.edit.file.geometryKinds.${geoKindOf(clue)}`) }) } : null
     : null;
 
   // National clues only take an image: switching back drops an SVG / CSV / geometry picked for a region.

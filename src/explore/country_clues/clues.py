@@ -13,7 +13,7 @@ from pathlib import Path
 import geopandas as gpd
 import shapely
 import yaml
-from fastapi import HTTPException, Request
+from fastapi import Request
 
 from src.api.deps import get_ctx
 from src.explore.country_clues.badges import medal_for
@@ -23,6 +23,7 @@ from src.explore.country_clues.prefix_groups import build_levels
 from src.explore.country_clues.regional_stain_areas import _borders, _outline
 from src.geo.local_geo import CountryAreaMissingError
 from src.geo.pinpoint import area_km2
+from src.i18n.errors import LocalizedHTTPException
 from src.shared.paths import DATA_DIR
 
 logger = logging.getLogger("uvicorn.error")
@@ -133,7 +134,7 @@ def _restandardize(path: Path) -> None:
 
 def _cc(code: str) -> str:
     if not re.fullmatch(r"[A-Za-z]{2}", code):
-        raise HTTPException(422, "Invalid country code")
+        raise LocalizedHTTPException(422, "invalid_country")
     return code.upper()
 
 
@@ -185,7 +186,7 @@ def _load(cc: str) -> list[dict]:
     try:
         items = yaml.load(p.read_text(encoding="utf-8"), Loader=_Loader) or []
     except yaml.YAMLError as e:
-        raise HTTPException(500, f"{p.name} for {cc} is corrupted") from e
+        raise LocalizedHTTPException(500, "clue_file_corrupted", filename=p.name, code=cc) from e
     _remember(key, stamp, copy.deepcopy(items))
     return items
 
@@ -209,10 +210,10 @@ def _save(cc: str, items: list[dict]) -> None:
 
 def _asset(cc: str, name: str) -> Path:
     if not ASSET_RE.fullmatch(name):
-        raise HTTPException(422, "Invalid file name")
+        raise LocalizedHTTPException(422, "invalid_filename")
     p = CLUES_DIR / _cc(cc) / name
     if not p.is_file():
-        raise HTTPException(404, "File not found")
+        raise LocalizedHTTPException(404, "file_missing")
     return p
 
 
@@ -239,10 +240,10 @@ def _next_name(folder: Path, scope: str, general: str, suffix: str, num: int | N
 
 def _staged_path(token: str, kind: str) -> Path:
     if not TOKEN_RE.fullmatch(token) or kind not in KINDS:
-        raise HTTPException(422, "Invalid staged file")
+        raise LocalizedHTTPException(422, "invalid_staged_file")
     hits = list(STAGING.glob(f"{token}.{kind}.*"))
     if not hits:
-        raise HTTPException(410, f"The uploaded {kind} file expired. Load it again.")
+        raise LocalizedHTTPException(410, "uploaded_file_expired", kind=kind)
     return hits[0]
 
 
@@ -516,7 +517,7 @@ def base(cc: str, local) -> dict:
     if cc in _BASE:
         return _BASE[cc]
     if local is None:
-        raise HTTPException(503, "Geo layers are not loaded yet. Check the Dashboard.")
+        raise LocalizedHTTPException(503, "geo_layers_dashboard")
     outline = _outline(local, cc)
     borders = _borders(local, cc) if outline is not None else None
     _BASE[cc] = {"outline": _geojson(outline), "borders": _geojson(borders)}

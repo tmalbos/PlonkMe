@@ -10,7 +10,8 @@ export class ApiError extends Error {
 let tr = null;
 /** The i18n provider registers its t() here, so API errors come out in the current language. */
 export const setErrorTranslator = (fn) => { tr = fn; };
-const msg = (key, fallback) => (tr ? tr(key) : fallback);
+const msg = (key, fallback, values) => tr?.(key, values) || fallback;
+export { msg as translateError };
 
 const GENERIC = {
   401: "common.errors.unauthorized",
@@ -45,7 +46,9 @@ export const api = async (path, opts = {}) => {
   if (!r.ok) {
     const body = await r.json().catch(() => ({}));
     const detail = typeof body.detail === "string" ? body.detail : "";
-    throw new ApiError(messageFor(r.status, detail), { status: r.status, detail });
+    const message = typeof body.message === "string" ? body.message : messageFor(r.status, detail);
+    const diagnostic = typeof body.diagnostic === "string" ? body.diagnostic : detail;
+    throw new ApiError(message, { status: r.status, detail: diagnostic });
   }
   return r.json();
 };

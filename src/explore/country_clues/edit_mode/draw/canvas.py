@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from src.explore.country_clues.edit_mode.uploads.csvs import _lab, level_columns
 from src.explore.country_clues.edit_mode.uploads.geospatial_files import dissolve, widen
 from src.explore.country_clues.regional_stain_areas import _outline
+from src.i18n.errors import LocalizedHTTPException
 
 # Hand-picked, the app's coral / sea / sand / green accents softened to sit on the dark UI. After these, each new color
 # is the candidate farthest (Lab distance) from all used ones.
@@ -186,7 +187,7 @@ def _units(local, cc: str, level: int) -> list[tuple[str, object]]:
         layer, all_cols = _layer(local, cc)
         cols = all_cols[:level]
         if level < 0 or len(cols) < level:
-            raise HTTPException(422, "That level isn't available for this country.")
+            raise LocalizedHTTPException(422, "level_unavailable")
         keys = layer[cols].fillna("").astype(str).apply(lambda s: s.str.strip())
         labels = keys[cols[0]]
         for c in cols[1:]:
@@ -261,7 +262,7 @@ def _land(local, cc: str):
             units = []
         land = shapely.union_all([g for _, g in units]) if units else _outline(local, cc)
         if land is None or land.is_empty:
-            raise HTTPException(422, f"No local outline for {cc}.")
+            raise LocalizedHTTPException(422, "no_local_outline_period", code=cc)
         _LANDS[cc] = land
     return _LANDS[cc]
 
@@ -283,7 +284,7 @@ def _shape_geom(it: Item):
                 _GEOMS.move_to_end(it.gid)
                 return g
     if not it.geometry:
-        raise HTTPException(410, "The server forgot a shape of this drawing. Try again.")
+        raise LocalizedHTTPException(410, "drawing_shape_expired")
     g = shapely.make_valid(shapely.from_geojson(json.dumps(it.geometry)))
     if it.gid:
         _remember(it.gid, g)

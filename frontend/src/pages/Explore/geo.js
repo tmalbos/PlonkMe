@@ -1,4 +1,6 @@
 // Loads the pre-built map files from /geo (see scripts/build_world_map.py). Each file is fetched once.
+import { translateError } from "../../lib/api.js";
+
 const cache = new Map();
 
 function get(url, t) {
@@ -11,7 +13,8 @@ function get(url, t) {
       .catch((e) => {
         cache.delete(url); // let the next visit retry
         const message = `Could not load ${url}. Run "python scripts/build_world_map.py" if the file is missing. (${e.message})`;
-        throw new Error(t ? t("explore.geo.loadFailed", { url, message: e.message }) : message);
+        throw new Error(t?.("explore.geo.loadFailed", { url, message: e.message }) ||
+          translateError("explore.geo.loadFailed", message, { url, message: e.message }));
       }));
   }
   return cache.get(url);

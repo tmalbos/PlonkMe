@@ -28,10 +28,10 @@ const saved = (ms) => {
   return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
 };
 // Meters under a kilometer ("523 m"), then "4.2 km", then "1,234 km".
-const dist = (km) => {
+const dist = (km, lang) => {
   const m = Math.round(km * 1000);
   if (m < 1000) return `${m} m`;
-  return km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString()} km`;
+  return km < 10 ? `${km.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km` : `${Math.round(km).toLocaleString(lang)} km`;
 };
 const SAVE_STYLE = { color: "var(--sand)", fontWeight: 600 };
 const PART_LABELS = { verify: "replay.parts.verify", repeat: "replay.parts.repeat", map: "replay.parts.map", slow: "replay.parts.slow" };
@@ -93,7 +93,7 @@ function Summary({ s }) {
 }
 
 function Round({ r }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(null); // index of the selected event in r.timeline
   const st = r.has_replay ? r.stages : null;
@@ -102,8 +102,8 @@ function Round({ r }) {
   return <section className="card rr">
     <div className="rr-head">
       <b>{t("replay.round", { n: r.round_number })}</b>
-      <span className="rr-score" style={{ color: tone(r.score) }}>{t("replay.pts", { n: num(r.score) })}</span>
-      <span className="muted">{dist(r.distance_km)} · {time(r.time_sec)} · {stepsText(t, r.steps)}</span>
+      <span className="rr-score" style={{ color: tone(r.score) }}>{t("replay.pts", { n: num(r.score, lang) })}</span>
+      <span className="muted">{dist(r.distance_km, lang)} · {time(r.time_sec)} · {stepsText(t, r.steps)}</span>
       {st && hasSaved(r) && <span className="rr-save" style={SAVE_STYLE} title={savedTitle(t, r.saved_parts)}>⏱ {savedText(t, r.time_saved_ms, r.steps_saved)} {t("replay.savedSuffix")}</span>}
     </div>
     <div className="rr-body">

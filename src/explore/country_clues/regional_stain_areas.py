@@ -24,7 +24,7 @@ from typing import Literal
 from uuid import uuid4
 
 import shapely
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -35,6 +35,7 @@ from src.geo.stain_extract import (
     analyze,
     load_image,
 )
+from src.i18n.errors import LocalizedHTTPException
 from src.shared.far_islands import drop_far_islands
 
 router = APIRouter()
@@ -101,16 +102,16 @@ async def stain_upload(request: Request, path: str | None = None):
     if path is not None:
         p = Path(path.strip().strip('"'))
         if not p.is_file():
-            raise HTTPException(404, f"No file at {p}")
+            raise LocalizedHTTPException(404, "no_file_at", path=p)
         raw = await run_in_threadpool(p.read_bytes)
     else:
         raw = await request.body()
     if not raw:
-        raise HTTPException(422, "Empty file")
+        raise LocalizedHTTPException(422, "empty_file")
     try:
         up = await run_in_threadpool(_prepare, raw)
     except StainError as e:
-        raise HTTPException(422, str(e)) from e
+        raise LocalizedHTTPException(422, "stain_image_failed", diagnostic=str(e)) from e
     token = uuid4().hex
     with _LOCK:
         _UPLOADS[token] = up
@@ -139,26 +140,24 @@ class StainBody(BaseModel):
 async def stain_analyze(body: StainBody, request: Request):
     up = _UPLOADS.get(body.token)
     if up is None:
-        raise HTTPException(410, "That upload expired. Add the image again.")
+        raise LocalizedHTTPException(410, "image_upload_expired")
     det = up["map"]
     if det["found"] is False and body.crop is None:
         # No map in the image: matching a country against a photo would only produce a random placement.
         # A box drawn by the user is an explicit "it is here", so that case still runs.
-        raise HTTPException(
-            422, "No map was found in this image. Draw a box around it to search anyway."
-        )
+        raise LocalizedHTTPException(422, "map_not_found_in_image")
     hint = (
         det["boxes"][0]["box"] if det["found"] else None
     )  # best box: a rough guess, only biases the search
     if not re.fullmatch(r"[A-Za-z]{2}", body.country):
-        raise HTTPException(422, "Invalid country code")
+        raise LocalizedHTTPException(422, "invalid_country")
     local = get_ctx(request).local_geo
     if local is None:
-        raise HTTPException(503, "Geo layers are not loaded yet. Check the Dashboard.")
+        raise LocalizedHTTPException(503, "geo_layers_dashboard")
     code = body.country.upper()
     outline = await run_in_threadpool(_outline_full, local, code)
     if outline is None:
-        raise HTTPException(422, f"No local outline for {code} (see scripts/convert_geo.py)")
+        raise LocalizedHTTPException(422, "no_local_outline_script", code=code)
     borders = await run_in_threadpool(_borders, local, code)
     params = body.params.model_dump()
     try:
@@ -177,4 +176,4 @@ async def stain_analyze(body: StainBody, request: Request):
         )
         return await run_in_threadpool(_use_shared_base, res, local, code)
     except StainError as e:
-        raise HTTPException(422, str(e)) from e
+        raise LocalizedHTTPException(422, "stain_scan_failed", diagnostic=str(e)) from e
