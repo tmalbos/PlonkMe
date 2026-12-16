@@ -171,6 +171,14 @@ class Outline:
         idx[offs + m - 1] = end  # a run always ends on its true last vertex
         first = np.zeros(total, dtype=np.uint8)
         first[offs] = 1
+        # A shown segment stands for all the edges between two shown vertices. It is coast only if every one of them
+        # is, so a small gap is never thinned away when zoomed out.
+        seg = np.flatnonzero(first[1:] == 0)
+        bounds = np.empty(2 * len(seg), dtype=np.int64)
+        bounds[0::2], bounds[1::2] = idx[seg], idx[seg + 1]
+        tag = np.zeros(total, dtype=np.uint8)
+        if len(seg):
+            tag[seg] = np.minimum.reduceat(self.tag, bounds)[0::2]
         x = (self.x[idx] + 180) / 360
         y = _merc_y(self.y[idx])
         return b"".join(
@@ -179,7 +187,7 @@ class Outline:
                 x.astype("<f8").tobytes(),
                 y.astype("<f8").tobytes(),
                 idx.astype("<i4").tobytes(),
-                self.tag[idx].tobytes(),
+                tag.tobytes(),
                 first.tobytes(),
             )
         )

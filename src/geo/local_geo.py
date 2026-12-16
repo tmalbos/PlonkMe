@@ -136,10 +136,10 @@ class LocalGeo:
         self.biomes = None
         self.urban = None
         self.countries = None
-        self._admin: dict[str, gpd.GeoDataFrame | None] = {}
+        self._admin: dict[
+            str, tuple[tuple | None, gpd.GeoDataFrame | None]
+        ] = {}  # code -> (file stamp, rows)
         self._bounds: dict[tuple[str, str], tuple | None] = {}
-        self._borders: dict[str, object | None] = {}
-        self._coast: dict[str, object | None] = {}
         self._water: dict[str, gpd.GeoDataFrame | None] = {}
         self._other: dict[str, LocalGeo] = {}
         self._lock = threading.Lock()
@@ -169,31 +169,23 @@ class LocalGeo:
         sel = self.countries[self.countries["code"] == code]
         return sel.geometry.iat[0] if len(sel) else None
 
+    @staticmethod
+    def _first_geometry(path: Path):
+        """The geometry of the single row of a file, or None when the file or the geometry isn't there. Read every time."""
+        if not path.exists():
+            return None
+        col = gpd.read_parquet(path).geometry
+        return (
+            col.iat[0] if len(col) and col.iat[0] is not None and not col.iat[0].is_empty else None
+        )
+
     def borders(self, code: str):
-        """First-level division borders as lines at this resolution (cached), or None when there are none."""
-        with self._lock:
-            if code not in self._borders:
-                path = self.dir / "borders" / f"{code}.parquet"
-                geom = None
-                if path.exists():
-                    col = gpd.read_parquet(path).geometry
-                    if len(col) and col.iat[0] is not None and not col.iat[0].is_empty:
-                        geom = col.iat[0]
-                self._borders[code] = geom
-            return self._borders[code]
+        """First-level division borders as lines at this resolution, or None when there are none."""
+        return self._first_geometry(self.dir / "borders" / f"{code}.parquet")
 
     def coast(self, code: str):
-        """The coastline as lines at this resolution (cached), or None when it isn't stored."""
-        with self._lock:
-            if code not in self._coast:
-                path = self.dir / "coast" / f"{code}.parquet"
-                geom = None
-                if path.exists():
-                    col = gpd.read_parquet(path).geometry
-                    if len(col) and col.iat[0] is not None and not col.iat[0].is_empty:
-                        geom = col.iat[0]
-                self._coast[code] = geom
-            return self._coast[code]
+        """The coastline as lines at this resolution, or None when it isn't stored."""
+        return self._first_geometry(self.dir / "coast" / f"{code}.parquet")
 
     def coastline_kind(self, code: str) -> str | None:
         """ "island", "landlocked" or None, as listed in data/geo/coastline.txt (read on every call: it is tiny)."""
@@ -218,16 +210,21 @@ class LocalGeo:
             return self._water[name]
 
     def _admin_layer(self, code: str):
+        """The admin rows of a country. Kept in memory because every point lookup uses them, but read again as soon as
+        the file changes (a regenerated layer shows up without restarting the server).
+        """
+        path = self.dir / "admin" / f"{code}.parquet"
+        stamp = (path.stat().st_mtime_ns, path.stat().st_size) if path.exists() else None
         with self._lock:
-            if code not in self._admin:
-                path = self.dir / "admin" / f"{code}.parquet"
-                if path.exists():
+            hit = self._admin.get(code)
+            if hit is None or hit[0] != stamp:
+                gdf = None
+                if stamp is not None:
                     gdf = _with_names(gpd.read_parquet(path))
                     _ = gdf.sindex
-                    self._admin[code] = gdf
-                else:
-                    self._admin[code] = None
-            return self._admin[code]
+                hit = self._admin[code] = (stamp, gdf)
+                self._bounds = {k: v for k, v in self._bounds.items() if k[0] != code}
+            return hit[1]
 
     def _locate_admin(self, point: Point) -> dict | None:
         """State / subregion / city from local files, or None if this point isn't covered."""

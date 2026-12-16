@@ -178,12 +178,12 @@ export default function CoastTagger() {
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
         ctx.globalAlpha = 0.95;
-        ctx.lineWidth = 2 * px;
-        ctx.strokeStyle = "#ffb454";
-        ctx.stroke(d.pu);
         ctx.lineWidth = 3 * px;
         ctx.strokeStyle = "#7fd4ff";
         ctx.stroke(d.pt);
+        ctx.lineWidth = 4 * px; // land on top and a bit thicker, so even a one-pixel gap in the coast shows
+        ctx.strokeStyle = "#ffb454";
+        ctx.stroke(d.pu);
         if (d.pn && d.gap * S >= DOTS_GAP_PX) { // nodes as dots only when they are apart enough to tell them from the line
           ctx.globalAlpha = 0.9;
           ctx.lineWidth = 5 * px;
