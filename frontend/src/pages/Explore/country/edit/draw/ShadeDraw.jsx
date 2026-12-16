@@ -6,7 +6,7 @@ import { bboxOf, shadeFactor, shapes } from "../../map/geoDraw.js";
 import { MAX_SHADE } from "../../../../../lib/meta.js";
 import { discardStaged } from "../imageTools.js";
 import { markKnown, newGid, sendItems, swallowContextMenu, wire } from "./drawItems.js";
-import { SPOT_MID, SPOT_STEPS, isInside, readPoint, routeItem, spotItem, spotWidth } from "./spots.js";
+import { SPOT_MID, SPOT_STEPS, fileItem, isInside, readPoint, routeItem, spotItem, spotWidth, thinOf } from "./spots.js";
 import PaintedLayer, { Units } from "./PaintedLayer.jsx";
 import { setDrawBusy } from "./drawBusy.js";
 import { TileBackdrop, TilesIcon, WarpedBackdrop } from "./drawTiles.jsx";
@@ -119,6 +119,8 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
         });
         const loaded = [...byShade].sort((a, b) => a[0] - b[0])
           .map(([slot, coordinates]) => ({ op: "shape", slot, gid: newGid(), geometry: { type: "MultiPolygon", coordinates } }));
+        const thin = thinOf(g.geometries); // lines / points: all of them are ONE path of the middle size
+        if (thin) loaded.push(fileItem({ id: newGid(), gid: newGid(), ...thin }, SPOT_MID, 0));
         if (!hadUpload.current) pristine.current = loaded;
         setItems(loaded);
       })
@@ -138,6 +140,8 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
     });
     const loaded = [...byShade].sort((a, b) => a[0] - b[0])
       .map(([slot, coordinates]) => ({ op: "shape", slot, gid: newGid(), geometry: { type: "MultiPolygon", coordinates } }));
+    const thin = thinOf(startWith.geometries); // lines / points: all of them are ONE path of the middle size
+    if (thin) loaded.push(fileItem({ id: newGid(), gid: newGid(), ...thin }, SPOT_MID, 0));
     pristine.current = loaded; // it is already the staged region: nothing to send until it is edited
     setItems(loaded);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -374,7 +378,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
     setEnds([]);
   };
   // Points and paths share one list: each has its own size on the ground (see spots.js).
-  const entries = items.filter((it) => it.spot || it.route).map((it) => ({ ...(it.spot ?? it.route), kind: it.spot ? "spot" : "route", points: it.points }));
+  const entries = items.filter((it) => it.spot || it.route).map((it) => ({ ...(it.spot ?? it.route), kind: it.spot ? "spot" : "route", points: it.points ?? it.box }));
   const cur = entries.find((e) => e.id === spotSel) ?? entries[0];
   const label = (e) => t(e.kind === "spot" ? "country.edit.draw.spot" : "country.edit.draw.path", { n: entries.filter((x) => x.kind === e.kind).findIndex((x) => x.id === e.id) + 1 });
 

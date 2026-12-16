@@ -8,10 +8,14 @@ const MARGIN = 50;
 // Strokes keep their lon/lat points, so they follow a change of projection.
 const PATHS = new WeakMap(); // fwd -> item -> path
 const line = (pts) => `M${(pts.length === 1 ? [pts[0], pts[0]] : pts).map((p) => `${p[0].toFixed(3)} ${p[1].toFixed(3)}`).join("L")}`;
+const dots = (pts) => pts.map(([x, y]) => `M${x.toFixed(3)} ${y.toFixed(3)}L${x.toFixed(3)} ${y.toFixed(3)}`).join("");
 const pathOf = (it, fwd) => {
   let seen = PATHS.get(fwd);
   if (!seen) { seen = new WeakMap(); PATHS.set(fwd, seen); }
-  if (!seen.has(it)) seen.set(it, it.points?.length ? line(it.points.map(fwd)) : shapes(it.geometry, fwd, 3).polys);
+  if (!seen.has(it)) {
+    const s = !it.points?.length && it.w != null ? shapes(it.geometry, fwd, 3) : null; // a stroke that carries a whole file
+    seen.set(it, it.points?.length ? line(it.points.map(fwd)) : s ? s.lines + dots(s.pts) : shapes(it.geometry, fwd, 3).polys);
+  }
   return seen.get(it);
 };
 
@@ -29,7 +33,7 @@ export default memo(function PaintedLayer({ items, fwd, perLat, H, land, fillOf 
   const clip = `${uid}-clip`;
   const defs = [];
   let nodes = [];
-  const widthOf = (it) => it.width * perLat(it.points[0]); // a brush is a size on the ground: its width follows the projection
+  const widthOf = (it) => it.width * perLat(it.points?.[0] ?? it.at); // a brush is a size on the ground: its width follows the projection
   items.forEach((it, i) => {
     const d = pathOf(it, fwd);
     if (!d) return;

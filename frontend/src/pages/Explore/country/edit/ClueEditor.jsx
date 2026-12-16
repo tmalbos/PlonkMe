@@ -14,7 +14,6 @@ import { useCountries } from "../countries.js";
 import { useDrawBusy, useDrawPending } from "./draw/drawBusy.js";
 import { URL_OK, fileUrl } from "../url.js";
 import { discardStaged } from "./imageTools.js";
-import { SPOT_MID, SPOT_STEPS } from "./draw/spots.js";
 import { NOTE_TYPES } from "../../../../lib/meta.js";
 import { REL_LABEL, sameRel } from "../relations.js";
 import { DEFAULT_LOCATION, GENERAL_TAGS, LOCATION_TAGS } from "../../../../lib/meta.js";
@@ -84,7 +83,6 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   const [view, setView] = useState(clue?.view ?? null); // drawn areas: the zoom / pan the card opens on (null = the whole country)
   const [overlays, setOverlays] = useState(clue?.overlays ?? {}); // phone number map clues: category name -> overlays
   const [projection, setProjection] = useState(clue?.projection ?? "flat"); // the country's rule from Settings (not editable per clue)
-  const [geoSize, setGeoSize] = useState(clue?.geo_size ?? SPOT_MID); // imported lines / points: one size for the whole file (slider position)
   const [img, setImg] = useState({ has: !!clue?.image, sig: ":0" }); // reported by ClueImage
   const { media, setMedia, area, mediaErr, mediaBusy, incoming, imageGone, noRegion,
     takeMedia, takeArea, takeDrawn, removeMedia, stageInput, mm, setMm, storedMedia, storedArea } = useMediaStage({ cc, clue, prefill });
@@ -111,9 +109,6 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   const importRegion = !clue && prefill?.scope === "reg" && !!prefill?.mediaText && !noRegion && tab !== "draw" && (!mainKind || isImage); // import: the region slot is there from the start, not after the photo loads
   const showArea = scope === "reg" && (isImage || importRegion); // a photo needs a region; an SVG/CSV/geometry is its own
   const drawing = scope === "reg" && tab === "draw";
-  const regionOf = showArea ? area : media; // the slot that holds the region
-  const thinKind = !drawing && regionOf.kind === "geometry" ? regionOf.upload?.kind ?? geoKindOf(clue) : null;
-  const sized = scope === "reg" && (thinKind === "lines" || thinKind === "points"); // a file of lines / points has a size of its own
   const phoneOverlays = drawing && !isImage && general === "Phone Numbers"; // each category can list overlays (phone number map clues)
   // Import: the size the incoming picture will have, so its box has the final height before it has downloaded.
   const streetView = prefill?.mediaText ? [16, 9] : null;
@@ -146,7 +141,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
 
   // Only ratings set by hand count as "changes": the automatic ones alone shouldn't make a fresh form look dirty.
   const snapshot = () => JSON.stringify([scope, info, general, location, RATINGS.map(([k]) => (manual[k] ? rating[k] : null)), blur, maxH, showNames, prefixColors,
-    view, overlays, img.sig, source, relations, notes, mainKind, media.upload?.token ?? "", area.kind, area.upload?.token ?? "", drawPending, sized ? geoSize : null]);
+    view, overlays, img.sig, source, relations, notes, mainKind, media.upload?.token ?? "", area.kind, area.upload?.token ?? "", drawPending]);
   const initial = useRef(snapshot());
   const dirty = snapshot() !== initial.current;
   const requestClose = () => (dirty ? setConfirm(true) : onClose());
@@ -252,7 +247,6 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
       prefix_colors: namedAreas && prefixColors,
       overlays: phoneOverlays ? overlays : {},
       view: scope === "reg" ? view : null, // ...and its lock
-      geo_size: sized ? geoSize : null,
       frequency: manual.frequency ? num(rating.frequency) : null,
       ease: manual.ease ? num(rating.ease) : null,
       reliability: manual.reliability ? num(rating.reliability) : null,
@@ -321,10 +315,10 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   // What the media box shows when it is not a picture. A stored CSV / geometry is drawn on its country.
   const mediaPreview = media.kind && media.kind !== "image"
     ? media.upload
-      ? <Preview kind={media.kind} v={media.upload} cc={cc} showNames={showNames} projection={projection} size={sized ? geoSize : undefined} />
+      ? <Preview kind={media.kind} v={media.upload} cc={cc} showNames={showNames} projection={projection} />
       : media.kind === "svg"
         ? <img className="ed-media-img" src={fileUrl(cc, clue?.svg, clue?.rev)} alt="" />
-        : clue ? <div className="clue-full"><ClueMap cc={cc} clue={{ ...clue, show_names: showNames, projection, ...(sized ? { geo_size: geoSize, overlay: undefined } : {}) }} /></div> : undefined
+        : clue ? <div className="clue-full"><ClueMap cc={cc} clue={{ ...clue, show_names: showNames, projection }} /></div> : undefined
     : undefined;
 
   // The region a stored photo already has. It is drawn on the photo (AreaPicker), so the slot only names it.
@@ -369,8 +363,6 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
           {mediaErr && <p className="err">{mediaErr}</p>}
           {/* A mapmaking export has no region of its own until a tag is picked; that tag becomes the clue's geometry. */}
           {mm && <MapmakingPicker key={mm.token} cc={cc} mm={mm} stage={stageInput} onPick={takeDrawn} onClose={() => setMm(null)} />}
-          {sized && <label className="chk-row">{t("country.edit.draw.spotSize")}
-            <input type="range" min="0" max={SPOT_STEPS} value={geoSize} aria-label={t("country.edit.draw.spotSize")} title={t("country.edit.draw.spotSize")} onChange={(e) => setGeoSize(Number(e.target.value))} /></label>}
           {namedAreas && <div className="chk-line">
             <label className="chk-row"><input type="checkbox" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} />
               {t("country.edit.editor.showCategories")}</label>
@@ -381,7 +373,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
           {/* A photo can't say which region it is: the region is mandatory in that case. It is drawn on the photo above. */}
           {showArea && <AreaPicker cc={cc} value={area.upload} current={areaCurrent} onChange={takeArea} stage={stageInput}
             initialPicture={prefill?.areaFile} overlayEl={ovEl} clue={clue} loading={!!prefill?.pending} reserve={prefill?.aspect ?? (importRegion ? [16, 9] : undefined)} view={view} onView={setView} projection={projection}
-            size={sized ? geoSize : undefined} spots={prefill?.spots} onNormal={prefill?.onNormal} />}
+            spots={prefill?.spots} onNormal={prefill?.onNormal} />}
           <RelationChips relations={relations} others={others} nameOf={nameOf} onRemove={removeRelation} onOpen={() => setPicking(true)} />
         </div>
         <div className="clue-body ed-body">

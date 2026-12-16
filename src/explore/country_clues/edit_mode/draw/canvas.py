@@ -14,7 +14,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from src.explore.country_clues.edit_mode.uploads.csvs import _lab, level_columns
-from src.explore.country_clues.edit_mode.uploads.geospatial_files import dissolve
+from src.explore.country_clues.edit_mode.uploads.geospatial_files import dissolve, widen
 from src.explore.country_clues.regional_stain_areas import _outline
 
 # Hand-picked, the app's coral / sea / sand / green accents softened to sit on the dark UI. After these, each new color
@@ -516,10 +516,16 @@ def _apply(canvas: _Canvas, local, cc: str, it: Item) -> None:
             return
         geom = units[it.id][1]
     else:
-        pts = [p for p in it.points if len(p) >= 2]
-        if not pts:
-            return
-        stroke = _stroke(pts, it.width)
+        if it.op == "stroke" and (it.geometry or it.gid):
+            # An imported file of lines / points: all of it is ONE stroke, as wide as `width`.
+            stroke = widen(_shape_geom(it), max(it.width, 1e-6) / 2)
+            if stroke is None:
+                return
+        else:
+            pts = [p for p in it.points if len(p) >= 2]
+            if not pts:
+                return
+            stroke = _stroke(pts, it.width)
         if it.op == "erase":
             geom = (
                 stroke  # erasing is never clipped: painted parts can sit slightly outside the land

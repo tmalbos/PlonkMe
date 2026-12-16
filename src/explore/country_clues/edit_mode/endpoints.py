@@ -66,7 +66,7 @@ from src.explore.country_clues.edit_mode.draw.canvas import (
 from src.explore.country_clues.edit_mode.draw.tools import _build, _payload_json
 from src.explore.country_clues.edit_mode.uploads.csvs import _process_csv, _process_csv_areas
 from src.explore.country_clues.edit_mode.uploads.geospatial_files import (
-    SIZE_STEPS,
+    DEFAULT_SPOT_WIDTH,
     _process_geo,
     _shades_of,
     _to_geojson,
@@ -196,6 +196,30 @@ def discard_staged(token: str):
 # ── clues ──────────────────────────────────────────────────────────────────
 
 
+def _lines_to_polygons(
+    request: Request, cc: str, files: dict[str, str], staged: dict[str, Path]
+) -> None:
+    """A staged file of lines / points is saved as polygons: all of it is widened as one, to the middle size of the
+    draw tool's points and paths, by the draw tool's own build. `files` = kind -> token, `staged` = kind -> path.
+    """
+    for kind in ("lines", "points"):
+        if kind not in staged:
+            continue
+        geoms = gpd.read_parquet(staged[kind]).geometry.to_numpy()
+        stroke = Item(
+            op="stroke",
+            name="s0",
+            width=DEFAULT_SPOT_WIDTH,
+            geometry=json.loads(shapely.to_geojson(shapely.GeometryCollection(list(geoms)))),
+        )
+        upload = _build(_local(request), cc, [stroke], STAGING, False, True)["upload"]
+        if not upload:
+            raise HTTPException(422, f"The {kind} of the file are outside the country")
+        _discard(files[kind])
+        del staged[kind]
+        staged["polygons"] = _staged_path(upload["token"], "polygons")
+
+
 class RelationIn(BaseModel):
     type: Literal[*REL_TYPES]
     cc: str
@@ -238,9 +262,6 @@ class ClueBody(BaseModel):
     prefix_colors: bool = (
         False  # drawn regional clue: colour the areas by the start of their names (area codes...)
     )
-    geo_size: int | None = Field(
-        None, ge=0, le=SIZE_STEPS
-    )  # imported lines / points: one size for the whole file (slider position, see geospatial_files.size_radius)
     source: str = ""  # link to where the information came from (optional)
     relations: list[
         RelationIn
@@ -375,6 +396,7 @@ def add_clue(cc: str, body: ClueBody, request: Request):
     deck = deck_store.use(body.deck)
     with _LOCK:
         staged = {k: _staged_path(t, k) for k, t in body.files.items()}
+        _lines_to_polygons(request, cc, body.files, staged)
         if "polygons" in staged:
             _restandardize(staged["polygons"])
         folder.mkdir(parents=True, exist_ok=True)
@@ -408,7 +430,6 @@ def add_clue(cc: str, body: ClueBody, request: Request):
                 "show_names": None if body.show_names else False,
                 "view": body.view.model_dump() if body.view and body.scope == "reg" else None,
                 "prefix_colors": True if body.prefix_colors and body.scope == "reg" else None,
-                "geo_size": body.geo_size,
                 **names,
             }
             entry = {k: v for k, v in entry.items() if v is not None}
@@ -418,15 +439,9 @@ def add_clue(cc: str, body: ClueBody, request: Request):
             if overlays:
                 entry["overlays"] = overlays
             geo_kind = next((k for k in GEOM_KINDS if k in names), None)
-            if geo_kind not in {"lines", "points"}:
-                entry.pop("geo_size", None)
             if body.scope == "reg" and geo_kind:
                 svg = _render_overlay(
-                    cc,
-                    folder / names[geo_kind],
-                    get_ctx(request).local_geo,
-                    projection_for(cc),
-                    entry.get("geo_size"),
+                    cc, folder / names[geo_kind], get_ctx(request).local_geo, projection_for(cc)
                 )
                 if svg:
                     entry["overlay"] = _overlay_name(names[geo_kind])
@@ -580,6 +595,7 @@ def update_clue(cc: str, clue_id: str, body: ClueBody, request: Request):
         prefix = f"{body.scope}_{''.join(general.split()).lower()}_"
         num = _next_num(folder, body.scope, general)  # one number for every new file of this clue
         staged = {k: _staged_path(t, k) for k, t in body.files.items()}
+        _lines_to_polygons(request, cc, body.files, staged)
         replaced = set(staged) | set(body.remove)
         if replaced & set(GEOM_KINDS):
             replaced |= set(GEOM_KINDS)
@@ -657,7 +673,6 @@ def update_clue(cc: str, clue_id: str, body: ClueBody, request: Request):
                 "show_names": None if body.show_names else False,
                 "view": body.view.model_dump() if body.view and body.scope == "reg" else None,
                 "prefix_colors": True if body.prefix_colors and body.scope == "reg" else None,
-                "geo_size": body.geo_size,
                 **kept,
                 **names,
             }
@@ -668,11 +683,8 @@ def update_clue(cc: str, clue_id: str, body: ClueBody, request: Request):
             if overlays:
                 entry["overlays"] = overlays
             geo_kind = next((k for k in GEOM_KINDS if entry.get(k)), None)
-            if geo_kind not in {"lines", "points"}:
-                entry.pop("geo_size", None)
             redraw = bool(geo_kind) and (
                 geo_kind in names
-                or entry.get("geo_size") != old.get("geo_size")
                 or not (
                     _has_colors(folder / entry[geo_kind])
                     or (old.get("overlay") and (folder / old["overlay"]).is_file())
@@ -683,13 +695,7 @@ def update_clue(cc: str, clue_id: str, body: ClueBody, request: Request):
             if entry["scope"] == "reg" and redraw:
                 # A geometry file that is being overwritten is still the staged one at this point.
                 geo_file = overwrite.get(geo_kind, folder / entry[geo_kind])
-                svg = _render_overlay(
-                    cc,
-                    geo_file,
-                    get_ctx(request).local_geo,
-                    projection_for(cc),
-                    entry.get("geo_size"),
-                )
+                svg = _render_overlay(cc, geo_file, get_ctx(request).local_geo, projection_for(cc))
                 if svg:
                     entry["overlay"] = _overlay_name(entry[geo_kind])
                     _write_overlay(folder, entry["overlay"], svg)

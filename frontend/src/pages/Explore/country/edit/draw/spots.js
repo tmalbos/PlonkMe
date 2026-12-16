@@ -35,6 +35,35 @@ export const routeItem = (route, v, slot) => ({
   route: { id: route.id, v },
 });
 
+const THIN = new Set(["Point", "MultiPoint", "LineString", "MultiLineString"]);
+const coordsOf = (g) => (g.type === "Point" ? [g.coordinates] : g.type === "MultiPoint" || g.type === "LineString" ? g.coordinates : g.coordinates.flat());
+
+/** The lines and points of a GeoJSON file's geometries as one `{ geometry, at, box }` (`at` = its first coordinate, `box` = the four
+ *  corners around all of it); null when it has none. */
+export function thinOf(geometries) {
+  const thin = geometries.filter((g) => THIN.has(g.type));
+  if (!thin.length) return null;
+  const all = thin.flatMap(coordsOf);
+  const xs = all.map((c) => c[0]);
+  const ys = all.map((c) => c[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return { geometry: { type: "GeometryCollection", geometries: thin }, at: all[0], box: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] };
+}
+
+/** A draw item for an imported file of lines / points `{ id, gid, geometry, at, box }`: all of it is ONE path, at slider position `v`.
+ *  The geometry travels once (see wire in drawItems.js); the server widens every line and point by `width`. */
+export const fileItem = (file, v, slot) => ({
+  op: "stroke",
+  slot,
+  width: spotWidth(v),
+  gid: file.gid,
+  geometry: file.geometry,
+  at: file.at,
+  box: file.box,
+  w: 0,
+  route: { id: file.id, v },
+});
+
 const inRing = (ring, x, y) => {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
