@@ -82,17 +82,37 @@ def national_step(guide: dict) -> dict:
     return first
 
 
+# A bold pair, matched from its opening ** so a closing one is never taken for the start of the next.
+BOLD_RE = re.compile(r"\*\*((?:(?!\*\*)[^\n])+)\*\*")
+# Links and URLs (kept as they are), or an _italic_ phrase.
+ITALIC_RE = re.compile(
+    r"(\]\([^)\s]*\)|https?://[^\s)]+)"
+    r"|(?<![\w\\])_(?!_)([^_\n]+)(?:(?<=\s)_(?!_)|(?<!\s)_(?!\w))"
+)
+
+
+def _wrap(inner: str, mark: str) -> str:
+    """`inner` between two `mark`s, with its outer spaces moved outside of them."""
+    core = inner.strip()
+    if not core:
+        return inner
+    before = " " if inner[0].isspace() else ""
+    after = " " if inner[-1].isspace() else ""
+    return f"{before}{mark}{core}{mark}{after}"
+
+
 def clean_text(paragraphs: list[str]) -> str:
     """Join Plonkit's paragraphs with blank lines and repair its markdown quirks."""
     out: list[str] = []
     for raw in paragraphs:
         text = raw.strip().replace("\u00a0", " ")
-        text = SPACES_RE.sub(" ", text)
         # Relative guide links (e.g. an infographic) stay usable in the clue card.
         text = re.sub(r"\]\((/(?!/)[^\s)]+)\)", rf"]({BASE}\1)", text)
-        # Plonkit sometimes leaves a space before the closing ** ("**Town signs **are").
-        text = re.sub(r"\*\*([^*\n]+?)\s+\*\*(?=\w)", r"**\1** ", text)
-        text = re.sub(r"\*\*([^*\n]+?)\s+\*\*", r"**\1**", text)
+        # Plonkit sometimes leaves a space inside the markers ("**Town signs **are").
+        text = BOLD_RE.sub(lambda m: _wrap(m[1], "**"), text)
+        # The app writes italics as *text*, Plonkit as _text_.
+        text = ITALIC_RE.sub(lambda m: m[1] or _wrap(m[2], "*"), text)
+        text = SPACES_RE.sub(" ", text).strip()
         if text:
             out.append(text)
     return "\n\n".join(out)

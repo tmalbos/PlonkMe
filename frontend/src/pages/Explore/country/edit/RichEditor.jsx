@@ -4,7 +4,7 @@ import "./rich-editor.css";
 // Same syntax RichText (richText.jsx) renders: **bold**  *italic*  __underline__  [text](https://url).
 // The stored value stays that string. Bold / italic / underline are shown formatted while editing;
 // links (and bare URLs) are the one exception and stay as typed.
-const TOKEN = /\*\*(.+?)\*\*|__(.+?)__|\*(.+?)\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)])/g;
+const TOKEN = /\*\*(.+?)\*\*(?!\*)|__(.+?)__|\*(.+?)\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)])/g;
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 

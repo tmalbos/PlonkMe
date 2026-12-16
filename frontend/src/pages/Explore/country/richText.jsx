@@ -1,5 +1,5 @@
 // **bold**  *italic*  __underline__  [text](https://url)  and bare http(s) URLs. Line breaks are kept by CSS.
-const TOKEN = /\*\*(.+?)\*\*|__(.+?)__|\*(.+?)\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)])/g;
+const TOKEN = /\*\*(.+?)\*\*(?!\*)|__(.+?)__|\*(.+?)\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]*[^\s<.,;:!?)])/g;
 
 const link = (key, href, children) =>
   <a key={key} href={href} target="_blank" rel="noopener noreferrer">{children}</a>;

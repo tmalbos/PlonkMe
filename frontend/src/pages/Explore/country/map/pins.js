@@ -34,8 +34,11 @@ export const polyArea = (g, project) => {
   if (g.type === "GeometryCollection") return g.geometries.reduce((s, x) => s + polyArea(x, project), 0);
   return 0;
 };
+// One stain area: a polygon, or the islets one was cut into (`grouped`, see partsOf in stain.js).
+const isArea = (g) => g?.type === "Polygon" || !!g?.grouped;
+const outerPoints = (g) => (g.type === "MultiPolygon" ? g.coordinates.flatMap((c) => c[0]) : g.coordinates[0]);
 export const centre = (g, project) => {
-  const p = g.coordinates[0].map(project);
+  const p = outerPoints(g).map(project);
   const xs = p.map((c) => c[0]);
   const ys = p.map((c) => c[1]);
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
@@ -47,19 +50,19 @@ const sizeOf = (g, project) => {
   if (!by.has(g)) by.set(g, polyArea(g, project));
   return by.get(g);
 };
-export const isSmall = (g, total, project) => g?.type === "Polygon" && total > 0 && sizeOf(g, project) / total <= MAX_PIN_SHARE;
+export const isSmall = (g, total, project) => isArea(g) && total > 0 && sizeOf(g, project) / total <= MAX_PIN_SHARE;
 
 // A small polygon within NEAR_UNITS of a bigger one is drawn as a normal shape, not a pin.
 // Distance = gap between bounding boxes. `small` = indices of the small polygons in `geoms`; returns the ones that stay pins.
 export const boxOf = (g, project) => {
-  const p = g.coordinates[0].map(project);
+  const p = outerPoints(g).map(project);
   const xs = p.map((c) => c[0]);
   const ys = p.map((c) => c[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 };
 export function aloneSmall(geoms, small, project) {
   const gone = new Set(small);
-  const bigger = geoms.map((g, i) => (gone.has(i) || g?.type !== "Polygon" ? null : boxOf(g, project))).filter(Boolean);
+  const bigger = geoms.map((g, i) => (gone.has(i) || !isArea(g) ? null : boxOf(g, project))).filter(Boolean);
   if (!bigger.length) return small;
   return small.filter((i) => {
     const a = boxOf(geoms[i], project);

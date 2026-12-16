@@ -37,18 +37,21 @@ export const withShades = (feats) => {
 // The stains of a stain-tool result (everything but the base map): one feature per colour.
 export const stainsOf = (res) => (res?.geojson?.features ?? []).filter((f) => !f.properties?.base);
 
-// Every single polygon of every stain, as its own switchable part. A stain (colour) with several polygons
-// becomes several parts: `id` is unique per polygon, `tag` is the colour it belongs to (it decides the shade).
+// Every single area of every stain, as its own switchable part. A stain (colour) with several areas
+// becomes several parts: `id` is unique per area, `tag` is the colour it belongs to (it decides the shade).
+// An area cut into islands by the coast stays one part: `groups` says how many polygons each area has.
 export const partsOf = (res) => stainsOf(res).flatMap((f) => {
   const g = f.geometry;
   const polys = g?.type === "MultiPolygon" ? g.coordinates : g?.type === "Polygon" ? [g.coordinates] : [];
   const tag = f.properties.tag;
-  return polys.map((coords, i) => ({
+  let at = 0;
+  const areas = (f.properties.groups ?? polys.map(() => 1)).map((n) => polys.slice(at, (at += n)));
+  return areas.map((area, i) => ({
     id: `${tag}#${i + 1}`,
     tag,
     hex: f.properties.hex ?? f.properties.color,
-    label: polys.length > 1 ? `${tag} · part ${i + 1} of ${polys.length}` : tag,
-    geometry: { type: "Polygon", coordinates: coords },
+    label: areas.length > 1 ? `${tag} · part ${i + 1} of ${areas.length}` : tag,
+    geometry: area.length > 1 ? { type: "MultiPolygon", coordinates: area, grouped: true } : { type: "Polygon", coordinates: area[0] },
   }));
 });
 

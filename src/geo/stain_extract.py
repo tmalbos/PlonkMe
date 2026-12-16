@@ -63,7 +63,7 @@ outline and first-level borders are known:
                    exact same boundary. No per-stain growing: the only changes are an optional
                    gap-free simplification (sub-pixel tolerance) when the polygons form a valid
                    coverage, and a final small boundary smoothing that only rounds the pixel steps.
-                   Then lon/lat, clipped to the outline.
+                   Then lon/lat, clipped to the outline (part by part, see _clip_to_land).
 
 The registration is a 2x3 affine in the projected plane: px = A @ (u, v) + t. A is a full 2x2 matrix
 (it may rotate / shear), so every consumer uses A and t, never separate scale factors.
@@ -192,7 +192,9 @@ FRAGMENT_SHARE = 0.5  # a stain with more than this share of its pixels in small
 SPECK_REASSIGN_PX = (
     200  # a small piece of a stain joins the closest non-small stain at most this far away (px)
 )
-CLIP_PX = 3  # the stains may reach this many px past the app's own country outline
+CLIP_PX = (
+    3  # work px: the stains are grown this far past the fitted outline so they reach the real coast
+)
 BORDER_INSET_PX = 4  # work px: grey pixels this close to the country outline are not inner borders
 PART_SEEN_MIN = 0.5  # a part of the country (an island...) is in the picture when more than this share of it is exactly a map colour
 BORDER_WHITE_MIN = 235  # a grey this bright (brightest channel) is paper / white, not a border
@@ -1306,6 +1308,8 @@ def register(sub: np.ndarray, outline, borders, projection: str, hint=None) -> d
             else affine_transform(shapely.transform(extra_outline, best["fwd"]), m)
         ),
         "clip_outline": clip_outline,
+        "land": (land := _polygon_parts(clip_outline)),
+        "land_tree": shapely.STRtree(land),
         "fit_outline": fit_outline,
         "dt": dt,
     }
@@ -1980,6 +1984,45 @@ def _smooth_shared(geoms: list, sigma: float) -> list:
     return out
 
 
+# ── clipping to the country ────────────────────────────────────────────────
+
+
+def _polygon_parts(geoms) -> np.ndarray:
+    """Every single polygon inside a geometry (or an array of them), as a flat array."""
+    parts = np.atleast_1d(np.asarray(geoms, dtype=object))
+    while len(parts) and (shapely.get_type_id(parts) > 3).any():  # multi geometries and collections
+        parts = shapely.get_parts(parts)
+    return parts[(shapely.get_type_id(parts) == 3) & ~shapely.is_empty(parts)]
+
+
+def _clip_to_land(geom, land: np.ndarray, tree: shapely.STRtree):
+    """`geom` cut to the country, island by island: a part it doesn't touch is skipped, a part it covers whole
+    is taken as it is, and only the coasts it really crosses are computed (against the piece of `geom` around
+    them). The parts of a country don't overlap, so the results need no union.
+    """
+    shapely.prepare(geom)
+    cut = land[np.sort(tree.query(geom, predicate="intersects"))]
+    for i in np.flatnonzero(~shapely.covers(geom, cut)):
+        x0, y0, x1, y1 = cut[i].bounds
+        near = shapely.clip_by_rect(geom, x0 - 0.01, y0 - 0.01, x1 + 0.01, y1 + 0.01)
+        if not shapely.is_valid(near):
+            near = shapely.make_valid(near)
+        cut[i] = shapely.intersection(near, cut[i])
+    return shapely.multipolygons(_polygon_parts(cut))
+
+
+def _group_by_piece(geom, pieces: np.ndarray):
+    """The polygons of the clipped `geom`, reordered so those cut from the same polygon of `pieces` (the stain
+    before the clip) sit together, and how many each of those groups has: the islands stay one area.
+    """
+    parts = _polygon_parts(geom)
+    owner = shapely.STRtree(pieces).query_nearest(
+        shapely.point_on_surface(parts), all_matches=False
+    )[1]
+    order = np.argsort(owner, kind="stable")
+    return shapely.multipolygons(parts[order]), np.unique(owner, return_counts=True)[1].tolist()
+
+
 # ── output helpers ─────────────────────────────────────────────────────────
 
 
@@ -2262,12 +2305,13 @@ def analyze(
         band,
     )
 
-    # the app's own country outline, a few px wider: the drawn coast and the fitted one never agree exactly
-    p0, p1 = to_lonlat(np.array([[wid / 2, hgt / 2], [wid / 2 + 1, hgt / 2]], float))
-    clip = reg["clip_outline"].buffer(rad(CLIP_PX) * float(np.hypot(*(p1 - p0))))
-
     # 4. polygons straight from the label map: disjoint pixels -> disjoint polygons
     counts = np.bincount(lab[lab >= 0], minlength=max(1, len(centers)))
+    # The drawn coast and the app's own one never agree exactly: every label grows a few px past the fitted
+    # outline, and the clip below then cuts it along the real coast.
+    grow = rad(CLIP_PX)
+    drawn = lab  # the areas as the picture draws them: what the user can switch off one by one
+    lab = _propagate(lab, _dilate(region, grow), grow)
     geoms, ids = [], []
     for i in np.argsort(-counts, kind="stable"):
         if counts[i] <= 0:
@@ -2286,7 +2330,7 @@ def analyze(
     for g, i in zip(geoms, ids, strict=True):
         ll = shapely.make_valid(shapely.transform(g, to_lonlat))
         is_base = i == 0  # label 0 is always the base map
-        ll = _poly_only(shapely.intersection(ll, clip))
+        ll = _clip_to_land(ll, reg["land"], reg["land_tree"])
         if ll.is_empty:
             continue
         try:
@@ -2294,9 +2338,12 @@ def analyze(
         except Exception:  # noqa: BLE001
             pass
         hx = _hex(centers[i])
+        groups = None
         if is_base:
             tag = "Base"
         else:
+            pieces = shapely.transform(_polygon_parts(_runs_geom(drawn == i)), to_lonlat)
+            ll, groups = _group_by_piece(ll, pieces)
             stain_n += 1
             tag = f"Stain {stain_n}"
         classes.append(
@@ -2310,6 +2357,7 @@ def analyze(
                     "color": hx,
                     "hex": hx,
                     "base": is_base,
+                    "groups": groups,
                 },
                 "geometry": json.loads(shapely.to_geojson(ll)),
             }
