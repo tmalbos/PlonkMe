@@ -1,4 +1,4 @@
-<div class="question" id="question-text">{{Pregunta}}</div>
+<div class="question" id="question-text">{{Question}}</div>
 <div class="phone-number" id="phone-number"></div>
 
 <!-- Hidden container where Anki renders the file as an <img> tag -->
@@ -92,6 +92,8 @@
               format += optionalPart[k];
               if (optionalPart[k] === '#') {
                 full += Math.floor(Math.random() * 10);
+              } else if (optionalPart[k] === '_') {
+                full += String.fromCharCode(65 + Math.floor(Math.random() * 26));
               }
             }
           }
@@ -318,7 +320,7 @@
       svg.removeAttribute('height');
 
       var maxW = 1440;
-      var maxH = 800;
+      var maxH = 810;
       var fitScale = Math.min(maxW / vbW, maxH / vbH);
 
       baseW = vbW * fitScale;

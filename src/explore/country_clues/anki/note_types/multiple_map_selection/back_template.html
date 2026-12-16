@@ -5,7 +5,7 @@
 <script>
 (function () {
 window.onMapReady = function (svg) {
-  var correct = "{{Respuestas}}".split('<br>')
+  var correct = "{{Answers}}".split('<br>')
     .map(function (s) { return s.trim(); })
     .filter(function (s) { return s.length > 0; });
   var selected = (window.selectedRegions || []).map(function (s) { return s.trim(); });
