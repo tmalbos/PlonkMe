@@ -239,6 +239,10 @@ edit:
     saving: Saving…
     paintColors: Paint the areas with different colors
     pickColor: Pick a color
+    overrideColor: Override color
+    colorWell: Color selection
+    colorHue: Hue
+    sampleColor: Pick a color from the screen
     colorsAria: Colors
     categoryNameAria: Category name
     shiftColor: Shift + scroll to change color

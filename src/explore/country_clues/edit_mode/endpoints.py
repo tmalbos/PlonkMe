@@ -11,7 +11,7 @@ import re
 import shutil
 import uuid
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import geopandas as gpd
 import pandas as pd
@@ -373,6 +373,8 @@ def _read_clue_geo(cc: str, path: Path, _mtime: int, _size: int) -> dict:
         named["heights"] = (
             pd.to_numeric(gdf["extra_max_height"], errors="coerce").fillna(0).astype(int).to_numpy()
         )
+    if named and "color_overridden" in gdf.columns:
+        named["color_overridden"] = gdf["color_overridden"].fillna(False).astype(bool).to_numpy()
     if named and "extra" in gdf.columns:
         folder = CLUES_DIR / cc
         known: dict[str, str] = {}
@@ -885,6 +887,9 @@ class BuildBody(BaseModel):
     items: list[Item]
     colored: bool = True  # False = every area keeps the pale land color
     shaded: bool = False
+    color_overrides: dict[int, Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]] = Field(
+        default_factory=dict
+    )
 
 
 class FillBody(BaseModel):
@@ -940,5 +945,13 @@ async def draw_fill(cc: str, body: FillBody, request: Request):
 @router.post("/clues/{cc}/draw/build")
 async def draw_build(cc: str, body: BuildBody, request: Request):
     return await run_in_threadpool(
-        _json, _build, _local(request), _cc(cc), body.items, STAGING, body.colored, body.shaded
+        _json,
+        _build,
+        _local(request),
+        _cc(cc),
+        body.items,
+        STAGING,
+        body.colored,
+        body.shaded,
+        body.color_overrides,
     )

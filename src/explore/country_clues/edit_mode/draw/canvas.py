@@ -98,7 +98,7 @@ def _neighbours(geoms: list) -> list[set[int]]:
     return nbrs
 
 
-def _distribute(geoms: list) -> list[str]:
+def _distribute(geoms: list, fixed: dict[int, str]) -> list[str]:
     """One color per geometry, chosen so touching areas get colors as far apart (Lab) as possible.
 
     Greedy (most neighbours first), then a few passes that re-pick each area's color against its final neighbours.
@@ -110,32 +110,33 @@ def _distribute(geoms: list) -> list[str]:
     nbrs = _neighbours(geoms)
     chosen = [-1] * n
     used = np.zeros(len(COLORS))
-    order = sorted(range(n), key=lambda k: (-len(nbrs[k]), k))
+    fixed_labs = {i: _lab(_rgb(c)) for i, c in fixed.items()}
+    order = sorted((i for i in range(n) if i not in fixed), key=lambda k: (-len(nbrs[k]), k))
     for _ in range(4):
         for i in order:
             if chosen[i] >= 0:
                 used[chosen[i]] -= 1
-            near = [chosen[j] for j in nbrs[i] if chosen[j] >= 0]
+            near = [fixed_labs[j] for j in nbrs[i] if j in fixed_labs]
+            near.extend(_COLORS_LAB[chosen[j]] for j in nbrs[i] if chosen[j] >= 0)
             if near:
-                dist = np.linalg.norm(
-                    _COLORS_LAB[:, None, :] - _COLORS_LAB[near][None], axis=2
-                ).min(1)
+                dist = np.linalg.norm(_COLORS_LAB[:, None, :] - np.array(near)[None], axis=2).min(1)
                 score = np.minimum(dist, MIN_DISTANCE)
             else:
                 score = np.zeros(len(COLORS))
             ok = np.flatnonzero(score >= score.max() - 1e-9)
             chosen[i] = int(ok[np.argmin(used[ok])])
             used[chosen[i]] += 1
-    return [COLORS[c] for c in chosen]
+    return [fixed[i] if i in fixed else COLORS[c] for i, c in enumerate(chosen)]
 
 
-def _clash(geoms: list, colors: list[str]) -> bool:
+def _clash(geoms: list, colors: list[str], fixed: dict[int, str]) -> bool:
     """True when two touching areas have colors closer than SIMILAR (Lab distance)."""
     labs = [_lab(_rgb(c)) for c in colors]
     near = _neighbours(geoms)
     return any(
         float(np.linalg.norm(labs[i] - labs[j])) < SIMILAR
         for i in range(len(geoms))
+        if i not in fixed
         for j in near[i]
     )
 
@@ -157,11 +158,13 @@ def restandardize(path) -> None:
     names = list(dict.fromkeys(keys))
     geoms = [dissolve(gdf.geometry[keys == n].to_numpy()) for n in names]
     have = [gdf["color"].astype(str)[keys == n].iloc[0] for n in names]
-    if not _clash(
-        geoms, have
-    ):  # touching areas already look different: keep the colors as they are
+    fixed = {}
+    if "color_overridden" in gdf.columns:
+        locked = set(keys[gdf["color_overridden"]])
+        fixed = {i: have[i] for i, name in enumerate(names) if name in locked}
+    if not _clash(geoms, have, fixed):
         return
-    colors = keys.map(dict(zip(names, _distribute(geoms), strict=True)))
+    colors = keys.map(dict(zip(names, _distribute(geoms, fixed), strict=True)))
     gdf["color"] = colors
     gdf.to_parquet(path, compression="zstd")
 

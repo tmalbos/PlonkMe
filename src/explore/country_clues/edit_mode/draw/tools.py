@@ -49,7 +49,13 @@ def _payload_json(local, cc: str, level: int) -> bytes:
 
 
 def _build(
-    local, cc: str, items: list[Item], staging: Path, colored: bool = True, shaded: bool = False
+    local,
+    cc: str,
+    items: list[Item],
+    staging: Path,
+    colored: bool = True,
+    shaded: bool = False,
+    color_overrides: dict[int, str] | None = None,
 ) -> dict:
     canvas = _canvas(local, cc, items)
     shapes, extras, looks, slots = canvas.shapes(), canvas.extras, canvas.looks, canvas.slots
@@ -61,8 +67,10 @@ def _build(
             geoms.append(g)
     if not names:
         return {"upload": None}
+    overrides = (color_overrides or {}) if colored and not shaded else {}
+    overridden = [slots[n] in overrides for n in names]
     if colored and not shaded:
-        colors = [COLORS[slots.get(n, 0) % len(COLORS)] for n in names]
+        colors = [overrides.get(slots[n], COLORS[slots[n] % len(COLORS)]) for n in names]
     else:
         colors = [PALE] * len(geoms)
     pictures = [extras.get(n, "") for n in names]
@@ -79,6 +87,8 @@ def _build(
             "extra_blur": blurs,
             "extra_max_height": heights,
         }
+        if any(overridden):
+            cols["color_overridden"] = overridden
         filename = "drawing.geojson"
     gdf = gpd.GeoDataFrame(cols, geometry=geoms, crs=4326)
     staging.mkdir(parents=True, exist_ok=True)
@@ -95,6 +105,8 @@ def _build(
             "extra_blurs": blurs,
             "extra_heights": heights,
         }
+        if any(overridden):
+            info["geojson"]["color_overridden"] = overridden
     (staging / f"{token}.meta.json").write_text(
         json.dumps({"name": filename, "stats": info.get("stats")}), encoding="utf-8"
     )

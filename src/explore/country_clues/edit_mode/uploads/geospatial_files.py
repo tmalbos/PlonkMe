@@ -110,6 +110,7 @@ def _to_geojson(
     blurs: np.ndarray | None = None,
     heights: np.ndarray | None = None,
     precision: float | None = PREVIEW_PRECISION,
+    color_overridden: np.ndarray | None = None,
 ) -> dict:
     """GeometryCollection for the browser. When `shades` (one per geometry) has anything above 0 it is sent
     along as `shades`, in the same order as `geometries`.
@@ -127,6 +128,8 @@ def _to_geojson(
             shades = shades[pick]
         if names is not None:
             names, colors = names[pick], colors[pick]
+        if color_overridden is not None:
+            color_overridden = color_overridden[pick]
         if extras is not None:
             extras = extras[pick]
         if blurs is not None:
@@ -143,6 +146,8 @@ def _to_geojson(
     if names is not None:
         out["names"] = [str(v) for v in names[keep]]
         out["colors"] = [str(v) for v in colors[keep]]
+    if color_overridden is not None:
+        out["color_overridden"] = [bool(v) for v in color_overridden[keep]]
     if blurs is not None:
         out["extra_blurs"] = [bool(v) for v in blurs[keep]]
         out["extra_heights"] = [int(v) for v in heights[keep]]
@@ -360,6 +365,10 @@ def _process_gdf(
     if (kind == "polygons" or named) and {"name", "color"} <= set(gdf.columns):
         cols["name"] = gdf["name"].astype(str).to_numpy()[rows]
         cols["color"] = gdf["color"].astype(str).to_numpy()[rows]
+        if "color_overridden" in gdf.columns:
+            cols["color_overridden"] = (
+                gdf["color_overridden"].fillna(False).astype(bool).to_numpy()[rows]
+            )
         if "extra" in gdf.columns:
             cols["extra"] = gdf["extra"].fillna("").astype(str).to_numpy()[rows]
         if {"extra_blur", "extra_max_height"} <= set(gdf.columns):

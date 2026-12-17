@@ -144,14 +144,25 @@ export const groupsOf = (g) => {
   if (!GROUPS.has(g)) {
     const by = new Map();
     const img = new Map();
+    const thinPts = new Map();
+    const thinLines = new Map();
     g.geometries.forEach((geom, i) => {
       const name = g.names?.[i];
       const extra = g.extras?.[i];
       const polys = geom.type === "Polygon" ? [geom.coordinates] : geom.type === "MultiPolygon" ? geom.coordinates : [];
+      const dots = geom.type === "Point" ? [geom.coordinates] : geom.type === "MultiPoint" ? geom.coordinates : [];
+      const lines = geom.type === "LineString" ? [geom.coordinates] : geom.type === "MultiLineString" ? geom.coordinates : [];
       if (name && polys.length) by.set(name, [...(by.get(name) ?? []), ...polys]);
+      if (name && dots.length) thinPts.set(name, [...(thinPts.get(name) ?? []), ...dots]);
+      if (name && lines.length) thinLines.set(name, [...(thinLines.get(name) ?? []), ...lines]);
       if (name && !img.has(name) && isImageExtra(extra)) img.set(name, extra);
     });
-    GROUPS.set(g, [...by].map(([name, coordinates]) => [name, { type: "MultiPolygon", coordinates }, img.get(name) ?? null]));
+    // Named points and lines are not polygons: the 4th item says which they are (lines never carry an image).
+    GROUPS.set(g, [
+      ...[...by].map(([name, coordinates]) => [name, { type: "MultiPolygon", coordinates }, img.get(name) ?? null]),
+      ...[...thinPts].map(([name, coordinates]) => [name, { type: "MultiPoint", coordinates }, img.get(name) ?? null, "points"]),
+      ...[...thinLines].map(([name, coordinates]) => [name, { type: "MultiLineString", coordinates }, null, "lines"]),
+    ]);
   }
   return GROUPS.get(g);
 };
@@ -182,6 +193,45 @@ function areaThumbSpot(geom, project, bw, bh, sig) {
   }
   return seen.get(key);
 }
+
+// Where the name of a named line goes: ON the line, along it, in the middle of its longest piece. Null when the piece is shorter than the name.
+const lineNameSpot = (geom, name, project, px, sig) => {
+  let seen = SPOTS.get(geom);
+  if (!seen) { seen = new Map(); SPOTS.set(geom, seen); }
+  const key = `line|${name}|${px.toFixed(2)}|${sig}`;
+  if (!seen.has(key)) {
+    if (seen.size > 60) seen.clear();
+    let best = null;
+    for (const line of geom.coordinates) {
+      const pts = line.map(project);
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const len = cum[cum.length - 1];
+      if (!best || len > best.len) best = { pts, cum, len };
+    }
+    const w = name.length * px * CHAR_W + px * 0.3;
+    let spot = null;
+    if (best && best.len >= w) {
+      const at = (d) => {
+        let i = 1;
+        while (i < best.cum.length - 1 && best.cum[i] < d) i++;
+        const span = best.cum[i] - best.cum[i - 1] || 1;
+        const f = (d - best.cum[i - 1]) / span;
+        return [best.pts[i - 1][0] + (best.pts[i][0] - best.pts[i - 1][0]) * f, best.pts[i - 1][1] + (best.pts[i][1] - best.pts[i - 1][1]) * f];
+      };
+      const mid = best.len / 2;
+      const [x, y] = at(mid);
+      const a = at(mid - w / 2);
+      const b = at(mid + w / 2);
+      let angle = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+      if (angle > 90) angle -= 180;
+      if (angle < -90) angle += 180;
+      spot = { x, y, size: px, lines: [name], angle };
+    }
+    seen.set(key, spot);
+  }
+  return seen.get(key);
+};
 
 // A point inside the area's biggest piece: its centre, or the middle of the widest stretch at that height.
 function anchorOf(geom, project) {
@@ -251,7 +301,7 @@ function landSpans(ix, y) {
 
 // Grid over `region` (the view inside the country's bounding box): 1 = a painted area (grown by one cell) or already used.
 // Land nobody painted is free, like the space outside the country.
-function freeGrid(painted, region, cell) {
+function freeGrid(painted, region, cell, dots = []) {
   const cols = Math.max(1, Math.ceil(region.w / cell));
   const rows = Math.max(1, Math.ceil(region.h / cell));
   const land = new Uint8Array(cols * rows);
@@ -269,6 +319,7 @@ function freeGrid(painted, region, cell) {
     }
     for (const [x1, y1, x2, y2] of ix.edges) { mark(x1, y1); mark(x2, y2); } // thin or tiny areas the rows can miss
   }
+  for (const [x, y] of dots) mark(x, y); // named points and lines: a label must not cover them
   const grid = { cols, rows, occ: new Uint8Array(cols * rows), sat: null };
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -365,8 +416,13 @@ export function layoutLabels({ groups, project, outline, view, scale, sig }) {
   const on = [];
   const rects = [];
   const wanted = [];
-  for (const [name, geom, image] of groups) {
+  for (const [name, geom, image, thin] of groups) {
     if (!name) continue;
+    if (thin === "lines") { // a line's name sits on the line itself: no line sticking out, no image
+      const spot = lineNameSpot(geom, name, project, NAME_PX * u, sig);
+      if (spot) on.push({ name, image: null, spot });
+      continue;
+    }
     let dim = null;
     if (image) {
       dim = DIMS.get(image);
@@ -374,18 +430,21 @@ export function layoutLabels({ groups, project, outline, view, scale, sig }) {
       if (dim && !(dim[0] > 0 && dim[1] > 0)) dim = null;
     }
     let spot = null;
-    if (dim) {
+    if (thin) {
+      spot = null; // a point has no inside: its label always goes in free space, joined to it by a line
+    } else if (dim) {
       for (const side of THUMB_SIDES) {
         const [bw, bh] = fitBox(dim, side * u);
         spot = areaThumbSpot(geom, project, bw, bh, sig);
         if (spot) break;
       }
-    } else {
+    } else if (!thin) {
       spot = areaNameSpot(geom, name, project, NAME_PX * u, sig);
     }
     const shown = dim ? image : null;
     if (spot) { on.push({ name, image: shown, spot }); rects.push(labelBox(spot)); continue; }
-    const at = anchorOf(geom, project);
+    const inView = ([x, y]) => x >= view.x && x <= view.x + view.w && y >= view.y && y <= view.y + view.h;
+    const at = thin ? geom.coordinates.map(project).find(inView) : anchorOf(geom, project);
     if (at && at[0] >= view.x && at[0] <= view.x + view.w && at[1] >= view.y && at[1] <= view.y + view.h) wanted.push({ name, image: shown, dim, at });
   }
   const calls = [];
@@ -397,7 +456,19 @@ export function layoutLabels({ groups, project, outline, view, scale, sig }) {
     if (x1 > x0 && y1 > y0) {
       const cell = CELL_PX * u;
       const region = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-      const grid = freeGrid(groups.map(([, geom]) => outlineIndex(geom, project, sig)), region, cell);
+      const dots = groups.flatMap(([, geom, , thin]) => {
+        if (thin === "points") return geom.coordinates.map(project);
+        if (thin !== "lines") return [];
+        return geom.coordinates.flatMap((line) => {
+          const pts = line.map(project);
+          return pts.flatMap((p, i) => {
+            if (!i) return [p];
+            const n = Math.max(1, Math.ceil(Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) / cell));
+            return Array.from({ length: n }, (_, k) => [pts[i - 1][0] + ((p[0] - pts[i - 1][0]) * (k + 1)) / n, pts[i - 1][1] + ((p[1] - pts[i - 1][1]) * (k + 1)) / n]);
+          });
+        });
+      });
+      const grid = freeGrid(groups.filter(([, , , thin]) => !thin).map(([, geom]) => outlineIndex(geom, project, sig)), region, cell, dots);
       const lines = [];
       const maxLen = Math.max(120 * u, 0.3 * Math.min(view.w, view.h)); // longer lines make a mess: the label is left out
       for (const w of wanted) {

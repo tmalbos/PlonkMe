@@ -239,6 +239,10 @@ edit:
     saving: Guardando…
     paintColors: Pintar las áreas con colores distintos
     pickColor: Elegir un color
+    overrideColor: Fijar color
+    colorWell: Selecci?n de color
+    colorHue: Tono
+    sampleColor: Elegir un color de la pantalla
     colorsAria: Colores
     categoryNameAria: Nombre de la categoría
     shiftColor: Shift + rueda para cambiar de color

@@ -16,6 +16,9 @@
 .dm-levels button.on { background: var(--sea); border-color: var(--sea); color: #fff; }
 .dm-catbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .dm-catbar input { width: 220px; }
+.dm-override-color { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--line); background: conic-gradient(#fb7185, #facc15, #4ade80, #38bdf8, #a78bfa, #fb7185); }
+.dm-override-color:focus-visible { outline: 2px solid var(--sea-hi); outline-offset: 2px; }
 .dm-sw { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1px solid #ffffff59; flex-shrink: 0; }
 .dm-color { position: relative; }
 .dm-color-btn { display: flex; align-items: center; gap: 4px; padding: 4px; background: none; border: 0; cursor: pointer; }

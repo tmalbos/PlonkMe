@@ -19,6 +19,7 @@ import { clampView, pathOf, W, zoomView } from "./view.js";
 import LockBox, { lockView } from "./LockBox.jsx";
 import CategoryImage from "./CategoryImage.jsx";
 import OverlayList from "./OverlayList.jsx";
+import OverrideColorPicker from "./OverrideColorPicker.jsx";
 import "./draw.css";
 
 const DRAG_PX = 4;
@@ -63,6 +64,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
   const [live, setLive] = useState(null);
   const [picked, setSel] = useState(0); // color slot the user picked (see `sel` below)
   const [custom, setCustom] = useState({}); // slot -> name given by the user
+  const [colorOverrides, setColorOverrides] = useState({});
   const [palette, setPalette] = useState([]); // colors from the server, slot i uses palette[i % length]
   const [view, setView] = useState({ x: 0, y: 0, w: W });
   const [busy, setBusy] = useState(false);
@@ -111,7 +113,8 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
     const cols = nameColors(slots.map(nameOf));
     return cols && new Map(slots.map((s, i) => [s, cols[i]]));
   }, [prefixColors, colored, items, custom]); // eslint-disable-line react-hooks/exhaustive-deps
-  const colorOf = (s) => slotColors?.get(s) ?? (palette.length ? palette[s % palette.length] : "#8b98a8");
+  const canOverrideColor = colored && !prefixColors;
+  const colorOf = (s) => (canOverrideColor ? colorOverrides[s] : undefined) ?? slotColors?.get(s) ?? (palette.length ? palette[s % palette.length] : "#8b98a8");
 
   useEffect(() => {
     let off = false;
@@ -170,12 +173,14 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
           items: parts.map((coordinates, slot) => ({ op: "shape", slot, gid: newGid(), geometry: { type: "MultiPolygon", coordinates } })),
           images: Object.fromEntries(extras.map((x, i) => [at.get(g.names[i]), x]).filter(([, x]) => x.startsWith("data:image/"))),
           looks: Object.fromEntries(g.names.map((n, i) => [at.get(n), { blur: !!g.extra_blurs?.[i], maxH: g.extra_heights?.[i] || null }])),
-          colored: g.colors.some((c) => c.toLowerCase() !== LAND_COLOR),
+          colorOverrides: Object.fromEntries(g.names.flatMap((n, i) => g.color_overridden?.[i] ? [[at.get(n), g.colors[i]]] : [])),
+          colored: !!g.color_overridden?.some(Boolean) || g.colors.some((c) => c.toLowerCase() !== LAND_COLOR),
         };
         if (!hadUpload.current) {
           pristine.current = loaded;
         }
         setCustom(loaded.custom);
+        setColorOverrides(loaded.colorOverrides);
         setItems(loaded.items);
         setImages(loaded.images);
         setLooks(loaded.looks);
@@ -196,7 +201,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
       const look = looks[i.slot];
       return { ...i, name: i.op === "erase" ? "" : nameOf(i.slot), ...(firstOf.get(i.slot) === k && images[i.slot] ? { extra: images[i.slot], extra_blur: !!look?.blur, extra_max_height: look?.maxH ?? null } : {}) };
     });
-    const { upload } = await sendItems(known.current, `/clues/${cc}/draw/build`, () => ({ items: sent(), colored }));
+    const { upload } = await sendItems(known.current, `/clues/${cc}/draw/build`, () => ({ items: sent(), colored, color_overrides: canOverrideColor ? colorOverrides : {} }));
     markKnown(items, known.current);
     return upload;
   };
@@ -220,14 +225,15 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
     }
     had.current = true;
     const was = pristine.current;
-    if (was && was.items === items && was.images === images && was.looks === looks && was.custom === custom && was.colored === colored) {
+    if (was && was.items === items && was.images === images && was.looks === looks && was.custom === custom && was.colored === colored &&
+        was.colorOverrides === colorOverrides && !(prefixColors && Object.keys(colorOverrides).length)) {
       setBusy(false); setDrawPending(false);
       return;
     }
     pristine.current = null;
     setErr("");
     setDrawPending(true);
-  }, [items, images, looks, custom, cc, colored]);
+  }, [items, images, looks, custom, cc, colored, colorOverrides, prefixColors]);
   useEffect(() => { setDrawBusy(busy); }, [busy]);
   useEffect(() => () => { setDrawBusy(false); setDrawPending(false); }, []);
 
@@ -260,7 +266,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
   }, [projection]); // eslint-disable-line react-hooks/exhaustive-deps
   const landD = useMemo(() => (proj ? shapes(base, proj.fwd, 3).polys : ""), [proj, base]);
   const unitPaths = useMemo(() => (proj && units ? units.map((u) => ({ id: u.id, name: u.name, d: shapes(u.geometry, proj.fwd, 3).polys })) : []), [proj, units]);
-  const fillOf = useMemo(() => (colored ? colorOf : () => LAND_COLOR), [colored, palette, slotColors]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fillOf = useMemo(() => (colored ? colorOf : () => LAND_COLOR), [colored, palette, slotColors, canOverrideColor, colorOverrides]); // eslint-disable-line react-hooks/exhaustive-deps
   // Names on the drawn areas (the "Show category names" setting): printed where they fit, so zooming in adds more.
   const [svgBox, setSvgBox] = useState([0, 0]);
   useEffect(() => {
@@ -534,7 +540,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
       {painting && <input type="range" min="4" max="80" value={size} aria-label={t("country.edit.draw.brushSize")} title={t("country.edit.draw.brushSize")} onChange={(e) => setSize(Number(e.target.value))} />}
       <i className="ed-sep" />
       <button type="button" className="ed-tool" aria-label={t("country.edit.draw.undo")} title={t("country.edit.draw.undo")} disabled={!items.length} onClick={() => setItems((it) => it.slice(0, -1))}>↶</button>
-      <button type="button" className="ed-tool" aria-label={t("common.actions.clear")} title={t("country.edit.draw.clear")} disabled={!items.length} onClick={() => { setItems([]); setImages({}); setLooks({}); setOvl({}); }}>×</button>
+      <button type="button" className="ed-tool" aria-label={t("common.actions.clear")} title={t("country.edit.draw.clear")} disabled={!items.length} onClick={() => { setItems([]); setImages({}); setLooks({}); setOvl({}); setColorOverrides({}); }}>×</button>
       <button type="button" className="ed-tool" aria-pressed={!!locked} aria-label={locked ? t("country.edit.draw.unlock") : t("country.edit.draw.lock")} disabled={!proj}
         title={locked ? t("country.edit.draw.unlockTitle") : t("country.edit.draw.lockTitle")} onClick={toggleLock}>
         <svg {...ico}><rect x="5" y="11" width="14" height="9" rx="2" /><path d={locked ? "M8 11V8a4 4 0 0 1 8 0v3" : "M8 11V8a4 4 0 0 1 7.5-2"} /></svg></button>
@@ -557,6 +563,14 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
         </div>
         <input type="text" value={custom[sel] ?? ""} placeholder={t("country.edit.draw.unnamed", { n: sel + 1 })} aria-label={t("country.edit.draw.categoryNameAria")}
           onChange={(e) => setCustom((c) => ({ ...c, [sel]: e.target.value }))} />
+        {canOverrideColor && <OverrideColorPicker key={sel} color={colorOf(sel)} override={colorOverrides[sel]}
+          onChange={(color) => setColorOverrides((current) => {
+            if (current[sel] === color) return current;
+            const next = { ...current };
+            if (color) next[sel] = color;
+            else delete next[sel];
+            return next;
+          })} />}
         <span className="muted">{t("country.edit.draw.shiftColor")}</span>
         {dup && <span className="err">{t("country.edit.draw.duplicate")}</span>}
       </div>

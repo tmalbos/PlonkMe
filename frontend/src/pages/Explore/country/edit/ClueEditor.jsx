@@ -118,7 +118,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   const streetView = prefill?.mediaText ? [16, 9] : null;
   const reserve = prefill?.scope === "reg" ? streetView : prefill?.aspect ?? streetView;
   // named, colored areas (drawn here, or a stored drawn clue): they can show their names on the map
-  const namedAreas = scope === "reg" && !isImage && (drawing || (media.upload ? !!media.upload.geojson?.colors : mainKind === "geometry" && !!clue?.polygons));
+  const namedAreas = scope === "reg" && !isImage && (drawing || (media.upload ? !!media.upload.geojson?.colors : mainKind === "geometry" && !!(clue?.polygons || clue?.lines || clue?.points)));
   const modeToggle = scope === "reg" && (tab === "draw" || !isImage)
     ? <div className="ed-mode" role="group" aria-label={t("country.edit.editor.regionSource")}>
         {[["import", t("country.edit.editor.import")], ["draw", t("country.edit.editor.draw")]].map(([k, l]) =>
@@ -376,7 +376,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
               {t("country.edit.editor.showCategories")}</label>
             <span ref={setChkEl} />
           </div>}
-          {namedAreas && <label className="chk-row"><input type="checkbox" checked={prefixColors} onChange={(e) => setPrefixColors(e.target.checked)} />
+          {namedAreas && !sized && <label className="chk-row"><input type="checkbox" checked={prefixColors} onChange={(e) => setPrefixColors(e.target.checked)} />
             {t("country.edit.editor.colorByPrefix")}</label>}
           {/* A photo can't say which region it is: the region is mandatory in that case. It is drawn on the photo above. */}
           {showArea && <AreaPicker cc={cc} value={area.upload} current={areaCurrent} onChange={takeArea} stage={stageInput}
