@@ -107,8 +107,15 @@ def union_geoms(geoms):
     """Union on the snap grid (see _UNION_GRID), with hairline cracks
     closed (see _SEAM_CLOSE) and seam-sized holes removed (see
     _MIN_HOLE_AREA).
+
+    GEOS can raise a TopologyException while snapping awkward slivers to the
+    grid; in that case the inputs are repaired and unioned without the grid.
     """
-    merged = shapely.union_all(list(geoms), grid_size=_UNION_GRID)
+    geoms = list(geoms)
+    try:
+        merged = shapely.union_all(geoms, grid_size=_UNION_GRID)
+    except shapely.errors.GEOSException:
+        merged = shapely.union_all(shapely.make_valid(geoms))
     closed = merged.buffer(_SEAM_CLOSE, join_style="mitre").buffer(-_SEAM_CLOSE, join_style="mitre")
     return _drop_tiny_holes(closed if not closed.is_empty else merged)
 
@@ -164,6 +171,20 @@ def _project_department_boundary(geometry, lon0, cos_lat0, scale, off_x, off_y, 
     return boundary
 
 
+def _intersection(a, b):
+    """A & b, surviving GEOS TopologyException: retry with repaired inputs,
+    then on the snap grid (see _UNION_GRID).
+    """
+    try:
+        return a.intersection(b)
+    except shapely.errors.GEOSException:
+        a, b = make_valid(a), make_valid(b)
+        try:
+            return a.intersection(b)
+        except shapely.errors.GEOSException:
+            return shapely.intersection(a, b, grid_size=_UNION_GRID)
+
+
 def _voronoi_cells_by_index(seeds, boundary):
     """Euclidean Voronoi-partition `boundary` using `seeds` as generators,
     returning one clipped cell per seed, index-aligned with `seeds`.
@@ -185,7 +206,7 @@ def _voronoi_cells_by_index(seeds, boundary):
     for raw_cell in diagram.geoms:
         for idx, sp in enumerate(seed_points):
             if cells[idx] is None and raw_cell.covers(sp):
-                cells[idx] = raw_cell.intersection(boundary)
+                cells[idx] = _intersection(raw_cell, boundary)
                 break
 
     return cells
@@ -264,7 +285,7 @@ def _bounded_voronoi(seeds, boundary):
                 j = live[int(pos)]
                 if j == owner:
                     continue
-                shared = piece.boundary.intersection(mains[j].boundary).length
+                shared = _intersection(piece.boundary, mains[j].boundary).length
                 if shared > best_len:
                     best, best_len = j, shared
         if best is None:

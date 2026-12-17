@@ -2693,7 +2693,14 @@ def _expand_gap(part, owners: dict[int, object]) -> dict[int, object]:
             shapely.simplify(p, 0.5), 1.0, join_style="mitre"
         )  # covers the real outline
         seeds = [tuple(q) for q in xy.tolist()]
-        for cell, o in zip(voronoi_cells_in_boundary(seeds, wide), owner, strict=True):
+        try:
+            split = voronoi_cells_in_boundary(seeds, wide)
+        except shapely.errors.GEOSException as e:
+            # one bad piece must not fail the whole request: it goes whole to its most common owner
+            log.warning("Gap at %s not split, given to one neighbour: %s", part.bounds, e)
+            cells[ids[Counter(owner).most_common(1)[0][0]]].append(p)
+            continue
+        for cell, o in zip(split, owner, strict=True):
             if cell is not None and not cell.is_empty:
                 cells[ids[o]].append(cell)
     out = {}
