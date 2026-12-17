@@ -35,6 +35,8 @@ MAX_KEYS = 500
 _COMPARE = {"gt": operator.gt, "ge": operator.ge, "lt": operator.lt, "le": operator.le}
 _NUMBER = re.compile(r"\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
 _LOCK = threading.Lock()
+_PART_TYPE = (0, 1, 3)
+_MULTI = (shapely.multipoints, shapely.multilinestrings, shapely.multipolygons)
 
 
 def _small_file(src: Path, kind: str, cache_dir: Path) -> Path:
@@ -103,35 +105,42 @@ def _read(path: Path, kind: str) -> dict:
             put(t.k, i, t.v)
 
     geoms = shapely.from_wkb(np.array(raw, dtype=object)) if raw else np.empty(0, dtype=object)
-    lines = shapely.boundary(geoms) if areas else geoms
-    return {
-        "geoms": geoms,
-        "preview": shapely.simplify(lines, PREVIEW_TOL, preserve_topology=False),
-        "cols": cols,
-    }
+    return {"geoms": geoms, "cols": cols}
 
 
-def _clip(data: dict, area, kind: str) -> None:
-    """Marks what lies outside the country and cuts what crosses its boundary."""
-    geoms = data["geoms"]
+def clip_features(geoms: np.ndarray, area) -> np.ndarray:
+    """Clip crossing features in place and return the mask of drawable features."""
+    keep = ~shapely.is_missing(geoms) & ~shapely.is_empty(geoms)
     if area is None or not len(geoms):
-        return
+        return keep
     shapely.prepare(area)
-    inside = shapely.contains(area, geoms)
-    crossing = np.flatnonzero(~inside & shapely.intersects(area, geoms))
-    wanted = 3 if kind == "water" else 1  # a cut can leave stray points / lines
+    inside = keep & shapely.covers(area, geoms)
+    crossing = np.flatnonzero(keep & ~inside & shapely.intersects(area, geoms))
     for i in crossing:
-        w, s, e, n = geoms[i].bounds  # padded: a straight east-west way has an empty box
+        geom = geoms[i]
+        dimension = shapely.get_dimensions(geom)
+        w, s, e, n = geom.bounds  # padded: a straight east-west way has an empty box
         local = shapely.clip_by_rect(area, w - 1e-6, s - 1e-6, e + 1e-6, n + 1e-6)
-        parts = shapely.get_parts(shapely.intersection(geoms[i], local))
-        parts = parts[shapely.get_type_id(parts) == wanted]
+        try:
+            cut = shapely.intersection(geom, local)
+        except shapely.GEOSException:
+            cut = shapely.intersection(shapely.make_valid(geom), shapely.make_valid(local))
+        parts = shapely.get_parts(shapely.get_parts(cut))
+        parts = parts[
+            (shapely.get_type_id(parts) == _PART_TYPE[dimension]) & ~shapely.is_empty(parts)
+        ]
         if len(parts):
-            make = shapely.multipolygons if kind == "water" else shapely.multilinestrings
-            geoms[i] = parts[0] if len(parts) == 1 else make(parts)
+            geoms[i] = parts[0] if len(parts) == 1 else _MULTI[dimension](parts)
             inside[i] = True
-            lines = shapely.boundary(geoms[i]) if kind == "water" else geoms[i]
-            data["preview"][i] = shapely.simplify(lines, PREVIEW_TOL, preserve_topology=False)
-    data["inside"] = inside
+    return inside
+
+
+def _preview_lines(lines: np.ndarray, area) -> np.ndarray:
+    preview = shapely.simplify(lines, PREVIEW_TOL, preserve_topology=False)
+    if area is not None:
+        crossing = ~shapely.covers(area, preview)
+        preview[crossing] = lines[crossing]
+    return preview
 
 
 def load(ds: dict, kind: str, cache_dir: Path, area: Callable) -> dict:
@@ -140,7 +149,13 @@ def load(ds: dict, kind: str, cache_dir: Path, area: Callable) -> dict:
         cache = ds.setdefault("fast", {})
         if kind not in cache:
             data = _read(_small_file(ds["path"], kind, cache_dir), kind)
-            _clip(data, area(), kind)
+            outline = data["area"] = area()
+            geoms = data["geoms"]
+            inside = data["inside"] = clip_features(geoms, outline)
+            if kind != "roads":
+                lines = shapely.boundary(geoms[inside]) if kind == "water" else geoms[inside]
+                data["preview"] = np.empty(len(geoms), dtype=object)
+                data["preview"][inside] = _preview_lines(lines, outline)
             cache[kind] = data
         return cache[kind]
 
@@ -225,8 +240,12 @@ def features(data: dict, idx: np.ndarray, kind: str, excluded: list) -> dict:
             keys = ("ref", "name", "oneway", "highway", "junction")
             cols = {k: column(data, k)[way].tolist() for k in keys}
             geoms, members, refs = road_join.join(lines, cols, drop)
-            members = [[int(way[i]) for i in m] for m in members]
-            preview = shapely.simplify(geoms, PREVIEW_TOL, preserve_topology=False)
+            area = data.get("area")
+            kept = np.flatnonzero(clip_features(geoms, area))
+            geoms = geoms[kept]
+            members = [[int(way[i]) for i in members[k]] for k in kept]
+            refs = [refs[k] for k in kept]
+            preview = _preview_lines(geoms, area)
         else:
             geoms, preview = data["geoms"][idx], data["preview"][idx]
             members, refs = [[int(i)] for i in idx], [None] * len(idx)

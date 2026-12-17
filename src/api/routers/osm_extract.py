@@ -245,11 +245,13 @@ def _table(ds: dict, layer: str, filters: list[Filter], keys: list[str], limit: 
     df = pyogrio.read_dataframe(
         str(ds["path"]), layer=layer, where=_where(filters, cols), max_features=limit
     )
-    geoms = df.geometry.to_numpy()
-    ok = np.isin(shapely.get_type_id(geoms), GEOM_OK) & ~shapely.is_empty(geoms)
-    idx = np.flatnonzero(ok)
+    raw = df.geometry.to_numpy()
+    idx = np.flatnonzero(np.isin(shapely.get_type_id(raw), GEOM_OK))
+    geoms = raw[idx]
+    keep = osm_fast.clip_features(geoms, _country_area(ds))
+    idx = idx[keep]
     vals = _values(df, cols, keys)
-    return geoms[idx], {k: [v[i] for i in idx] for k, v in vals.items()}
+    return geoms[keep], {k: [v[i] for i in idx] for k, v in vals.items()}
 
 
 def _feature(props: dict, geom_text: str) -> str:
@@ -407,9 +409,9 @@ _COAST_LOCK = threading.Lock()
 
 
 def _country_area(ds: dict):
-    """Union of the countries whose whole boundary is in the file (None when there is none), widened a little so a
-    coastline that runs along the boundary is not lost.
-    """
+    """Union of the countries whose whole boundary is in the file (None when there is none)."""
+    if "country_area" in ds:
+        return ds["country_area"]
     rels = ds["rels"]
     cands = [c for c in ds["countries"] if int(c["id"]) in rels]
     wanted: set[int] = set()
@@ -426,9 +428,8 @@ def _country_area(ds: dict):
             g = None
         if g is not None and not g.is_empty:
             geoms.append(g)
-    if not geoms:
-        return None
-    return shapely.buffer(shapely.union_all(geoms), pbf.COUNTRY_SLACK_DEG, quad_segs=2)
+    area = shapely.union_all(geoms) if geoms else None
+    return ds.setdefault("country_area", area)
 
 
 def _coast_lines(ds: dict) -> np.ndarray:
@@ -438,17 +439,8 @@ def _coast_lines(ds: dict) -> np.ndarray:
         if hit is not None:
             return hit
         ways, _ids = pbf._read_coast(ds["geo_path"])  # noqa: SLF001
-        area = _country_area(ds)
-        if area is not None and len(ways):
-            shapely.prepare(area)
-            near = ways[shapely.STRtree(ways).query(area, predicate="intersects")]
-            inside = np.asarray(shapely.contains(area, near), dtype=bool)
-            cut = list(near[inside])
-            for w in near[~inside]:
-                local = shapely.clip_by_rect(area, *w.bounds)
-                cut.append(pbf._safe(shapely.intersection, w, local))  # noqa: SLF001
-            ways = np.empty(len(cut), dtype=object)
-            ways[:] = cut
+        ways = ways.copy()
+        ways = ways[osm_fast.clip_features(ways, _country_area(ds))]
         parts = shapely.get_parts(ways)
         parts = parts[(shapely.get_type_id(parts) == 1) & ~shapely.is_empty(parts)]
         hit = (
@@ -466,7 +458,13 @@ def _preview_coast(ds: dict, gen: int) -> str:
     lines = _coast_lines(ds)
     if len(lines):
         w, s, e, n = shapely.total_bounds(lines)
-        lines = shapely.simplify(lines, max(e - w, n - s) / 4000, preserve_topology=False)
+        preview = shapely.simplify(lines, max(e - w, n - s) / 4000, preserve_topology=False)
+        area = _country_area(ds)
+        if area is not None:
+            inside = shapely.covers(area, preview)
+            lines = np.where(inside, preview, lines)
+        else:
+            lines = preview
     feats = [
         _feature({"tag": "coastline", "color": PALETTE[0], "shade": 0}, g)
         for g in shapely.to_geojson(lines)

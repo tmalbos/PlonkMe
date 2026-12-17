@@ -56,7 +56,7 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, Response
 
-from src.geo import mapshaper_tool, osmium_tool, topojson_writer
+from src.geo import mapshaper_tool, osm_fast, osmium_tool, topojson_writer
 from src.i18n.errors import LocalizedHTTPException
 
 log = logging.getLogger(
@@ -628,9 +628,6 @@ def _build_points(rels: dict[int, dict], polygons: set[int], nodes: dict[int, di
     return {"relation": relation, "place": place}
 
 
-COUNTRY_SLACK_DEG = 0.001  # ~100 m: a boundary on the coast still counts as inside the country
-
-
 COUNTRY_PAD = 1.0  # degrees of the file kept around a country when it gets a file of its own
 
 
@@ -810,14 +807,13 @@ def _extract(ds: dict, country: str) -> dict:
         geo = _recentred(geo, centre)
         ways, nodes, boxes = geo["ways"], geo["nodes"], geo["boxes"]
     country_geom = _assemble(rels[cid], ways) if cid in rels else None
-    scope = wide = None
+    scope = None
     assembled: dict[int, object] = {}
     if country_geom is not None:
         assembled[cid] = country_geom
         scope = _descendants(rels, cid)
         w, s, e, n = country_geom.bounds
-        wide = shapely.buffer(country_geom, COUNTRY_SLACK_DEG)
-        shapely.prepare(wide)
+        shapely.prepare(country_geom)
         for rid, r in rels.items():
             if rid in assembled:
                 continue
@@ -834,7 +830,7 @@ def _extract(ds: dict, country: str) -> dict:
             g = _assemble(r, ways)
             if g is None:
                 continue
-            if not listed and not shapely.intersects(wide, shapely.point_on_surface(g)):
+            if not listed and not shapely.covers(country_geom, shapely.point_on_surface(g)):
                 continue
             assembled[rid] = g
     else:
@@ -849,6 +845,9 @@ def _extract(ds: dict, country: str) -> dict:
 
     arr = np.empty(len(geoms), dtype=object)
     arr[:] = geoms
+    keep = osm_fast.clip_features(arr, country_geom)
+    arr = arr[keep]
+    ids = [rid for rid, ok in zip(ids, keep, strict=True) if ok]
     areas = shapely.area(arr)
     lv = np.array([rels[i]["level"] for i in ids])
 
@@ -873,15 +872,12 @@ def _extract(ds: dict, country: str) -> dict:
     pts_rels, pts_nodes = rels, nodes
     if scope is not None:
         pts_rels = {i: rels[i] for i in scope | set(ids)}
-        keep = {r["centre"] for r in pts_rels.values() if r.get("centre")}
-        inside = shapely.contains_xy(
-            wide,
+        inside = shapely.intersects_xy(
+            country_geom,
             np.array([v["lon"] for v in nodes.values()], dtype=float),
             np.array([v["lat"] for v in nodes.values()], dtype=float),
         )
-        pts_nodes = {
-            i: v for (i, v), ok in zip(nodes.items(), inside, strict=True) if ok or i in keep
-        }
+        pts_nodes = {i: v for (i, v), ok in zip(nodes.items(), inside, strict=True) if ok}
 
     return {
         "country": country_name,
@@ -2062,7 +2058,12 @@ def _simplified(data: dict, level: int, pct: int) -> np.ndarray:
     key = (level, pct, "geoms")
     hit = data["cache"].get(key)
     if hit is None:
-        hit = data["cache"][key] = _simplify(_current(data, level)["geoms"], _tol(data, pct))
+        hit = _simplify(_current(data, level)["geoms"], _tol(data, pct))
+        area = data["country_geom"]
+        if area is not None:
+            hit = hit.copy()
+            hit[~osm_fast.clip_features(hit, area)] = shapely.Polygon()
+        data["cache"][key] = hit
     return hit
 
 
@@ -2096,7 +2097,8 @@ def _preview_features(data: dict, level: int, pct: int) -> list[str]:
     hit = data["cache"].get(key)
     if hit is None:
         lv = _current(data, level)
-        gj = shapely.to_geojson(_simplified(data, level, pct))
+        geoms = _simplified(data, level, pct)
+        gj = shapely.to_geojson(geoms)
         over = _overlaps(data, level, pct)
         hit = [
             '{"type":"Feature","properties":'
@@ -2116,6 +2118,7 @@ def _preview_features(data: dict, level: int, pct: int) -> list[str]:
             + g
             + "}"
             for i, (p, g) in enumerate(zip(lv["props"], gj, strict=True))
+            if not geoms[i].is_empty
         ]
         data["cache"][key] = hit
         while len(data["cache"]) > MAX_PREVIEW_CACHE:
@@ -2338,10 +2341,13 @@ def _export(
         item = _current(data, lv)
         shape = _simplified(data, lv, simplify)
         shape = _clean_shapes(shape) if clean else shape
+        drawable = osm_fast.clip_features(shape, data["country_geom"] if clean else None)
         names = _export_names(item["props"])
         up = _parent_fields(item["geoms"], adm, layers)
         keep = []
         for i, (p, label, coarser) in enumerate(zip(item["props"], names, up, strict=True)):
+            if not drawable[i]:
+                continue
             names_by_level = {**coarser, adm: label}
             if adm and any(not names_by_level.get(k) for k in full):
                 continue  # no full subdivision hierarchy: silently left out
