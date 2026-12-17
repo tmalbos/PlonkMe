@@ -357,7 +357,7 @@ def _process_gdf(
         cols["shade"] = shades
     if kind == "polygons" and "drawn" in gdf.columns:
         cols["drawn"] = np.ones(len(parts), dtype=bool)  # made with the shade draw tool
-    if kind == "polygons" and {"name", "color"} <= set(gdf.columns):
+    if (kind == "polygons" or named) and {"name", "color"} <= set(gdf.columns):
         cols["name"] = gdf["name"].astype(str).to_numpy()[rows]
         cols["color"] = gdf["color"].astype(str).to_numpy()[rows]
         if "extra" in gdf.columns:

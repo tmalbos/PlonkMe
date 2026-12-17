@@ -11,6 +11,14 @@
 .cl-zoom button:hover:not(:disabled) { border-color: var(--sea-hi); }
 .cl-zoom button:disabled { opacity: .4; cursor: default; }
 .cl-area.click:hover { fill-opacity: 1; }
+/* Named lines / points of a map-only clue: each keeps its own colour and can be clicked (see RegionPreview) */
+.cl-thin.click { cursor: pointer; }
+.cl-thin:focus, .cl-thin:focus-visible { outline: none; }
+.cl-thin-line { fill: none; stroke-width: 2.5px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.cl-thin-pt { stroke: #fff; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.cl-thin-ring { stroke: var(--sea-hi); stroke-linecap: round; stroke-linejoin: round; stroke-width: 6px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.cl-thin-hit { fill: none; stroke: transparent; stroke-width: 14px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: stroke; }
+.cl-thin-hit-pt { fill: transparent; stroke: none; }
 .cl-area:focus, .cl-area:focus-visible { outline: none; }
 .cl-area:focus-visible { stroke: var(--sea-hi); stroke-width: 2px; }
 /* The selected area's outline, drawn again on top of every area so no neighbour hides part of it */

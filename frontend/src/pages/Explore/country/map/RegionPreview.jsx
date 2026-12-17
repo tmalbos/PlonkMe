@@ -166,18 +166,25 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
       g.geometries.forEach((geom, i) => {
         const name = g.names?.[i] ?? "", extra = g.extras?.[i] ?? "", fill = g.colors[i];
         const look = { blur: !!g.extra_blurs?.[i], maxH: g.extra_heights?.[i] || null };
-        const first = geom.type === "Polygon" ? geom.coordinates[0]?.[0] : geom.coordinates?.[0]?.[0]?.[0];
+        const thin = geom.type !== "Polygon" && geom.type !== "MultiPolygon"; // a named line / point stays a line / point
+        const first = thin ? (geom.type === "Point" ? geom.coordinates : geom.type === "MultiLineString" ? geom.coordinates?.[0]?.[0] : geom.coordinates?.[0])
+          : geom.type === "Polygon" ? geom.coordinates[0]?.[0] : geom.coordinates?.[0]?.[0]?.[0];
         if (!first) return;
         const [x, y] = proj.fwd(first);
         const cell = `${Math.floor((x / W) * CELLS)},${Math.floor((y / proj.H) * CELLS)}`;
         const key = JSON.stringify([name, fill, look.blur, look.maxH, cell, extra]);
         if (!areas.has(key)) areas.set(key, { key, name, extra, fill, look, parts: [] });
-        areas.get(key).parts.push({ d: cached(SOLIDS, geom, sig, () => solidPath(geom, proj.fwd)), area: areaOf(geom) });
+        if (thin) {
+          const s = pathsOf(geom);
+          areas.get(key).parts.push({ d: "", lines: s.lines, pts: s.pts, area: 0 });
+        } else areas.get(key).parts.push({ d: cached(SOLIDS, geom, sig, () => solidPath(geom, proj.fwd)), area: areaOf(geom) });
       });
     }
     const named = new Set();
     for (const a of areas.values()) {
       a.d = a.parts.map((p) => p.d).join("");
+      a.lines = a.parts.map((p) => p.lines ?? "").join("");
+      a.pts = a.parts.flatMap((p) => p.pts ?? []);
       a.first = !named.has(a.name);
       named.add(a.name);
     }
@@ -315,13 +322,29 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
         })}
       </g>;
     })}
-    {areas.map(({ key, d, first, name, extra, fill, look }) => {
+    {areas.map(({ key, d, lines, pts, first, name, extra, fill, look }) => {
       const click = !!onArea && !!(name || extra);
       const act = click ? {
         role: "button", tabIndex: first ? 0 : -1, "aria-label": name,
         onClick: () => fire({ name, extra, ...look }),
         onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fire({ name, extra, ...look }); } },
       } : {};
+      if (!d) {
+        // Named lines / points: drawn as lines / points in their own colour, with a wide invisible target to click.
+        const ring = selected === name || hoveredArea === name;
+        const ringW = size == null ? 6 : Math.max(wide, 2.5 * px) + 4 * px;
+        return <g key={key} className={`cl-thin ${click ? "click" : ""} ${selected === name ? "sel" : ""}`}
+          onMouseEnter={click ? () => setHoveredArea(name) : undefined}
+          onMouseLeave={click ? () => setHoveredArea(null) : undefined} {...act}>
+          {ring && lines && <path className="cl-thin-ring" d={lines} fill="none" style={size == null ? { strokeWidth: ringW } : { strokeWidth: ringW, vectorEffect: "none" }} />}
+          {ring && pts.map(([x, y], j) => <circle key={`ring-${j}`} className="cl-thin-ring" cx={x} cy={y} r={dotR + 3 * px} fill="none" />)}
+          {lines && <path className="cl-thin-line" d={lines} fill="none" style={{ ...lineStyle, stroke: fill }} />}
+          {pts.map(([x, y], j) => <circle key={j} className="cl-thin-pt" cx={x} cy={y} r={dotR} style={{ fill }} />)}
+          {click && lines && <path className="cl-thin-hit" d={lines} fill="none" />}
+          {click && pts.map(([x, y], j) => <circle key={`hit-${j}`} className="cl-thin-hit-pt" cx={x} cy={y} r={dotR + 8 * px} />)}
+          <title>{name}</title>
+        </g>;
+      }
       return <path key={key} className={`cl-area ${click ? "click" : ""} ${selected === name ? "sel" : ""}`}
         onMouseEnter={click ? () => setHoveredArea(name) : undefined}
         onMouseLeave={click ? () => setHoveredArea(null) : undefined}
