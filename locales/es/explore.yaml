@@ -21,6 +21,10 @@ transfer:
   exportClues: Exportar pistas
   importClues: Importar pistas
   pickDecks: Elige las barajas que incluir.
+  pickCountries: Haz clic en los países para exportar solo esos (en verde). Si no eliges ninguno, se incluyen todos.
+  mapAria: Filtro por país. Haz clic en un país para marcarlo o desmarcarlo. Usa más y menos para ampliar, y las flechas para moverte.
+  willExportOne: "Se exportará {n} pista"
+  willExportMany: "Se exportarán {n} pistas"
   clueOne: "{n} pista"
   cluesMany: "{n} pistas"
   exporting: Exportando…

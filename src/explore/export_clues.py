@@ -4,7 +4,6 @@ import io
 import json
 import re
 import zipfile
-from collections import Counter
 from datetime import date
 
 import yaml
@@ -43,15 +42,26 @@ def _countries() -> list[str]:
     ]
 
 
-@router.get("/clue-pack/decks")
-def pack_decks():
-    counts = Counter(deck_store.clean(c.get("deck")) for cc in _countries() for c in _load(cc))
-    counts.pop("", None)
-    return [{"name": n, "count": k} for n, k in sorted(counts.items())]
+@router.get("/clue-pack/clues")
+def pack_clues():
+    """What the export dialog filters on: every clue that belongs to a deck."""
+    return [
+        {
+            "cc": cc,
+            "id": c["id"],
+            "deck": deck,
+            "scope": c.get("scope"),
+            "tags": c.get("tags") or [],
+        }
+        for cc in _countries()
+        for c in _load(cc)
+        if (deck := deck_store.clean(c.get("deck")))
+    ]
 
 
 class ExportBody(BaseModel):
     decks: list[str]
+    only: dict[str, list[str]] | None = None  # {CC: clue ids} left by the filters; None = all
 
 
 @router.post("/clue-pack/export")
@@ -62,6 +72,9 @@ def pack_export(body: ExportBody):
     chosen: dict[str, list[dict]] = {}
     for cc in _countries():
         items = [c for c in _load(cc) if deck_store.clean(c.get("deck")) in want]
+        if body.only is not None:
+            ids = set(body.only.get(cc, []))
+            items = [c for c in items if c["id"] in ids]
         if items:
             chosen[cc] = items
     keys = {(cc, c["id"]) for cc, items in chosen.items() for c in items}

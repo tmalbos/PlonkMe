@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../../../lib/i18n.jsx";
-import { LocationIcon } from "./tagUi.jsx";
-import { LOCATION_TAGS } from "../../../lib/meta.js";
-import { CATEGORY_ICONS, tagHue } from "./tags.js";
+import ClueFilterChips from "./ClueFilterChips.jsx";
 import { tagLabel } from "./tagLabels.js";
 
 const Funnel = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
@@ -43,25 +41,10 @@ export function SideTools({ slotEl, showFilter, editing, onAdd, onImport, cat, l
           <Funnel />
           {active > 0 && <span className="count">{active}</span>}
         </button>
-        {open && <div className="clue-filter">
-          <div className="clue-chips" role="group" aria-label={t("country.filters.category")}>
-            <button type="button" className={`fchip ${!cat ? "on" : ""}`} aria-pressed={!cat} onClick={() => onCat("")}>{t("common.filters.all")}</button>
-            {cats.map((tag) => <button key={tag} type="button" className={`fchip ${cat === tag ? "on" : ""}`} aria-pressed={cat === tag} onClick={() => onCat(cat === tag ? "" : tag)}>
-              <span aria-hidden="true">{CATEGORY_ICONS[tag]}</span> {tagLabel(t, tag)}<span className="count">{count(tag)}</span></button>)}
-          </div>
-          <div className="clue-filter-row">
-            <div className="clue-chips" role="group" aria-label={t("country.filters.location")}>
-              {LOCATION_TAGS.map((tag) => <button key={tag} type="button" className={`fchip loc ${loc === tag ? "on" : ""}`} style={{ "--h": tagHue(tag) }}
-                aria-pressed={loc === tag} onClick={() => onLoc(loc === tag ? "" : tag)}><LocationIcon t={tag} /> {tagLabel(t, tag)}</button>)}
-            </div>
-            <div className="clue-chips" role="group" aria-label={t("country.filters.scope")}>
-              {[["nat", "country.sections.national"], ["reg", "country.sections.regional"]].map(([k, key]) => <button key={k} type="button" className={`fchip ${scope === k ? "on" : ""}`}
-                aria-pressed={scope === k} onClick={() => onScope(scope === k ? "" : k)}>{t(key)}</button>)}
-            </div>
-            {fromReport && <div className="clue-chips"><button type="button" className="fchip on" aria-pressed="true" onClick={onReport}>{t("country.filters.fromReport")}</button></div>}
-            {active > 0 && <button type="button" className="link-btn" onClick={onClear}>{t("common.actions.clear")}</button>}
-          </div>
-        </div>}
+        {open && <ClueFilterChips cat={cat} loc={loc} scope={scope} cats={cats} count={count} onCat={onCat} onLoc={onLoc} onScope={onScope}>
+          {fromReport && <div className="clue-chips"><button type="button" className="fchip on" aria-pressed="true" onClick={onReport}>{t("country.filters.fromReport")}</button></div>}
+          {active > 0 && <button type="button" className="link-btn" onClick={onClear}>{t("common.actions.clear")}</button>}
+        </ClueFilterChips>}
       </div>}
       {sections.length > 1 && <nav className="cf-jump" aria-label={t("country.filters.jump")}>
         {sections.map((s) => <button key={s.key} type="button" className="cf-jump-item" title={`${sectionLabel(s)} · ${t(s.items.length === 1 ? "country.clue.countOne" : "country.clue.countMany", { n: s.items.length })}`} onClick={() => onJump(s.key)}>

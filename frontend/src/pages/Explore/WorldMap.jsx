@@ -23,14 +23,15 @@ let saved = null;
 // Coverage color: only countries with at least one clue are painted with their coverage state
 // (src/explore/coverage.txt, else "official"). Countries without clues always look like "none".
 // If the clue list could not be loaded (has = null), fall back to the coverage state alone.
-const Shapes = memo(function Shapes({ world, has, cov, labels }) {
+const Shapes = memo(function Shapes({ world, has, cov, labels, picked, note }) {
   return <>
     <path className="wm-land" d={world.land} fillRule="evenodd" />
     {world.countries.map((c) => {
       const code = String(c.id).toUpperCase();
-      const state = has && !has.has(code) ? "none" : (cov?.[code] ?? "official");
-      return <g key={c.id} className={`wm-c ${state}`} data-id={c.id} data-name={c.name} data-cov={state} role="button"
-        aria-label={`${c.name}, ${labels[state]}`}>
+      const state = picked ? (picked.has(code) ? "picked" : "official") : has && !has.has(code) ? "none" : (cov?.[code] ?? "official");
+      const info = picked ? note(code) : labels[state];
+      return <g key={c.id} className={`wm-c ${state}`} data-id={c.id} data-name={c.name} data-info={info} role="button"
+        aria-pressed={picked ? picked.has(code) : undefined} aria-label={`${c.name}, ${info}`}>
         <path d={c.d} fillRule="evenodd" />
         {c.dots.map(([x, y], i) => <g key={i} className="wm-pt" data-size={c.size}>
           <circle className="wm-hit" cx={x} cy={y} r="0" />
@@ -41,7 +42,10 @@ const Shapes = memo(function Shapes({ world, has, cov, labels }) {
   </>;
 });
 
-export default function WorldMap({ onSelect }) {
+// With `picked` (a Set of upper-case codes) the map is a country picker: a click calls onSelect(code), picked
+// countries are green, all others the plain blue, and `note(code)` is the tooltip's second line.
+export default function WorldMap({ onSelect, picked, note }) {
+  const picking = !!picked;
   const { t, rev } = useI18n();
   useNamespace("explore");
   const labels = useMemo(() => coverageLabels(t), [t, rev]);
@@ -59,7 +63,7 @@ export default function WorldMap({ onSelect }) {
   selectRef.current = onSelect;
 
   // The map stays hidden until it knows the colors, so it never flashes "all colored".
-  const known = (!!has || hasFailed) && (!!cov || covFailed);
+  const known = picking || ((!!has || hasFailed) && (!!cov || covFailed));
 
   useEffect(() => {
     let off = false;
@@ -134,11 +138,11 @@ export default function WorldMap({ onSelect }) {
       s.base = Math.min(s.W / 360, s.H / 180);
     };
     measure();
-    if (saved) Object.assign(s.t, saved);
+    if (saved && !picking) Object.assign(s.t, saved);
     clampView(s.t);
     Object.assign(s.v, s.t);
     apply();
-    const ro = new ResizeObserver(() => { measure(); clampView(s.t); Object.assign(s.v, s.t); apply(); });
+    const ro = new ResizeObserver(() => { if (!el.clientWidth) return; measure(); clampView(s.t); Object.assign(s.v, s.t); apply(); });
     ro.observe(el);
 
     const local = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -157,7 +161,7 @@ export default function WorldMap({ onSelect }) {
       const c = e.target.closest?.(".wm-c");
       if (!c) { hideTip(); return; }
       tip.children[0].textContent = c.dataset.name;
-      tip.children[1].textContent = labels[c.dataset.cov] ?? "";
+      tip.children[1].textContent = c.dataset.info ?? "";
       tip.style.display = "block";
       const [px, py] = local(e);
       const x = px + 14 + tip.offsetWidth > s.W ? px - 14 - tip.offsetWidth : px + 14;
@@ -227,7 +231,7 @@ export default function WorldMap({ onSelect }) {
         const hit = !drag.moved && !cancelled ? drag.hit : null;
         drag = null;
         el.classList.remove("moving");
-        if (hit && (e.ctrlKey || e.metaKey)) openTab(hit);
+        if (hit && !picking && (e.ctrlKey || e.metaKey)) openTab(hit);
         else if (hit) selectRef.current?.(hit);
       }
     };
@@ -236,7 +240,7 @@ export default function WorldMap({ onSelect }) {
     // Middle click opens the country in a new tab (mousedown is blocked so the browser doesn't start autoscroll).
     const onMouseDown = (e) => { if (e.button === 1) e.preventDefault(); };
     const onAux = (e) => {
-      if (e.button !== 1) return;
+      if (e.button !== 1 || picking) return;
       const id = e.target.closest?.(".wm-c")?.dataset.id;
       if (id) { e.preventDefault(); openTab(id); }
     };
@@ -260,7 +264,7 @@ export default function WorldMap({ onSelect }) {
     el.addEventListener("mousedown", onMouseDown);
     el.addEventListener("auxclick", onAux);
     return () => {
-      saved = { ...s.t };
+      if (!picking) saved = { ...s.t };
       cancelAnimationFrame(s.raf);
       ro.disconnect();
       el.removeEventListener("wheel", onWheel);
@@ -276,13 +280,13 @@ export default function WorldMap({ onSelect }) {
     };
   }, [world, labels]);
 
-  return <div className="wm" ref={box} tabIndex={0} aria-label={t("explore.worldMap.aria")}>
+  return <div className="wm" ref={box} tabIndex={0} aria-label={t(picking ? "explore.transfer.mapAria" : "explore.worldMap.aria")}>
     {world && <svg className="wm-svg" width="100%" height="100%" style={known ? undefined : { visibility: "hidden" }}>
-      <g ref={gRef}><Shapes world={world} has={has} cov={cov} labels={labels} /></g>
+      <g ref={gRef}><Shapes world={world} has={has} cov={cov} labels={labels} picked={picked} note={note} /></g>
     </svg>}
     {(!world || !known) && !err && <p className="wm-msg muted">{t("explore.worldMap.loading")}</p>}
     {err && <p className="wm-msg err">{err}</p>}
-    <ClueTransfer />
+    {!picking && <ClueTransfer Map={WorldMap} />}
     <div className="wm-tip" ref={tipRef} style={{ display: "none" }} aria-hidden="true"><b /><span /></div>
   </div>;
 }

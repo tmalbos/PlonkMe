@@ -3,3 +3,9 @@
 .ct-opt { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; font-weight: 400; cursor: pointer; }
 .ct-opt input { width: auto; max-width: none; padding: 0; }
 .ct-opt .muted { margin-left: auto; }
+.confirm.ct-export { width: min(900px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.ct-export .confirm-actions { align-items: center; margin-top: 0; }
+.ct-export .confirm-actions .muted { margin-right: auto; }
+.ct-decks { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.ct-decks .ct-opt .muted { margin-left: 0; }
+.ct-map { height: clamp(240px, 48vh, 460px); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
