@@ -38,7 +38,6 @@ map:
 
 toponyms:
   fileTitle: Archivo OSM (.osm.pbf)
-  filePlaceholder: Suelta un .osm.pbf aquí
   indexed: "{n} lugares con nombre indexados."
   search: Buscar nombres
   prefix: Empieza con

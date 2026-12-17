@@ -4,7 +4,6 @@ import StatusIcon from "../../components/StatusIcon.jsx";
 import { api, errorText } from "../../lib/api.js";
 import { useI18n } from "../../lib/i18n.jsx";
 import { download } from "./export.js";
-import FileDropPanel from "./FileDropPanel.jsx";
 import PointMap from "./PointMap.jsx";
 import "./technical.css";
 
@@ -26,13 +25,21 @@ export default function Toponyms() {
   const [country, setCountry] = useState(memo.country ?? "");
   const [pts, setPts] = useState(null);
   const [fitKey, setFitKey] = useState(0);
+  const [path, setPath] = useState("");
+  const [over, setOver] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [err, setErr] = useState("");
+  const pick = useRef(null);
   const names = useRef(new Map()); // point index -> tooltip text
   const had = useRef(false); // the last result had points
   memo.ds = ds; memo.mode = mode; memo.text = text; memo.country = country;
+
+  const accept = (d) => {
+    names.current.clear(); had.current = false;
+    setDs(d); setPts(null); setErr("");
+  };
 
   const upload = async (file) => {
     if (!file) return;
@@ -40,9 +47,16 @@ export default function Toponyms() {
     try {
       const r = await fetch(`/api/technical/toponyms/upload?filename=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
-      names.current.clear(); had.current = false;
-      setDs(await r.json()); setPts(null);
+      accept(await r.json());
     } catch (e) { setErr(e.message); } finally { setLoading(false); }
+  };
+
+  // A file already on this machine: nothing is copied, so big files open much faster.
+  const openPath = async (p = path) => {
+    if (!p.trim()) return false;
+    setLoading(true); setErr("");
+    try { accept(await api("/technical/toponyms/open", { method: "POST", body: { path: p } })); return true; }
+    catch (e) { setErr(errorText(e)); return false; } finally { setLoading(false); }
   };
 
   // Search as the user types (the server keeps the last few searches).
@@ -92,8 +106,19 @@ export default function Toponyms() {
 
   return <div className="tp">
     <div className="tp-side">
-      <FileDropPanel title={t("technical.toponyms.fileTitle")} accept=".osm.pbf,.pbf" loading={loading} upload={upload}
-        value={ds?.file.name ?? ""} placeholder={t("technical.toponyms.filePlaceholder")} />
+      <div className={`tp-drop ${over ? "over" : ""}`}
+        onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files[0]); }}>
+        <h3>{t("technical.toponyms.fileTitle")}</h3>
+        <div className="tp-row">
+          <input id="topo-path" value={path} placeholder="C:\maps\argentina-latest.osm.pbf" onChange={(e) => setPath(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !loading) openPath(); }} />
+          <button type="button" className="btn ghost" disabled={loading}
+            onClick={async () => { if (path.trim() && await openPath()) return; pick.current?.click(); }}>{loading ? t("technical.shared.opening") : t("technical.shared.open")}</button>
+          <input ref={pick} type="file" accept=".osm.pbf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; upload(f); }} />
+        </div>
+        {loading && <span className="muted" role="status"><StatusIcon kind="wait" />{t("technical.fileDrop.openingStatus")}</span>}
+      </div>
       {ds && <>
         <p className="muted">{t("technical.toponyms.indexed", { n: ds.count.toLocaleString() })}</p>
         <h3>{t("technical.toponyms.search")}</h3>

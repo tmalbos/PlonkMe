@@ -1,11 +1,12 @@
 """toponyms.py — Technical tool: index the named place / admin-level nodes of an .osm.pbf, search them by name.
 
-    POST /technical/toponyms/upload  (raw body, ?filename=)  -> token + how many toponyms were indexed
+    POST /technical/toponyms/open    {path}                   -> token + how many toponyms were indexed
+    POST /technical/toponyms/upload  (raw body, ?filename=)  -> the same, for a file sent from the browser
     POST /technical/toponyms/query   {token, mode, strings}   -> matches as binary (see _pack), sorted by longitude
     GET  /technical/toponyms/point?token=&i=                  -> names of one point (for the map tooltip)
     POST /technical/toponyms/export  {token, mode, strings, country} -> the mapmaking JSON
 
-Opening reads only the nodes that carry place=* (city, town, hamlet...) or admin_level=10..13. osmium-tool pulls them
+Opening (a path on this machine, or an upload) reads only the nodes that carry place=* (city, town, hamlet...) or admin_level=10..13. osmium-tool pulls them
 into a small file first when it is installed; without it the file is read directly (slower, same result). Every name
 variant is folded (case and accents removed) once and kept in memory, so a query is one pass over those strings and
 the map receives plain arrays instead of JSON.
@@ -32,6 +33,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
 from src.geo import osmium_tool
+from src.i18n.errors import LocalizedHTTPException
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter()
@@ -199,10 +201,10 @@ def _open(path: Path, name: str) -> dict:
         raise
     except Exception as e:
         log.exception("Toponym file could not be read")
-        raise HTTPException(500, f"Could not read this file: {_oneline(e)}") from e
+        raise LocalizedHTTPException(500, "read_file_failed", reason=_oneline(e)) from e
     count = len(data["osm_id"])
     if not count:
-        raise HTTPException(422, "No named places or admin-level nodes were found in this file.")
+        raise LocalizedHTTPException(422, "no_toponyms")
     token = uuid4().hex
     data.update({"token": token, "name": name, "size": path.stat().st_size})
     with _LOCK:
@@ -212,10 +214,25 @@ def _open(path: Path, name: str) -> dict:
     return {"token": token, "file": {"name": name, "size": data["size"]}, "count": count}
 
 
+class OpenBody(BaseModel):
+    path: str = Field(min_length=1)
+
+
+@router.post("/technical/toponyms/open")
+async def open_toponyms(body: OpenBody):
+    """A file already on this machine: nothing is copied, so big files open much faster."""
+    path = Path(body.path.strip().strip('"'))
+    if not path.is_file():
+        raise LocalizedHTTPException(404, "no_file_at", path=path)
+    if not path.name.lower().endswith(".pbf"):
+        raise LocalizedHTTPException(422, "invalid_pbf")
+    return await run_in_threadpool(_open, path, path.name)
+
+
 @router.post("/technical/toponyms/upload")
 async def upload_toponyms(request: Request, filename: str | None = None):
     if filename and not filename.lower().endswith(".pbf"):
-        raise HTTPException(422, "That is not an .osm.pbf file")
+        raise LocalizedHTTPException(422, "invalid_pbf")
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     path = CACHE_DIR / f"upload-{uuid4().hex}.osm.pbf"
     try:
@@ -223,7 +240,7 @@ async def upload_toponyms(request: Request, filename: str | None = None):
             async for chunk in request.stream():
                 f.write(chunk)
         if path.stat().st_size == 0:
-            raise HTTPException(422, "Empty file")
+            raise LocalizedHTTPException(422, "empty_file")
         return await run_in_threadpool(_open, path, filename or path.name)
     finally:
         path.unlink(missing_ok=True)
@@ -246,7 +263,7 @@ def _dataset(token: str) -> dict:
     with _LOCK:
         ds = _DATASETS.get(token)
         if ds is None:
-            raise HTTPException(410, "That file expired. Open it again.")
+            raise LocalizedHTTPException(410, "pbf_expired")
         _DATASETS.move_to_end(token)
         return ds
 
@@ -259,7 +276,7 @@ def _match(ds: dict, mode: str, strings: list[str]) -> np.ndarray:
     """Indices of the points that have a name matching any string, sorted by longitude."""
     needles = tuple(dict.fromkeys(n for n in (fold(s) for s in strings) if n))
     if not needles:
-        raise HTTPException(422, "Type at least one string.")
+        raise LocalizedHTTPException(422, "no_search_strings")
     key = (mode, needles)
     with _LOCK:
         cached = ds["hits"].get(key)
@@ -306,7 +323,7 @@ async def query_toponyms(body: QueryBody):
 async def point_toponyms(token: str, i: int):
     ds = _dataset(token)
     if not 0 <= i < len(ds["osm_id"]):
-        raise HTTPException(404, "Not a point.")
+        raise LocalizedHTTPException(404, "no_such_point")
     names = ds["raw"][int(ds["start"][i]) : int(ds["start"][i + 1])]
     return {
         "name": names[0],
