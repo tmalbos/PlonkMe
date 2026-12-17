@@ -21,7 +21,7 @@ transfer:
   exportClues: Export clues
   importClues: Import clues
   pickDecks: Pick the decks to include.
-  pickCountries: Click countries to export only those (green). With none selected, all are included.
+  pickCountries: Green countries are exported. Click one to leave it out.
   mapAria: Country filter. Click a country to select or unselect it. Use plus and minus to zoom, arrows to move.
   willExportOne: "{n} clue will be exported"
   willExportMany: "{n} clues will be exported"

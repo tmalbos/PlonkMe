@@ -22,7 +22,7 @@
 .wm-tip b { display: block; }
 .wm-tip span { display: block; color: var(--mute); font-size: 13px; }
 
-/* Country picker (export dialog): picked = green, the rest keep the official blue */
+/* Country picker (export dialog): included = green, left out = official blue, no clues = .none gray */
 .wm-c.picked path { fill: #2e9e5b; }
 .wm-c.picked .wm-dot { fill: #2e9e5b; stroke: #8fe0b0; }
 .wm:not(.moving) .wm-c.picked:hover path, .wm:not(.moving) .wm-c.picked:hover .wm-dot { fill: #49c57c; }

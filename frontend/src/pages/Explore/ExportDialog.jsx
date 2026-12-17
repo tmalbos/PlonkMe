@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "../../components/Toast.jsx";
 import { errorText } from "../../lib/api.js";
@@ -15,13 +15,13 @@ const toggled = (set, value) => {
 };
 
 /** Picks which clues go into a pack: decks, the clue list's filters and countries on a map.
- *  Everything starts included; no selected country means every country. */
+ *  Everything starts included; a click on a country leaves it out. */
 export default function ExportDialog({ clues, Map, onClose }) {
   const { t } = useI18n();
   useNamespace("country"); // the filter chips' texts
   const toast = useToast();
   const [decks, setDecks] = useState(() => new Set(clues.map((c) => c.deck)));
-  const [countries, setCountries] = useState(() => new Set()); // upper-case codes
+  const [excluded, setExcluded] = useState(() => new Set()); // upper-case codes
   const [cat, setCat] = useState("");
   const [loc, setLoc] = useState("");
   const [scope, setScope] = useState("");
@@ -36,13 +36,18 @@ export default function ExportDialog({ clues, Map, onClose }) {
   const deckNames = [...new Set(clues.map((c) => c.deck))].sort();
   const inDecks = clues.filter((c) => decks.has(c.deck));
   const filtered = inDecks.filter((c) => (!cat || catOf(c) === cat) && locMatches(c, loc) && (!scope || c.scope === scope));
-  const chosen = filtered.filter((c) => !countries.size || countries.has(c.cc));
+  const chosen = filtered.filter((c) => !excluded.has(c.cc));
+  const withClues = new Set(filtered.map((c) => c.cc));
+  const included = new Set(chosen.map((c) => c.cc));
   const cats = GENERAL_TAGS.filter((tag) => tag === cat || inDecks.some((c) => catOf(c) === tag));
   const count = (tag) => inDecks.filter((c) => catOf(c) === tag).length;
   const clueCount = (n) => t(n === 1 ? "explore.transfer.clueOne" : "explore.transfer.cluesMany", { n });
-  const active = cat || loc || scope || countries.size;
-  const clear = () => { setCat(""); setLoc(""); setScope(""); setCountries(new Set()); };
-  const pick = useCallback((id) => setCountries((s) => toggled(s, String(id).toUpperCase())), []);
+  const active = cat || loc || scope || excluded.size;
+  const clear = () => { setCat(""); setLoc(""); setScope(""); setExcluded(new Set()); };
+  const toggleCountry = (id) => {
+    const code = String(id).toUpperCase();
+    if (withClues.has(code)) setExcluded((s) => toggled(s, code));
+  };
 
   const doExport = async () => {
     setBusy(true);
@@ -82,7 +87,7 @@ export default function ExportDialog({ clues, Map, onClose }) {
       </ClueFilterChips>
       <p className="muted">{t("explore.transfer.pickCountries")}</p>
       <div className="ct-map">
-        <Map picked={countries} onSelect={pick} note={(code) => clueCount(filtered.filter((c) => c.cc === code).length)} />
+        <Map picked={included} withClues={withClues} onSelect={toggleCountry} note={(code) => clueCount(filtered.filter((c) => c.cc === code).length)} />
       </div>
       <div className="confirm-actions">
         <span className="muted" role="status">{t(chosen.length === 1 ? "explore.transfer.willExportOne" : "explore.transfer.willExportMany", { n: chosen.length })}</span>

@@ -23,15 +23,15 @@ let saved = null;
 // Coverage color: only countries with at least one clue are painted with their coverage state
 // (src/explore/coverage.txt, else "official"). Countries without clues always look like "none".
 // If the clue list could not be loaded (has = null), fall back to the coverage state alone.
-const Shapes = memo(function Shapes({ world, has, cov, labels, picked, note }) {
+const Shapes = memo(function Shapes({ world, has, cov, labels, picked, withClues, note }) {
   return <>
     <path className="wm-land" d={world.land} fillRule="evenodd" />
     {world.countries.map((c) => {
       const code = String(c.id).toUpperCase();
-      const state = picked ? (picked.has(code) ? "picked" : "official") : has && !has.has(code) ? "none" : (cov?.[code] ?? "official");
+      const state = picked ? (picked.has(code) ? "picked" : withClues.has(code) ? "official" : "none") : has && !has.has(code) ? "none" : (cov?.[code] ?? "official");
       const info = picked ? note(code) : labels[state];
       return <g key={c.id} className={`wm-c ${state}`} data-id={c.id} data-name={c.name} data-info={info} role="button"
-        aria-pressed={picked ? picked.has(code) : undefined} aria-label={`${c.name}, ${info}`}>
+        aria-pressed={picked && state !== "none" ? state === "picked" : undefined} aria-label={`${c.name}, ${info}`}>
         <path d={c.d} fillRule="evenodd" />
         {c.dots.map(([x, y], i) => <g key={i} className="wm-pt" data-size={c.size}>
           <circle className="wm-hit" cx={x} cy={y} r="0" />
@@ -43,8 +43,8 @@ const Shapes = memo(function Shapes({ world, has, cov, labels, picked, note }) {
 });
 
 // With `picked` (a Set of upper-case codes) the map is a country picker: a click calls onSelect(code), picked
-// countries are green, all others the plain blue, and `note(code)` is the tooltip's second line.
-export default function WorldMap({ onSelect, picked, note }) {
+// countries are green, the other ones in `withClues` blue, the rest gray. `note(code)` is the tooltip's second line.
+export default function WorldMap({ onSelect, picked, withClues, note }) {
   const picking = !!picked;
   const { t, rev } = useI18n();
   useNamespace("explore");
@@ -282,7 +282,7 @@ export default function WorldMap({ onSelect, picked, note }) {
 
   return <div className="wm" ref={box} tabIndex={0} aria-label={t(picking ? "explore.transfer.mapAria" : "explore.worldMap.aria")}>
     {world && <svg className="wm-svg" width="100%" height="100%" style={known ? undefined : { visibility: "hidden" }}>
-      <g ref={gRef}><Shapes world={world} has={has} cov={cov} labels={labels} picked={picked} note={note} /></g>
+      <g ref={gRef}><Shapes world={world} has={has} cov={cov} labels={labels} picked={picked} withClues={withClues} note={note} /></g>
     </svg>}
     {(!world || !known) && !err && <p className="wm-msg muted">{t("explore.worldMap.loading")}</p>}
     {err && <p className="wm-msg err">{err}</p>}

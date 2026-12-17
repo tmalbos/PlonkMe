@@ -9,3 +9,4 @@
 .ct-decks { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .ct-decks .ct-opt .muted { margin-left: 0; }
 .ct-map { height: clamp(240px, 48vh, 460px); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.ct-map .wm-c.none { cursor: default; }
