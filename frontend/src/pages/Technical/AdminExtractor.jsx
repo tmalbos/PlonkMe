@@ -106,8 +106,7 @@ export default function AdminExtractor() {
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
       const f = await r.json();
       setSrcFile(f);
-      if (f.kind === "polygons") await runSource(false);
-      else setPointsAsk(true);
+      setPointsAsk(true);
     } catch (e) { setErr(e.message); } finally { setSrcLoading(false); }
   };
 
@@ -519,7 +518,7 @@ export default function AdminExtractor() {
 
     <div className="tp-main">
       {exportOpen && info && <ExportDialog ds={ds} levels={info.levels} selected={levels} onClose={() => setExportOpen(false)} onExport={exportTopo} />}
-      {pointsAsk && info && <ContainDialog levels={[...new Set(unnamed.map((p) => p.admin_level))].sort((a, b) => a - b)} info={info.levels} fields={srcFile?.fields ?? []}
+      {pointsAsk && info && <ContainDialog levels={[...new Set(unnamed.map((p) => p.admin_level))].sort((a, b) => a - b)} info={info.levels} fields={srcFile?.fields ?? []} polygons={srcFile?.kind === "polygons"}
         onClose={() => setPointsAsk(false)} onConfirm={(contain, field) => runSource(false, contain, field).then(() => setPointsAsk(false))} />}
       {err && <ErrorBox message={err} />}
       {admin && (extracting || busy) && <p className="muted" role="status"><StatusIcon kind="wait" />{extracting ? t("technical.admin.buildingThis") : t("technical.admin.loadingLevel")}</p>}

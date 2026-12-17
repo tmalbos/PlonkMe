@@ -6,7 +6,7 @@ import { suggestAdm } from "./ExportDialog.jsx";
 
 /** Points import: for each level with unnamed polygons, which coarser level holds the Voronoi cells of its points.
  *  levels = OSM levels to fill; info = [{ level, count }] of the country. onConfirm({ level: containing level | null }, name field | "") must throw on failure. */
-export default function ContainDialog({ levels, info, fields = [], onClose, onConfirm }) {
+export default function ContainDialog({ levels, info, fields = [], polygons = false, onClose, onConfirm }) {
   const { t, lang } = useI18n();
   const suggested = useMemo(() => suggestAdm(info), [info]);
   const [chosen, setChosen] = useState({});
@@ -35,10 +35,10 @@ export default function ContainDialog({ levels, info, fields = [], onClose, onCo
   };
 
   return <div className="confirm-back" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-    <div className="confirm" role="dialog" aria-modal="true" aria-label={t("technical.containDialog.title")} style={{ width: "min(520px, 100%)", maxHeight: "90vh", overflowY: "auto" }}>
-      <h3>{t("technical.containDialog.title")}</h3>
-      <p className="muted">{t("technical.containDialog.body")}</p>
-      {levels.map((l) => <div className="tp-field" key={l}>
+    <div className="confirm" role="dialog" aria-modal="true" aria-label={t(polygons ? "technical.containDialog.polygonsTitle" : "technical.containDialog.title")} style={{ width: "min(520px, 100%)", maxHeight: "90vh", overflowY: "auto" }}>
+      <h3>{t(polygons ? "technical.containDialog.polygonsTitle" : "technical.containDialog.title")}</h3>
+      <p className="muted">{t(polygons ? "technical.containDialog.polygonsBody" : "technical.containDialog.body")}</p>
+      {!polygons && levels.map((l) => <div className="tp-field" key={l}>
         <label htmlFor={`contain-${l}`}>{t("technical.containDialog.heldBy", { level: l })}</label>
         <select id={`contain-${l}`} value={valueOf(l)} onChange={(e) => setChosen((c) => ({ ...c, [l]: e.target.value }))}>
           <option value="">{t("technical.containDialog.nothing")}</option>
@@ -48,14 +48,14 @@ export default function ContainDialog({ levels, info, fields = [], onClose, onCo
       <div className="tp-field">
         <label htmlFor="contain-name">{t("technical.containDialog.nameWith")}</label>
         <select id="contain-name" value={nameField} onChange={(e) => setNameField(e.target.value)}>
-          <option value="">{t("technical.containDialog.pointNumbers")}</option>
+          <option value="">{t(polygons ? "technical.containDialog.polygonAuto" : "technical.containDialog.pointNumbers")}</option>
           {fields.map((f) => <option key={f} value={f}>{f}</option>)}
         </select>
       </div>
       {err && <ErrorBox message={err} />}
       <div className="confirm-actions">
         <button type="button" className="btn ghost" disabled={busy} onClick={onClose}>{t("common.actions.cancel")}</button>
-        <button type="button" className="btn" disabled={busy} onClick={submit}>{busy ? t("technical.containDialog.placing") : t("technical.containDialog.place")}</button>
+        <button type="button" className="btn" disabled={busy} onClick={submit}>{busy ? t("technical.containDialog.placing") : t(polygons ? "technical.containDialog.placePolygons" : "technical.containDialog.place")}</button>
       </div>
     </div>
   </div>;

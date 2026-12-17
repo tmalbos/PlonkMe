@@ -282,6 +282,10 @@ containDialog:
   pointNumbers: Point numbers (point_X)
   placing: Placing…
   place: Place points
+  polygonsTitle: Place the polygons
+  polygonsBody: Pick the field of the file that holds the name of each polygon.
+  polygonAuto: Automatic (the file's name column)
+  placePolygons: Place polygons
 
 osmJob:
   starting: "Starting"

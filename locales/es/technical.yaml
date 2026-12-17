@@ -282,6 +282,10 @@ containDialog:
   pointNumbers: Números de punto (point_X)
   placing: Colocando…
   place: Colocar puntos
+  polygonsTitle: Colocar los polígonos
+  polygonsBody: Elige el campo del archivo que contiene el nombre de cada polígono.
+  polygonAuto: Automático (la columna de nombre del archivo)
+  placePolygons: Colocar polígonos
 
 osmJob:
   starting: "Iniciando"

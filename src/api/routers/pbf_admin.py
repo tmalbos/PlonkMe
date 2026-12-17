@@ -2718,7 +2718,9 @@ def _expand_gap(part, owners: dict[int, object]) -> dict[int, object]:
     return out
 
 
-def _apply_source(ds: dict, data: dict, levels: list[int]) -> list[int]:
+def _apply_source(
+    ds: dict, data: dict, levels: list[int], name_field: str | None = None
+) -> list[int]:
     """Move the imported polygons into the real polygons of each level, in the place of its "Unnamed" ones.
     They are cut to the unnamed land, so they never overlap anything that already exists. Returns the levels that
     changed (one undo snapshot each).
@@ -2729,6 +2731,8 @@ def _apply_source(ds: dict, data: dict, levels: list[int]) -> list[int]:
     if src["kind"] != "polygons":
         raise LocalizedHTTPException(422, "fill_requires_polygons")
     geoms, names = src["geoms"], src["names"]
+    if name_field and name_field in src["fields"]:
+        names = src["fields"][name_field]
     tree = shapely.STRtree(geoms)
     changed: list[int] = []
     with _LAND:
@@ -3004,7 +3008,7 @@ class ApplySourceBody(CountryBody):
     )  # points file: level -> level whose polygons hold its points
     name_field: str | None = Field(
         None, max_length=200
-    )  # points file: field that names the polygons (None = point_N)
+    )  # field that names the polygons (None = point_N for points, the file's own name column for polygons)
 
 
 @router.post("/technical/pbf/apply-source")
@@ -3022,7 +3026,7 @@ async def apply_source_pbf(body: ApplySourceBody):
         }
     if body.expand:
         return {"levels": await run_in_threadpool(_expand_source, data, levels)}
-    return {"levels": await run_in_threadpool(_apply_source, ds, data, levels)}
+    return {"levels": await run_in_threadpool(_apply_source, ds, data, levels, body.name_field)}
 
 
 @router.post("/technical/pbf/undo")
