@@ -36,6 +36,7 @@ const FEW = 12; // properties shown before "Show all"
 
 const NONE = [];
 const deleted = new Map(); // `${token}|${layer}` -> [ids of each deleted feature], kept while the app is open
+const unions = new Map(); // same key -> [way ids of each union made by hand]
 
 /** "austria-latest.osm.pbf" + roads -> "austria-roads" */
 const defaultName = (file, mode) => `${file.replace(/(\.osm)?\.pbf$/i, "").replace(/-(latest|\d{6})$/i, "").toLowerCase()}-${mode === "coast" ? "coastline" : mode}`;
@@ -49,7 +50,7 @@ export default function ExtractPanel({ ds, mode, onView }) {
   const [picked, setPicked] = useState([]);
   const [rules, setRules] = useState([]);
   const [fileName, setFileName] = useState(null); // null = follow the default
-  const [, setDeletions] = useState(0); // re-render when `deleted` changes
+  const [, setEdits] = useState(0); // re-render when `deleted` or `unions` change
   const [fields, setFields] = useState([]);
   const [showAll, setShowAll] = useState(false);
   const [search, setSearch] = useState("");
@@ -89,7 +90,9 @@ export default function ExtractPanel({ ds, mode, onView }) {
   const removedKey = `${ds.token}|${layer}`;
   const removed = deleted.get(removedKey) ?? NONE;
   const excluded = removed.flat();
-  const setRemoved = (change) => { deleted.set(removedKey, change(deleted.get(removedKey) ?? [])); setDeletions((n) => n + 1); };
+  const setRemoved = (change) => { deleted.set(removedKey, change(deleted.get(removedKey) ?? [])); setEdits((n) => n + 1); };
+  const merged = unions.get(removedKey) ?? NONE;
+  const setMerged = (change) => { unions.set(removedKey, change(unions.get(removedKey) ?? [])); setEdits((n) => n + 1); };
 
   useEffect(() => {
     let stale = false;
@@ -97,17 +100,18 @@ export default function ExtractPanel({ ds, mode, onView }) {
     setBusy(true);
     const t = setTimeout(() => {
       const request = fast
-        ? fetchGeometry({ token: ds.token, layer, filters, rules: applied, excluded }, abort.signal)
+        ? fetchGeometry({ token: ds.token, layer, filters, rules: applied, excluded, merged }, abort.signal)
         : api("/technical/osm/preview", { method: "POST", body: { token: ds.token, layer, filters, limit: 2000 } });
       request
         .then((r) => { if (stale || r.stale) return; setRes({ ...r, key: `${mode}|${layer}|${filtersKey}` }); setErr(""); setBusy(false); })
         .catch((e) => { if (!stale) { setErr(fast ? e.message : errorText(e)); setBusy(false); } });
     }, 400);
     return () => { stale = true; abort.abort(); clearTimeout(t); };
-  }, [ds.token, mode, layer, filtersKey, removed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ds.token, mode, layer, filtersKey, removed, merged]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    onView({ res, busy, token: ds.token, layer, fields, onDelete: (ids) => setRemoved((l) => [...l, ids]) });
+    const onMerge = layer === "rivers" ? (ids) => setMerged((l) => [...l, ids]) : null;
+    onView({ res, busy, token: ds.token, layer, fields, onDelete: (ids) => setRemoved((l) => [...l, ids]), onMerge });
   }, [res, busy, fields]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onView(null), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -137,7 +141,7 @@ export default function ExtractPanel({ ds, mode, onView }) {
       const r = await fetch("/api/technical/osm/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: ds.token, layer, filters, rules: applied, excluded, fields, name: mode }),
+        body: JSON.stringify({ token: ds.token, layer, filters, rules: applied, excluded, merged, fields, name: mode }),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
       const base = (fileName ?? "").trim().replace(/\.geojson$/i, "") || suggestion;
@@ -183,6 +187,12 @@ export default function ExtractPanel({ ds, mode, onView }) {
       {t("technical.extract.deleted", { n: removed.length })}{" "}
       <button type="button" className="link-btn" onClick={() => setRemoved((l) => l.slice(0, -1))}>{t("technical.extract.undo")}</button>{" "}
       <button type="button" className="link-btn" onClick={() => setRemoved(() => [])}>{t("technical.extract.restore")}</button>
+    </p>}
+
+    {layer === "rivers" && merged.length > 0 && <p className="muted">
+      {t("technical.extract.unions", { n: merged.length })}{" "}
+      <button type="button" className="link-btn" onClick={() => setMerged((l) => l.slice(0, -1))}>{t("technical.extract.undo")}</button>{" "}
+      <button type="button" className="link-btn" onClick={() => setMerged(() => [])}>{t("technical.extract.splitAll")}</button>
     </p>}
 
     <h3>{t("technical.extract.properties")}</h3>

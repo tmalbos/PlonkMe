@@ -154,10 +154,11 @@ function setup(canvas) {
 }
 
 /**
- * data: from fetchGeometry. fitKey: refit the view when it changes. view: { token, layer, fields, onDelete }.
+ * data: from fetchGeometry. fitKey: refit the view when it changes. view: { token, layer, fields, onDelete, onMerge }.
  * Hovering a line shows the properties ticked for export; a click keeps it selected, Delete removes it.
+ * When view.onMerge is given, Shift+click selects several and the merge shortcut unions them.
  */
-export default function GlMap({ data, fitKey, view }) {
+export default function GlMap({ data, fitKey, view, mergeShortcut, isMergeKey }) {
   const { t } = useI18n();
   const box = useRef(null);
   const tiles = useRef(null);
@@ -165,13 +166,15 @@ export default function GlMap({ data, fitKey, view }) {
   const map = useRef(null);
   const cache = useRef({ rev: null, info: new Map() });
   const [hover, setHover] = useState(null); // feature numbers
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState([]); // feature numbers, the first picked first
+  const multi = useRef(false);
+  multi.current = !!view?.onMerge;
   const [info, setInfo] = useState(null);
 
   useEffect(() => {
     const cv = canvas.current;
     const g = setup(cv);
-    const st = { data: null, xf: null, hover: null, selected: null, marks: [] };
+    const st = { data: null, xf: null, hover: null, selected: [], marks: [] };
 
     const draw = (v, size) => {
       if (!g) return;
@@ -207,10 +210,12 @@ export default function GlMap({ data, fitKey, view }) {
       const parts = [];
       st.marks = [];
       let n = 0;
-      for (const [f, width] of [[st.selected, 6], [st.hover === st.selected ? null : st.hover, 4]]) {
-        if (f === null) continue;
+      const chosen = new Set(st.selected);
+      const hovered = st.hover === null || chosen.has(st.hover) ? [] : [st.hover];
+      for (const [features, width] of [[chosen, 6], [new Set(hovered), 4]]) {
+        if (!features.size) continue;
         const first = n;
-        for (let s = 0; s < owner.length; s++) if (owner[s] === f) { parts.push(seg.subarray(s * 4, s * 4 + 4)); n++; }
+        for (let s = 0; s < owner.length; s++) if (features.has(owner[s])) { parts.push(seg.subarray(s * 4, s * 4 + 4)); n++; }
         st.marks.push({ first, count: n - first, width });
       }
       const out = new Float32Array(n * 4);
@@ -232,7 +237,11 @@ export default function GlMap({ data, fitKey, view }) {
     const onUp = (e) => {
       const d = down;
       down = null;
-      if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 4) setSelected(at(e));
+      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+      const f = at(e);
+      if (e.shiftKey && multi.current) {
+        if (f !== null) setSelected((l) => (l.includes(f) ? l.filter((x) => x !== f) : [...l, f]));
+      } else setSelected(f === null ? [] : [f]);
     };
     const onMove = (e) => {
       if (down || !onMap(e)) return;
@@ -265,8 +274,8 @@ export default function GlMap({ data, fitKey, view }) {
     gl.bindBuffer(gl.ARRAY_BUFFER, lines);
     gl.bufferData(gl.ARRAY_BUFFER, built.seg, gl.STATIC_DRAW);
     st.data = { ...built, grid: buildGrid(built.seg), origin: data.origin };
-    st.hover = st.selected = null; // feature numbers belong to the previous data
-    setHover(null); setSelected(null);
+    st.hover = null; st.selected = []; // feature numbers belong to the previous data
+    setHover(null); setSelected([]);
     mark();
   }, [data]);
 
@@ -276,32 +285,45 @@ export default function GlMap({ data, fitKey, view }) {
     map.current.mark();
   }, [hover, selected]);
 
-  const shown = selected ?? hover;
+  const shown = selected.at(-1) ?? hover;
   const fieldsKey = JSON.stringify(view?.fields);
+  /** Ids and ticked properties of one feature, cached; null when the data is out of date. */
+  const lookUp = async (index) => {
+    const key = `${data.rev}|${fieldsKey}`;
+    if (cache.current.rev !== key) cache.current = { rev: key, info: new Map() };
+    const { info: known } = cache.current;
+    if (known.has(index)) return known.get(index);
+    const r = await api("/technical/osm/feature", { method: "POST", body: { token: view.token, layer: view.layer, rev: data.rev, index, fields: view.fields } });
+    if (r.stale) return null;
+    known.set(index, r);
+    return r;
+  };
+
   useEffect(() => {
     setInfo(null);
     if (shown === null || !view) return;
-    const key = `${data.rev}|${fieldsKey}`;
-    if (cache.current.rev !== key) cache.current = { rev: key, info: new Map() };
-    const known = cache.current.info.get(shown);
-    if (known) { setInfo(known); return; }
     let stale = false;
-    api("/technical/osm/feature", { method: "POST", body: { token: view.token, layer: view.layer, rev: data.rev, index: shown, fields: view.fields } })
-      .then((r) => { if (!stale && !r.stale) { cache.current.info.set(shown, r); setInfo(r); } })
-      .catch(() => {});
+    lookUp(shown).then((r) => { if (!stale) setInfo(r); }).catch(() => {});
     return () => { stale = true; };
   }, [shown, data, fieldsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const remove = () => {
-    if (selected === null || !info) return;
-    view.onDelete(info.ids);
-    setSelected(null); setHover(null);
+  const latest = useRef(data);
+  latest.current = data;
+  /** Calls `act` with the info of every selected feature, then clears the selection. */
+  const withSelected = async (act) => {
+    const found = await Promise.all(selected.map(lookUp)).catch(() => []);
+    if (latest.current !== data || !found.length || found.some((r) => !r)) return;
+    act(found);
+    setSelected([]); setHover(null);
   };
+  const remove = () => withSelected((found) => found.forEach((r) => view.onDelete(r.ids)));
+  const merge = () => withSelected((found) => view.onMerge(found.flatMap((r) => r.ids)));
   const keys = useRef(null);
   keys.current = (e) => {
     if (e.target.closest?.("input, select, textarea")) return;
-    if (e.key === "Escape") setSelected(null);
-    if ((e.key === "Delete" || e.key === "Backspace") && selected !== null) { e.preventDefault(); remove(); }
+    if (e.key === "Escape") setSelected([]);
+    if ((e.key === "Delete" || e.key === "Backspace") && selected.length) { e.preventDefault(); remove(); }
+    if (view?.onMerge && selected.length > 1 && isMergeKey?.(e)) { e.preventDefault(); merge(); }
   };
   useEffect(() => {
     const onKey = (e) => keys.current(e);
@@ -309,8 +331,6 @@ export default function GlMap({ data, fitKey, view }) {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const latest = useRef(data);
-  latest.current = data;
   useEffect(() => {
     const b = latest.current.bounds;
     if (b) map.current?.engine.fit({ w: b[0], s: b[1], e: b[2], n: b[3] }, 30, 10, true);
@@ -327,7 +347,8 @@ export default function GlMap({ data, fitKey, view }) {
     <div className="tp-attr">{attribution()}</div>
     {info && shown !== null && <div className="tp-popup">
       {props.length ? <dl>{props.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl> : <span className="muted">{t("technical.extract.noTicked")}</span>}
-      {selected !== null && <button type="button" className="btn ghost" onClick={remove}>{t("technical.extract.delete")}</button>}
+      {selected.length > 1 && <button type="button" className="btn ghost" onClick={merge}>{t("technical.extract.union", { n: selected.length })} ({mergeShortcut})</button>}
+      {selected.length > 0 && <button type="button" className="btn ghost" onClick={remove}>{t("technical.extract.delete")}</button>}
     </div>}
   </div>;
 }

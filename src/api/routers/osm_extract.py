@@ -349,6 +349,7 @@ class ViewBody(TokenBody):
     filters: list[Filter] = Field(default_factory=list, max_length=20)
     rules: list[Rule] = Field(default_factory=list, max_length=20)  # roads / rivers / water only
     excluded: list[str] = Field(default_factory=list, max_length=200_000)  # deleted by hand, same
+    merged: list[list[str]] = Field(default_factory=list, max_length=2000)  # unions by hand, rivers
     fields: list[str] = Field(default_factory=list, max_length=300)
     limit: int = Field(2000, ge=1, le=20000)
     name: str = Field("osm", max_length=60)
@@ -382,7 +383,7 @@ def _export(ds: dict, body: ViewBody) -> Path:
     fields = list(dict.fromkeys(body.fields))
     if body.layer in osm_fast.KINDS:
         data, idx = _fast_select(ds, body)
-        result = osm_fast.features(data, idx, body.layer, body.excluded)
+        result = osm_fast.features(data, idx, body.layer, body.excluded, body.merged)
         geoms = result["geoms"]
         vals = {k: [osm_fast.value(data, result, i, k) for i in range(len(geoms))] for k in fields}
     else:
@@ -506,7 +507,7 @@ def _geometry(ds: dict, body: ViewBody, gen: int) -> bytes:
     data, idx = _fast_select(ds, body)
     if gen != ds.get("gen"):  # a newer request replaced this one
         return b""
-    result = osm_fast.features(data, idx, body.layer, body.excluded)
+    result = osm_fast.features(data, idx, body.layer, body.excluded, body.merged)
     return osm_fast.encode(data, result, body.layer, LINE_PALETTE)
 
 

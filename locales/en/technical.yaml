@@ -266,6 +266,9 @@ extract:
   deleted: "{n} deleted"
   undo: Undo
   restore: Restore all
+  union: "Union {n} selected"
+  unions: "{n} unions"
+  splitAll: Split all
   delete: Delete
   noTicked: No properties ticked
   rules:

@@ -84,6 +84,16 @@ export default function OverrideColorPicker({ color, override, onChange }) {
     onChange(hex);
   };
 
+  const pasteHex = (e) => {
+    e.preventDefault();
+    const text = e.clipboardData.getData("text").trim();
+    if (!/^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(text)) return;
+    const digits = text.replace(/^#/, "").toLowerCase();
+    const hex = digits.length === 3 ? digits.replace(/./g, (digit) => digit + digit) : digits;
+    setDraft(null);
+    setHex("#" + hex);
+  };
+
   const sampleColor = async () => {
     try {
       const { sRGBHex } = await new window.EyeDropper().open();
@@ -110,7 +120,7 @@ export default function OverrideColorPicker({ color, override, onChange }) {
     <button type="button" className="dm-override-color" ref={trigger} aria-label={label}
       title={label} aria-haspopup="dialog" aria-expanded={open} onClick={toggle} />
     <div className="dm-override-popup" role="dialog" aria-label={label} popover="auto" ref={popup}
-      onToggle={(e) => setOpen(e.newState === "open")} onKeyDown={closeOnKey}>
+      onToggle={(e) => setOpen(e.newState === "open")} onKeyDown={closeOnKey} onPaste={pasteHex}>
       <div className="dm-override-well" role="group" tabIndex={0} aria-label={t("country.edit.draw.colorWell")}
         style={{ backgroundColor: hexColor({ hue: position.hue, saturation: 1, brightness: 1 }) }}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); pickPoint(e); }}

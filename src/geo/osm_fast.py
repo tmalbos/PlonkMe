@@ -152,8 +152,8 @@ def load(ds: dict, kind: str, cache_dir: Path, area: Callable) -> dict:
             outline = data["area"] = area()
             geoms = data["geoms"]
             inside = data["inside"] = clip_features(geoms, outline)
-            if kind != "roads":
-                lines = shapely.boundary(geoms[inside]) if kind == "water" else geoms[inside]
+            if kind == "water":  # roads / rivers are previewed after joining (see features)
+                lines = shapely.boundary(geoms[inside])
                 data["preview"] = np.empty(len(geoms), dtype=object)
                 data["preview"][inside] = _preview_lines(lines, outline)
             cache[kind] = data
@@ -222,40 +222,56 @@ def select(data: dict, filters: list, rules: list, excluded: list) -> np.ndarray
     return np.flatnonzero(keep)
 
 
-def features(data: dict, idx: np.ndarray, kind: str, excluded: list) -> dict:
-    """What the selected ways / areas turn into. Roads come out joined, one feature per road (see road_join).
+def features(
+    data: dict, idx: np.ndarray, kind: str, excluded: list, merged: list | None = None
+) -> dict:
+    """What the selected ways / areas turn into. Roads and rivers come out joined, one feature each (see road_join).
     members[f] = the ways (positions in data) of feature f, refs[f] = its ref when it is a whole road.
+    merged = groups of way ids unioned by hand (rivers only).
     The last result is kept, so hovering and exporting don't join again.
     """
     drop = {x[4:] for x in excluded if x.startswith("ref:")}
-    rev = hashlib.sha1(idx.tobytes() + repr(sorted(drop)).encode()).hexdigest()[:16]
+    merged = (merged or []) if kind == "rivers" else []
+    rev = hashlib.sha1(idx.tobytes() + repr((sorted(drop), merged)).encode()).hexdigest()[:16]
     with _LOCK:
         last = data.get("result")
         if last and last["rev"] == rev:
             return last
-        if kind == "roads":
+        lead: dict = {}
+        if kind != "water":
             # a way cut by the country boundary can be several lines
             lines, way = shapely.get_parts(data["geoms"][idx], return_index=True)
             way = idx[way]
-            keys = ("ref", "name", "oneway", "highway", "junction")
-            cols = {k: column(data, k)[way].tolist() for k in keys}
-            geoms, members, refs = road_join.join(lines, cols, drop)
+            if kind == "roads":
+                keys = ("ref", "name", "oneway", "highway", "junction")
+                cols = {k: column(data, k)[way].tolist() for k in keys}
+                geoms, members, refs = road_join.join(lines, cols, drop)
+            else:
+                geoms, members = road_join.join_rivers(lines, column(data, "name")[way].tolist())
+                refs = [None] * len(members)
             area = data.get("area")
             kept = np.flatnonzero(clip_features(geoms, area))
             geoms = geoms[kept]
             members = [[int(way[i]) for i in members[k]] for k in kept]
             refs = [refs[k] for k in kept]
+            if merged:
+                ids = column(data, "osm_id")
+                geoms, members, lead = road_join.union(geoms, members, ids, merged)
+                refs = [None] * len(members)
             preview = _preview_lines(geoms, area)
         else:
             geoms, preview = data["geoms"][idx], data["preview"][idx]
             members, refs = [[int(i)] for i in idx], [None] * len(idx)
         result = {"rev": rev, "geoms": geoms, "preview": preview, "members": members, "refs": refs}
+        result["lead"] = lead
         data["result"] = result
         return result
 
 
 def value(data: dict, result: dict, f: int, key: str) -> str:
-    """Property `key` of feature `f`: the most common value among its ways."""
+    """Property `key` of feature `f`: the most common value among its ways.
+    In a union made by hand, the feature picked first wins when it has a value.
+    """
     if key == "ref" and result["refs"][f]:
         return result["refs"][f]
     values = column(data, key)[result["members"][f]]
@@ -263,7 +279,9 @@ def value(data: dict, result: dict, f: int, key: str) -> str:
         return ";".join(dict.fromkeys(values))
     if len(values) == 1:
         return values[0]
-    counts = Counter(v for v in values if v)
+    lead = result["lead"].get(f)
+    counts = Counter(v for v in column(data, key)[lead] if v) if lead else None
+    counts = counts or Counter(v for v in values if v)
     return counts.most_common(1)[0][0] if counts else ""
 
 
