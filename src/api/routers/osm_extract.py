@@ -47,6 +47,7 @@ import time
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import shapely
@@ -57,7 +58,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, Response
 
 from src.api.routers import pbf_admin as pbf
-from src.geo import osmium_tool, topojson_writer
+from src.geo import osm_fast, osmium_tool, topojson_writer
 from src.i18n.errors import LocalizedHTTPException
 from src.i18n.lang import t
 
@@ -81,7 +82,7 @@ SKIP_VALUES = {
 }  # listed as fields, but their values are not useful as filters
 GEOM_OK = [0, 1, 3, 4, 5, 6]  # point, line, polygon and their multi versions
 PALETTE = ("#6cc0e5", "#ff7357", "#cdbf93", "#3fb97a", "#b07aa1", "#edc948", "#76b7b2", "#f28e2b")
-LAYER_IDS = {"multipolygons", "lines", "multilinestrings", "points", "coast"}
+LAYER_IDS = {"multipolygons", "lines", "multilinestrings", "points", "coast", *osm_fast.KINDS}
 TERRITORY_MIN_OVERLAP = (
     0.05  # a territory is cut out of a country when at least this share of it lies inside
 )
@@ -158,6 +159,20 @@ def _guard(error_key: str, fn, *args):
 class Filter(BaseModel):
     key: str = Field(min_length=1, max_length=80)
     values: list[str] = Field(default_factory=list, max_length=200)
+
+
+class Rule(BaseModel):
+    key: str = Field(min_length=1, max_length=80)
+    op: Literal["exists", "missing", "eq", "ne", "regex", "nregex", "gt", "ge", "lt", "le"]
+    value: str = Field("", max_length=300)
+
+
+def _fast_select(ds: dict, body) -> tuple[dict, np.ndarray]:
+    data = osm_fast.load(ds, body.layer, CACHE_DIR)
+    try:
+        return data, osm_fast.select(data, body.filters, body.rules)
+    except ValueError as e:
+        raise HTTPException(422, str(e)[:140]) from e
 
 
 def _columns(ds: dict, layer: str) -> list[str]:
@@ -298,6 +313,12 @@ async def fields_osm(body: FieldsBody):
     _check_layer(body.layer)
     if body.layer == "coast":
         return {"fields": [], "sampled": 0, "partial": False}
+    if body.layer in osm_fast.KINDS:
+        return await run_in_threadpool(
+            _guard,
+            "read_layer_failed",
+            lambda: osm_fast.fields(osm_fast.load(ds, body.layer, CACHE_DIR)),
+        )
     return await run_in_threadpool(
         _guard, "scan_layer_failed", _scan_fields, ds, body.layer, body.sample
     )
@@ -309,6 +330,7 @@ async def fields_osm(body: FieldsBody):
 class ViewBody(TokenBody):
     layer: str
     filters: list[Filter] = Field(default_factory=list, max_length=20)
+    rules: list[Rule] = Field(default_factory=list, max_length=20)  # roads / rivers / water only
     fields: list[str] = Field(default_factory=list, max_length=300)
     limit: int = Field(2000, ge=1, le=20000)
     name: str = Field("osm", max_length=60)
@@ -340,8 +362,13 @@ def _preview(ds: dict, body: ViewBody, gen: int) -> str:
 
 def _export(ds: dict, body: ViewBody) -> Path:
     fields = list(dict.fromkeys(body.fields))
-    with _GDAL:
-        geoms, vals = _table(ds, body.layer, body.filters, fields, None)
+    if body.layer in osm_fast.KINDS:
+        data, idx = _fast_select(ds, body)
+        geoms = data["geoms"][idx]
+        vals = {k: osm_fast.column(data, k)[idx] for k in fields}
+    else:
+        with _GDAL:
+            geoms, vals = _table(ds, body.layer, body.filters, fields, None)
     if not len(geoms):
         raise LocalizedHTTPException(422, "no_selection_matches")
     props = [{k: vals[k][i] for k in fields if vals[k][i]} for i in range(len(geoms))]
@@ -454,6 +481,24 @@ async def preview_osm(body: ViewBody):
     ds["gen"] = ds.get("gen", 0) + 1
     text = await run_in_threadpool(_guard, "read_layer_failed", _preview, ds, body, ds["gen"])
     return Response(content=text, media_type="application/json")
+
+
+def _geometry(ds: dict, body: ViewBody, gen: int) -> bytes:
+    data, idx = _fast_select(ds, body)
+    if gen != ds.get("gen"):  # a newer request replaced this one
+        return b""
+    return osm_fast.encode(data, idx, body.layer, PALETTE)
+
+
+@router.post("/technical/osm/geometry")
+async def geometry_osm(body: ViewBody):
+    """Every matching road / river / water body, no limit, in the compact form of osm_fast.encode."""
+    ds = _dataset(body.token)
+    if body.layer not in osm_fast.KINDS:
+        raise LocalizedHTTPException(422, "unknown_layer")
+    ds["gen"] = ds.get("gen", 0) + 1
+    content = await run_in_threadpool(_guard, "read_layer_failed", _geometry, ds, body, ds["gen"])
+    return Response(content=content, media_type="application/octet-stream")
 
 
 @router.post("/technical/osm/export")

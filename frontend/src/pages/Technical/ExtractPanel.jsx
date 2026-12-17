@@ -3,24 +3,26 @@ import ErrorBox from "../../components/ErrorBox.jsx";
 import { api, errorText } from "../../lib/api.js";
 import { useI18n } from "../../lib/i18n.jsx";
 import { download } from "./export.js";
+import { fetchGeometry } from "./GlMap.jsx";
+import RuleFilters, { activeRules } from "./RuleFilters.jsx";
 
 // Each kind of data is one shortcut: which part of the file to read, what it must have, and (optionally) one
 // property whose values you tick. `suggest` = values offered even when the file sample doesn't show them.
 export const PRESETS = [
-  { id: "roads", label: "technical.modes.roads", layer: "lines", base: [{ key: "highway", values: [] }],
+  { id: "coast", label: "technical.modes.coast", layer: "coast", base: [{ key: "natural", values: ["coastline"] }], pick: null, fields: [] },
+  { id: "roads", label: "technical.modes.roads", layer: "roads", fast: true, base: [],
     pick: { key: "highway", label: "technical.extract.pick.roads", defaults: ["motorway", "trunk", "primary", "secondary"], suggest: ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential"] },
     fields: ["name", "ref", "highway"] },
-  { id: "rivers", label: "technical.modes.rivers", layer: "lines", base: [{ key: "waterway", values: [] }],
+  { id: "rivers", label: "technical.modes.rivers", layer: "rivers", fast: true, numeric: true, base: [],
     pick: { key: "waterway", label: "technical.extract.pick.rivers", defaults: ["river"], suggest: ["river", "stream", "canal", "drain"] },
     fields: ["name", "waterway"] },
-  { id: "water", label: "technical.modes.water", layer: "multipolygons", base: [{ key: "natural", values: ["water"] }],
+  { id: "water", label: "technical.modes.water", layer: "water", fast: true, numeric: true, base: [],
     pick: { key: "water", label: "technical.extract.pick.water", defaults: [], suggest: ["lake", "reservoir", "pond", "river"] },
     fields: ["name", "water"] },
   { id: "glaciers", label: "technical.modes.glaciers", layer: "multipolygons", base: [{ key: "natural", values: ["glacier"] }], pick: null, fields: ["name"] },
   { id: "parks", label: "technical.modes.parks", layer: "multipolygons", base: [{ key: "boundary", values: [] }],
     pick: { key: "boundary", label: "technical.extract.pick.parks", defaults: ["national_park"], suggest: ["national_park", "protected_area"] },
     fields: ["name", "boundary"] },
-  { id: "coast", label: "technical.modes.coast", layer: "coast", base: [{ key: "natural", values: ["coastline"] }], pick: null, fields: [] },
 ];
 
 export const MODES = [
@@ -39,6 +41,7 @@ export default function ExtractPanel({ ds, mode, onView }) {
   const [shape, setShape] = useState("multipolygons");
   const [pickKey, setPickKey] = useState("");
   const [picked, setPicked] = useState([]);
+  const [rules, setRules] = useState([]);
   const [fields, setFields] = useState([]);
   const [showAll, setShowAll] = useState(false);
   const [search, setSearch] = useState("");
@@ -55,7 +58,7 @@ export default function ExtractPanel({ ds, mode, onView }) {
   useEffect(() => {
     setPicked(preset?.pick?.defaults ?? []);
     setFields(preset?.fields ?? ["name"]);
-    setPickKey(""); setShowAll(false); setSearch(""); setErr("");
+    setPickKey(""); setShowAll(false); setSearch(""); setErr(""); setRules([]);
   }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -72,17 +75,23 @@ export default function ExtractPanel({ ds, mode, onView }) {
     if (key && picked.length) f.push({ key, values: picked });
     return f;
   }, [preset, key, picked]);
-  const filtersKey = JSON.stringify(filters);
+  const fast = !!preset?.fast;
+  const applied = fast ? activeRules(rules) : [];
+  const filtersKey = JSON.stringify([filters, applied]);
 
   useEffect(() => {
     let stale = false;
+    const abort = new AbortController();
     setBusy(true);
     const t = setTimeout(() => {
-      api("/technical/osm/preview", { method: "POST", body: { token: ds.token, layer, filters, limit: 2000 } })
+      const request = fast
+        ? fetchGeometry({ token: ds.token, layer, filters, rules: applied }, abort.signal)
+        : api("/technical/osm/preview", { method: "POST", body: { token: ds.token, layer, filters, limit: 2000 } });
+      request
         .then((r) => { if (stale || r.stale) return; setRes({ ...r, key: `${mode}|${layer}|${filtersKey}` }); setErr(""); setBusy(false); })
-        .catch((e) => { if (!stale) { setErr(errorText(e)); setBusy(false); } });
+        .catch((e) => { if (!stale) { setErr(fast ? e.message : errorText(e)); setBusy(false); } });
     }, 400);
-    return () => { stale = true; clearTimeout(t); };
+    return () => { stale = true; abort.abort(); clearTimeout(t); };
   }, [ds.token, mode, layer, filtersKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { onView({ res, busy }); }, [res, busy]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -113,7 +122,7 @@ export default function ExtractPanel({ ds, mode, onView }) {
       const r = await fetch("/api/technical/osm/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: ds.token, layer, filters, fields, name: mode }),
+        body: JSON.stringify({ token: ds.token, layer, filters, rules: applied, fields, name: mode }),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
       const name = (r.headers.get("Content-Disposition") || "").match(/filename="?([^";]+)/)?.[1] || "osm.topojson";
@@ -152,6 +161,8 @@ export default function ExtractPanel({ ds, mode, onView }) {
       </div>}
       {!picked.length && <p className="muted">{t("technical.extract.noneTicked")}</p>}
     </>}
+
+    {fast && <RuleFilters rules={rules} onChange={setRules} fields={scan?.fields ?? []} numeric={!!preset.numeric} />}
 
     <h3>{t("technical.extract.properties")}</h3>
     {showAll && <input type="search" aria-label={t("technical.extract.searchProperties")} placeholder={t("technical.extract.searchProperties")} value={search} onChange={(e) => setSearch(e.target.value)} />}

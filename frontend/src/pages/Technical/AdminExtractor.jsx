@@ -6,6 +6,7 @@ import ContainDialog from "./ContainDialog.jsx";
 import { useI18n } from "../../lib/i18n.jsx";
 import ExportDialog from "./ExportDialog.jsx";
 import ExtractPanel, { MODES } from "./ExtractPanel.jsx";
+import GlMap from "./GlMap.jsx";
 import { download } from "./export.js";
 import PolyMap from "./PolyMap.jsx";
 import SplitCard from "./SplitCard.jsx";
@@ -524,7 +525,9 @@ export default function AdminExtractor() {
       {admin && (extracting || busy) && <p className="muted" role="status"><StatusIcon kind="wait" />{extracting ? t("technical.admin.buildingThis") : t("technical.admin.loadingLevel")}</p>}
       {admin && ds && country && <PolyMap features={fc} fitKey={fc ? `${ds.token}|${country}` : null} onPick={onPick} selected={sel} marked={marks} focus={focus} />}
       {!admin && ds && <>
-        <PolyMap features={other?.geojson?.features.length ? other.geojson : null} fitKey={other?.key} />
+        {other?.gl
+          ? <GlMap data={other.gl} fitKey={other.key} />
+          : <PolyMap features={other?.geojson?.features.length ? other.geojson : null} fitKey={other?.key} />}
         <div className="tp-stats muted">
           {view?.busy ? t("technical.admin.searching") : other
             ? (other.count ? `${t("technical.admin.shown", { n: other.count.toLocaleString(lang) })}${other.truncated ? t("technical.admin.shownTruncated") : ""}` : t("technical.admin.nothingMatches"))

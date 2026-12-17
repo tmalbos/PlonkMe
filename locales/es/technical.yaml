@@ -248,6 +248,17 @@ extract:
   showFewer: Mostrar menos
   showAll: "Mostrar las {n}"
   sampled: "Las opciones vienen de los primeros {n} elementos."
+  rules:
+    title: Filtros
+    add: "+ Añadir filtro"
+    remove: Quitar filtro
+    field: Campo
+    op: Condición
+    value: Valor
+    exists: no está vacío
+    missing: está vacío
+    regex: coincide con regex
+    nregex: no coincide con regex
   shapes:
     areas: Áreas
     lines: Líneas

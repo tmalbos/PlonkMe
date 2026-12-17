@@ -248,6 +248,17 @@ extract:
   showFewer: Show fewer
   showAll: "Show all {n}"
   sampled: "Options come from the first {n} features."
+  rules:
+    title: Filters
+    add: "+ Add filter"
+    remove: Remove filter
+    field: Field
+    op: Condition
+    value: Value
+    exists: is not empty
+    missing: is empty
+    regex: matches regex
+    nregex: doesn't match regex
   shapes:
     areas: Areas
     lines: Lines
