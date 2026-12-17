@@ -46,5 +46,10 @@
 .tp-attr { position: absolute; right: 0; bottom: 0; z-index: 3; padding: 0 6px; font-size: 10px; color: #333; background: rgba(255,255,255,.75); pointer-events: none; }
 .tp-tip { position: absolute; z-index: 5; padding: 2px 8px; font-size: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 4px; pointer-events: none; white-space: nowrap; }
 .tp-tip[hidden] { display: none; }
+.tp-popup { position: absolute; left: 8px; top: 8px; z-index: 5; max-width: min(360px, 80%); max-height: 70%; overflow: auto; padding: 10px 14px; font-size: 13px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 14px rgb(0 0 0 / .35); cursor: auto; }
+.tp-popup dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; }
+.tp-popup dt { color: var(--mute); }
+.tp-popup dd { margin: 0; overflow-wrap: anywhere; }
+.tp-popup .btn { margin-top: 8px; padding: 4px 10px; }
 .tp-stats { font-size: 12px; }
 @media (max-width: 900px) { .tp { grid-template-columns: 1fr; } .tp-main { position: static; } }

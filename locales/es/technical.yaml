@@ -263,6 +263,11 @@ extract:
   showFewer: Mostrar menos
   showAll: "Mostrar las {n}"
   sampled: "Las opciones vienen de los primeros {n} elementos."
+  deleted: "{n} eliminados"
+  undo: Deshacer
+  restore: Restaurar todo
+  delete: Eliminar
+  noTicked: No hay propiedades marcadas
   rules:
     title: Filtros
     add: "+ Añadir filtro"

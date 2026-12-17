@@ -263,6 +263,11 @@ extract:
   showFewer: Show fewer
   showAll: "Show all {n}"
   sampled: "Options come from the first {n} features."
+  deleted: "{n} deleted"
+  undo: Undo
+  restore: Restore all
+  delete: Delete
+  noTicked: No properties ticked
   rules:
     title: Filters
     add: "+ Add filter"

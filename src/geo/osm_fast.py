@@ -12,12 +12,14 @@ import operator
 import re
 import threading
 from array import array
+from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import shapely
 
-from src.geo import osmium_tool
+from src.geo import osmium_tool, road_join
 
 log = logging.getLogger("uvicorn.error")
 
@@ -109,21 +111,54 @@ def _read(path: Path, kind: str) -> dict:
     }
 
 
-def load(ds: dict, kind: str, cache_dir: Path) -> dict:
+def _clip(data: dict, area, kind: str) -> None:
+    """Marks what lies outside the country and cuts what crosses its boundary."""
+    geoms = data["geoms"]
+    if area is None or not len(geoms):
+        return
+    shapely.prepare(area)
+    inside = shapely.contains(area, geoms)
+    crossing = np.flatnonzero(~inside & shapely.intersects(area, geoms))
+    wanted = 3 if kind == "water" else 1  # a cut can leave stray points / lines
+    for i in crossing:
+        w, s, e, n = geoms[i].bounds  # padded: a straight east-west way has an empty box
+        local = shapely.clip_by_rect(area, w - 1e-6, s - 1e-6, e + 1e-6, n + 1e-6)
+        parts = shapely.get_parts(shapely.intersection(geoms[i], local))
+        parts = parts[shapely.get_type_id(parts) == wanted]
+        if len(parts):
+            make = shapely.multipolygons if kind == "water" else shapely.multilinestrings
+            geoms[i] = parts[0] if len(parts) == 1 else make(parts)
+            inside[i] = True
+            lines = shapely.boundary(geoms[i]) if kind == "water" else geoms[i]
+            data["preview"][i] = shapely.simplify(lines, PREVIEW_TOL, preserve_topology=False)
+    data["inside"] = inside
+
+
+def load(ds: dict, kind: str, cache_dir: Path, area: Callable) -> dict:
+    """area() = the country polygon(s), or None when the file holds no complete boundary."""
     with _LOCK:
         cache = ds.setdefault("fast", {})
         if kind not in cache:
-            cache[kind] = _read(_small_file(ds["path"], kind, cache_dir), kind)
+            data = _read(_small_file(ds["path"], kind, cache_dir), kind)
+            _clip(data, area(), kind)
+            cache[kind] = data
         return cache[kind]
 
 
 def column(data: dict, key: str) -> np.ndarray:
     """The value of `key` for every feature ("" when missing)."""
-    out = np.full(len(data["geoms"]), "", dtype=object)
-    col = data["cols"].get(key)
-    if col is not None:
-        out[np.frombuffer(col[0], dtype=col[0].typecode)] = col[1]
+    cache = data.setdefault("columns", {})
+    out = cache.get(key)
+    if out is None:
+        out = cache[key] = np.full(len(data["geoms"]), "", dtype=object)
+        col = data["cols"].get(key)
+        if col is not None:
+            out[np.frombuffer(col[0], dtype=col[0].typecode)] = col[1]
     return out
+
+
+def _inside(data: dict) -> np.ndarray:
+    return data.get("inside", np.ones(len(data["geoms"]), dtype=bool))
 
 
 def _number(text: str) -> float:
@@ -156,10 +191,13 @@ def _test(values: list, op: str, wanted: str):
     return (compare(_number(v), limit) for v in values)
 
 
-def select(data: dict, filters: list, rules: list) -> np.ndarray:
+def select(data: dict, filters: list, rules: list, excluded: list) -> np.ndarray:
     """Indices of the features that pass every ticked-values filter and every rule."""
     n = len(data["geoms"])
-    keep = np.ones(n, dtype=bool)
+    keep = _inside(data).copy()
+    gone = {x for x in excluded if not x.startswith("ref:")}  # deleted by hand (way ids)
+    if gone:
+        keep &= np.fromiter((v not in gone for v in column(data, "osm_id")), bool, n)
     for f in filters:
         if f.values:
             wanted = set(f.values)
@@ -169,26 +207,80 @@ def select(data: dict, filters: list, rules: list) -> np.ndarray:
     return np.flatnonzero(keep)
 
 
+def features(data: dict, idx: np.ndarray, kind: str, excluded: list) -> dict:
+    """What the selected ways / areas turn into. Roads come out joined, one feature per road (see road_join).
+    members[f] = the ways (positions in data) of feature f, refs[f] = its ref when it is a whole road.
+    The last result is kept, so hovering and exporting don't join again.
+    """
+    drop = {x[4:] for x in excluded if x.startswith("ref:")}
+    rev = hashlib.sha1(idx.tobytes() + repr(sorted(drop)).encode()).hexdigest()[:16]
+    with _LOCK:
+        last = data.get("result")
+        if last and last["rev"] == rev:
+            return last
+        if kind == "roads":
+            # a way cut by the country boundary can be several lines
+            lines, way = shapely.get_parts(data["geoms"][idx], return_index=True)
+            way = idx[way]
+            keys = ("ref", "name", "oneway", "highway", "junction")
+            cols = {k: column(data, k)[way].tolist() for k in keys}
+            geoms, members, refs = road_join.join(lines, cols, drop)
+            members = [[int(way[i]) for i in m] for m in members]
+            preview = shapely.simplify(geoms, PREVIEW_TOL, preserve_topology=False)
+        else:
+            geoms, preview = data["geoms"][idx], data["preview"][idx]
+            members, refs = [[int(i)] for i in idx], [None] * len(idx)
+        result = {"rev": rev, "geoms": geoms, "preview": preview, "members": members, "refs": refs}
+        data["result"] = result
+        return result
+
+
+def value(data: dict, result: dict, f: int, key: str) -> str:
+    """Property `key` of feature `f`: the most common value among its ways."""
+    if key == "ref" and result["refs"][f]:
+        return result["refs"][f]
+    values = column(data, key)[result["members"][f]]
+    if key == "osm_id":
+        return ";".join(dict.fromkeys(values))
+    if len(values) == 1:
+        return values[0]
+    counts = Counter(v for v in values if v)
+    return counts.most_common(1)[0][0] if counts else ""
+
+
+def feature_info(data: dict, rev: str, i: int, keys: list[str]) -> dict | None:
+    """Properties of the i-th feature of the map, and what to exclude to delete it. None when out of date."""
+    result = data.get("result")
+    if not result or result["rev"] != rev or not 0 <= i < len(data.get("order", ())):
+        return None
+    f = int(data["order"][i])
+    ref = result["refs"][f]
+    ids = [f"ref:{ref}"] if ref else column(data, "osm_id")[result["members"][f]].tolist()
+    return {"ids": ids, "props": {k: v for k in keys if (v := value(data, result, f, k))}}
+
+
 def fields(data: dict) -> dict:
     out = []
+    inside = _inside(data)
     for key, (idx, values) in data["cols"].items():
         counts: dict[str, int] = {}
-        for v in values:
+        kept = inside[np.frombuffer(idx, dtype=idx.typecode)]
+        for v in np.array(values, dtype=object)[kept]:
             counts[v] = counts.get(v, 0) + 1
         top = sorted(counts.items(), key=lambda x: -x[1])[:TOP_VALUES]
         out.append(
             {
                 "key": key,
-                "count": len(idx),
+                "count": int(kept.sum()),
                 "column": False,
                 "values": [] if key == "osm_id" else [[v, c] for v, c in top],
             }
         )
     out.sort(key=lambda f: (-f["count"], f["key"]))
-    return {"fields": out[:MAX_KEYS], "sampled": len(data["geoms"]), "partial": False}
+    return {"fields": out[:MAX_KEYS], "sampled": int(inside.sum()), "partial": False}
 
 
-def encode(data: dict, idx: np.ndarray, kind: str, palette: tuple) -> bytes:
+def encode(data: dict, result: dict, kind: str, palette: tuple) -> bytes:
     """Binary map data: u32 header length, JSON header (padded to 4 bytes), f32 x/y per vertex (mercator, relative
     to header.origin), u32 vertex count per line part, u32 feature number per line part.
     Features are ordered by colour, so the browser draws each colour in one call.
@@ -196,12 +288,18 @@ def encode(data: dict, idx: np.ndarray, kind: str, palette: tuple) -> bytes:
     group_key = KINDS[kind][0] if kind != "water" else "water"
     seen: dict[str, int] = {}
     group = np.array(
-        [seen.setdefault(v, len(seen)) for v in column(data, group_key)[idx]], dtype=np.int64
+        [
+            seen.setdefault(value(data, result, f, group_key), len(seen))
+            for f in range(len(result["members"]))
+        ],
+        dtype=np.int64,
     )
     order = np.argsort(group, kind="stable")
-    idx, group = idx[order], group[order]
+    group = group[order]
+    data["order"] = order
+    preview = result["preview"]
 
-    parts, feature = shapely.get_parts(data["preview"][idx], return_index=True)
+    parts, feature = shapely.get_parts(preview[order], return_index=True)
     lonlat, owner = shapely.get_coordinates(parts, return_index=True)
     sizes = np.bincount(owner, minlength=len(parts))
     sin = np.sin(np.radians(np.clip(lonlat[:, 1], -85.0511, 85.0511)))
@@ -214,21 +312,16 @@ def encode(data: dict, idx: np.ndarray, kind: str, palette: tuple) -> bytes:
     xy = np.column_stack((x - origin[0], y - origin[1])).astype("<f4")
 
     per_group = np.bincount(group[feature], minlength=len(seen))
-    names, refs, kinds = (column(data, k)[idx] for k in ("name", "ref", group_key))
     header = json.dumps(
         {
-            "count": len(idx),
+            "rev": result["rev"],
+            "count": len(order),
             "origin": origin,
             "bounds": bounds,
             "vertices": len(xy),
             "parts": len(parts),
             "groups": [[palette[g % len(palette)], int(c)] for g, c in enumerate(per_group)],
-            "labels": [
-                " · ".join(t for t in (a, b) if t) or c or kind
-                for a, b, c in zip(names, refs, kinds, strict=True)
-            ],
         },
-        ensure_ascii=False,
         separators=(",", ":"),
     ).encode()
     header += b" " * (-len(header) % 4)

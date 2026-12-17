@@ -526,7 +526,7 @@ export default function AdminExtractor() {
       {admin && ds && country && <PolyMap features={fc} fitKey={fc ? `${ds.token}|${country}` : null} onPick={onPick} selected={sel} marked={marks} focus={focus} />}
       {!admin && ds && <>
         {other?.gl
-          ? <GlMap data={other.gl} fitKey={other.key} />
+          ? <GlMap data={other.gl} fitKey={other.key} view={view} />
           : <PolyMap features={other?.geojson?.features.length ? other.geojson : null} fitKey={other?.key} />}
         <div className="tp-stats muted">
           {view?.busy ? t("technical.admin.searching") : other

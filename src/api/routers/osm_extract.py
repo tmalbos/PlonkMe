@@ -9,7 +9,7 @@ Flow:
     GET  /technical/osm/job?token= -> state of the running / last job (the UI polls it)
     POST /technical/osm/fields     {token, layer, sample}          -> every field (column + tag key) with its common values
     POST /technical/osm/preview    {token, layer, filters, limit}  -> a few features to look at on the map
-    POST /technical/osm/export     {token, layer, filters, fields, name} -> TopoJSON download
+    POST /technical/osm/export     {token, layer, filters, fields, name} -> GeoJSON download
 
 Splitting uses osmium-tool (C++), see src/geo/osmium_tool.py:
   - countries: `osmium tags-filter` pulls only the admin_level=2 relations and the relations with an ISO3166-1 code
@@ -58,7 +58,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, Response
 
 from src.api.routers import pbf_admin as pbf
-from src.geo import osm_fast, osmium_tool, topojson_writer
+from src.geo import osm_fast, osmium_tool
 from src.i18n.errors import LocalizedHTTPException
 from src.i18n.lang import t
 
@@ -82,6 +82,17 @@ SKIP_VALUES = {
 }  # listed as fields, but their values are not useful as filters
 GEOM_OK = [0, 1, 3, 4, 5, 6]  # point, line, polygon and their multi versions
 PALETTE = ("#6cc0e5", "#ff7357", "#cdbf93", "#3fb97a", "#b07aa1", "#edc948", "#76b7b2", "#f28e2b")
+# saturated, so lines stand out on any base map
+LINE_PALETTE = (
+    "#ff1744",
+    "#2979ff",
+    "#ff9100",
+    "#d500f9",
+    "#00c853",
+    "#ffea00",
+    "#00e5ff",
+    "#ff4081",
+)
 LAYER_IDS = {"multipolygons", "lines", "multilinestrings", "points", "coast", *osm_fast.KINDS}
 TERRITORY_MIN_OVERLAP = (
     0.05  # a territory is cut out of a country when at least this share of it lies inside
@@ -167,10 +178,14 @@ class Rule(BaseModel):
     value: str = Field("", max_length=300)
 
 
+def _fast_data(ds: dict, layer: str) -> dict:
+    return osm_fast.load(ds, layer, CACHE_DIR, lambda: _country_area(ds))
+
+
 def _fast_select(ds: dict, body) -> tuple[dict, np.ndarray]:
-    data = osm_fast.load(ds, body.layer, CACHE_DIR)
+    data = _fast_data(ds, body.layer)
     try:
-        return data, osm_fast.select(data, body.filters, body.rules)
+        return data, osm_fast.select(data, body.filters, body.rules, body.excluded)
     except ValueError as e:
         raise HTTPException(422, str(e)[:140]) from e
 
@@ -317,7 +332,7 @@ async def fields_osm(body: FieldsBody):
         return await run_in_threadpool(
             _guard,
             "read_layer_failed",
-            lambda: osm_fast.fields(osm_fast.load(ds, body.layer, CACHE_DIR)),
+            lambda: osm_fast.fields(_fast_data(ds, body.layer)),
         )
     return await run_in_threadpool(
         _guard, "scan_layer_failed", _scan_fields, ds, body.layer, body.sample
@@ -331,6 +346,7 @@ class ViewBody(TokenBody):
     layer: str
     filters: list[Filter] = Field(default_factory=list, max_length=20)
     rules: list[Rule] = Field(default_factory=list, max_length=20)  # roads / rivers / water only
+    excluded: list[str] = Field(default_factory=list, max_length=200_000)  # deleted by hand, same
     fields: list[str] = Field(default_factory=list, max_length=300)
     limit: int = Field(2000, ge=1, le=20000)
     name: str = Field("osm", max_length=60)
@@ -364,19 +380,24 @@ def _export(ds: dict, body: ViewBody) -> Path:
     fields = list(dict.fromkeys(body.fields))
     if body.layer in osm_fast.KINDS:
         data, idx = _fast_select(ds, body)
-        geoms = data["geoms"][idx]
-        vals = {k: osm_fast.column(data, k)[idx] for k in fields}
+        result = osm_fast.features(data, idx, body.layer, body.excluded)
+        geoms = result["geoms"]
+        vals = {k: [osm_fast.value(data, result, i, k) for i in range(len(geoms))] for k in fields}
     else:
         with _GDAL:
             geoms, vals = _table(ds, body.layer, body.filters, fields, None)
     if not len(geoms):
         raise LocalizedHTTPException(422, "no_selection_matches")
-    props = [{k: vals[k][i] for k in fields if vals[k][i]} for i in range(len(geoms))]
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(prefix="export-", suffix=".topojson", dir=CACHE_DIR)
+    fd, name = tempfile.mkstemp(prefix="export-", suffix=".geojson", dir=CACHE_DIR)
     os.close(fd)
     path = Path(name)
-    topojson_writer.write_topojson(path, geoms, props, _safe(body.name))
+    with path.open("w", encoding="utf-8") as f:
+        f.write('{"type":"FeatureCollection","features":[')
+        for i, geom in enumerate(shapely.to_geojson(geoms)):
+            props = {k: vals[k][i] for k in fields if vals[k][i]}
+            f.write(("," if i else "") + _feature(props, geom))
+        f.write("]}")
     return path
 
 
@@ -487,7 +508,8 @@ def _geometry(ds: dict, body: ViewBody, gen: int) -> bytes:
     data, idx = _fast_select(ds, body)
     if gen != ds.get("gen"):  # a newer request replaced this one
         return b""
-    return osm_fast.encode(data, idx, body.layer, PALETTE)
+    result = osm_fast.features(data, idx, body.layer, body.excluded)
+    return osm_fast.encode(data, result, body.layer, LINE_PALETTE)
 
 
 @router.post("/technical/osm/geometry")
@@ -499,6 +521,22 @@ async def geometry_osm(body: ViewBody):
     ds["gen"] = ds.get("gen", 0) + 1
     content = await run_in_threadpool(_guard, "read_layer_failed", _geometry, ds, body, ds["gen"])
     return Response(content=content, media_type="application/octet-stream")
+
+
+class FeatureBody(TokenBody):
+    layer: str
+    rev: str
+    index: int
+    fields: list[str] = Field(default_factory=list, max_length=300)
+
+
+@router.post("/technical/osm/feature")
+async def feature_osm(body: FeatureBody):
+    """Properties of one feature of the map (hover / selection)."""
+    ds = _dataset(body.token)
+    data = ds.get("fast", {}).get(body.layer)
+    info = data and osm_fast.feature_info(data, body.rev, body.index, body.fields)
+    return info or {"stale": True}
 
 
 @router.post("/technical/osm/export")
@@ -514,10 +552,10 @@ async def export_osm(body: ViewBody):
             background=BackgroundTask(path.unlink, missing_ok=True),
         )
     path = await run_in_threadpool(_guard, "export_layer_failed", _export, ds, body)
-    filename = f"{_safe(_stem(ds['path']))}-{_safe(body.name)}.topojson"
+    filename = f"{_safe(_stem(ds['path']))}-{_safe(body.name)}.geojson"
     return FileResponse(
         path,
-        media_type="application/topojson+json",
+        media_type="application/geo+json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         background=BackgroundTask(path.unlink, missing_ok=True),
     )

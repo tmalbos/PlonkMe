@@ -1,12 +1,18 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { api } from "../../lib/api.js";
 import { useI18n } from "../../lib/i18n.jsx";
 import { TILE, createMapEngine } from "../../lib/googleMap.js";
 import { attribution } from "../../lib/mapProviders.js";
 
-// Lines drawn with WebGL: the vertices are uploaded to the GPU once, panning and zooming only change two uniforms.
+// Lines drawn with WebGL: each segment is one instance of a quad the vertex shader widens to a fixed pixel width.
+// The segments are uploaded once, panning and zooming only change uniforms.
 
-const RESTART = 0xffffffff; // WebGL2 ends a LINE_STRIP at this index
-const CLICK_PX = 6;
+const WIDTH = 3; // px
+const CASING = 5; // dark outline under every line
+const PICK_PX = 7;
+const CELLS = 512; // side of the grid used to find the line under the cursor
+const DARK = [0.04, 0.05, 0.07];
+const WHITE = [1, 1, 1];
 
 /** Fetches and unpacks what osm_fast.encode builds. */
 export async function fetchGeometry(body, signal) {
@@ -24,48 +30,93 @@ export async function fetchGeometry(body, signal) {
   return { count: head.count, truncated: false, gl: { ...head, xy, sizes, feature } };
 }
 
-/** Index buffer (one strip per part) and the [first, count] range of each colour. */
-function buildIndex({ vertices, parts, sizes, groups }) {
-  const index = new Uint32Array(vertices + parts);
+/** [ax, ay, bx, by] per segment (grouped by colour), the feature of each one and the range of each colour. */
+function buildSegments({ xy, sizes, feature, groups }) {
+  let total = 0;
+  for (let p = 0; p < sizes.length; p++) total += Math.max(sizes[p] - 1, 0);
+  const seg = new Float32Array(total * 4);
+  const owner = new Uint32Array(total);
   const ranges = [];
   let v = 0, n = 0, p = 0;
   for (const [color, count] of groups) {
     const first = n;
     for (let end = p + count; p < end; p++) {
-      for (let i = 0; i < sizes[p]; i++) index[n++] = v++;
-      index[n++] = RESTART;
+      for (let i = 1; i < sizes[p]; i++) {
+        const a = (v + i - 1) * 2;
+        seg[n * 4] = xy[a]; seg[n * 4 + 1] = xy[a + 1]; seg[n * 4 + 2] = xy[a + 2]; seg[n * 4 + 3] = xy[a + 3];
+        owner[n++] = feature[p];
+      }
+      v += sizes[p];
     }
     ranges.push({ first, count: n - first, rgb: [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255) });
   }
-  return { index, ranges };
+  return { seg, owner, ranges };
 }
 
-/** Label of the line closest to (x, y), relative mercator, within `reach`; null when none is. */
-function nearest({ xy, sizes, feature, labels }, x, y, reach) {
-  let best = reach * reach, found = null, v = 0;
-  for (let p = 0; p < sizes.length; p++) {
-    for (let i = 1; i < sizes[p]; i++) {
-      const a = (v + i - 1) * 2, b = a + 2;
-      const ax = xy[a], ay = xy[a + 1], dx = xy[b] - ax, dy = xy[b + 1] - ay;
-      const l = dx * dx + dy * dy;
-      const k = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0;
-      const ex = x - ax - k * dx, ey = y - ay - k * dy;
-      const d = ex * ex + ey * ey;
-      if (d < best) { best = d; found = labels[feature[p]]; }
+/** Uniform grid over the segments, so finding the one under the cursor doesn't walk all of them. */
+function buildGrid(seg) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < seg.length; i += 2) {
+    x0 = Math.min(x0, seg[i]); x1 = Math.max(x1, seg[i]);
+    y0 = Math.min(y0, seg[i + 1]); y1 = Math.max(y1, seg[i + 1]);
+  }
+  const size = Math.max(x1 - x0, y1 - y0, 1e-9) / CELLS;
+  const cell = (v, min) => Math.max(0, Math.min(CELLS - 1, Math.floor((v - min) / size)));
+  const each = (fn) => {
+    for (let s = 0; s < seg.length / 4; s++) {
+      const i = s * 4;
+      const cx0 = cell(Math.min(seg[i], seg[i + 2]), x0), cx1 = cell(Math.max(seg[i], seg[i + 2]), x0);
+      const cy0 = cell(Math.min(seg[i + 1], seg[i + 3]), y0), cy1 = cell(Math.max(seg[i + 1], seg[i + 3]), y0);
+      for (let y = cy0; y <= cy1; y++) for (let x = cx0; x <= cx1; x++) fn(y * CELLS + x, s);
     }
-    v += sizes[p];
+  };
+  const start = new Uint32Array(CELLS * CELLS + 1);
+  each((c) => { start[c + 1]++; });
+  for (let c = 1; c < start.length; c++) start[c] += start[c - 1];
+  const items = new Uint32Array(start[CELLS * CELLS]);
+  const next = start.slice();
+  each((c, s) => { items[next[c]++] = s; });
+  return { x0, y0, cell, start, items };
+}
+
+/** Feature of the segment closest to (x, y), relative mercator, within `reach`; null when there is none. */
+function pick({ seg, owner, grid }, x, y, reach) {
+  const { x0, y0, cell, start, items } = grid;
+  let best = reach * reach, found = null;
+  for (let gy = cell(y - reach, y0); gy <= cell(y + reach, y0); gy++) {
+    for (let gx = cell(x - reach, x0); gx <= cell(x + reach, x0); gx++) {
+      for (let k = start[gy * CELLS + gx]; k < start[gy * CELLS + gx + 1]; k++) {
+        const i = items[k] * 4;
+        const ax = seg[i], ay = seg[i + 1], dx = seg[i + 2] - ax, dy = seg[i + 3] - ay;
+        const l = dx * dx + dy * dy;
+        const u = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0;
+        const ex = x - ax - u * dx, ey = y - ay - u * dy;
+        const d = ex * ex + ey * ey;
+        if (d < best) { best = d; found = owner[items[k]]; }
+      }
+    }
   }
   return found;
 }
+
+const VERTEX = `#version 300 es
+in vec2 corner, a, b;
+uniform vec2 scale, offset, viewport;
+uniform float width;
+void main() {
+  vec2 pa = (a * scale + offset) * viewport * 0.5, pb = (b * scale + offset) * viewport * 0.5;
+  vec2 d = pb - pa;
+  vec2 dir = length(d) > 0.0 ? normalize(d) : vec2(1.0, 0.0);
+  vec2 p = mix(pa, pb, corner.x) + (dir * (corner.x * 2.0 - 1.0) + vec2(-dir.y, dir.x) * corner.y) * width * 0.5;
+  gl_Position = vec4(p / viewport * 2.0, 0.0, 1.0);
+}`;
+const FRAGMENT = "#version 300 es\nprecision mediump float; uniform vec3 color; out vec4 o; void main() { o = vec4(color, 1.0); }";
 
 function setup(canvas) {
   const gl = canvas.getContext("webgl2", { antialias: true });
   if (!gl) return null;
   const program = gl.createProgram();
-  for (const [type, src] of [
-    [gl.VERTEX_SHADER, "#version 300 es\nin vec2 p; uniform vec2 scale, offset; void main() { gl_Position = vec4(p * scale + offset, 0.0, 1.0); }"],
-    [gl.FRAGMENT_SHADER, "#version 300 es\nprecision mediump float; uniform vec3 color; out vec4 o; void main() { o = vec4(color, 1.0); }"],
-  ]) {
+  for (const [type, src] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, src);
     gl.compileShader(shader);
@@ -73,37 +124,58 @@ function setup(canvas) {
   }
   gl.linkProgram(program);
   gl.useProgram(program);
-  const vao = gl.createVertexArray();
-  gl.bindVertexArray(vao);
-  const points = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, points);
-  const p = gl.getAttribLocation(program, "p");
-  gl.enableVertexAttribArray(p);
-  gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-  const indices = gl.createBuffer();
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+  gl.bindVertexArray(gl.createVertexArray());
+  const attr = (name) => {
+    const at = gl.getAttribLocation(program, name);
+    gl.enableVertexAttribArray(at);
+    return at;
+  };
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.vertexAttribPointer(attr("corner"), 2, gl.FLOAT, false, 0, 0);
+  const a = attr("a"), b = attr("b");
+  gl.vertexAttribDivisor(a, 1);
+  gl.vertexAttribDivisor(b, 1);
   const uniform = (name) => gl.getUniformLocation(program, name);
-  return { gl, scale: uniform("scale"), offset: uniform("offset"), color: uniform("color") };
+  const lines = gl.createBuffer(); // every segment
+  const marked = gl.createBuffer(); // the hovered / selected feature
+  /** Draws `count` segments of `buffer`, starting at segment `first`. */
+  const draw = (buffer, first, count, rgb, width) => {
+    if (!count) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 16, first * 16);
+    gl.vertexAttribPointer(b, 2, gl.FLOAT, false, 16, first * 16 + 8);
+    gl.uniform3fv(uniforms.color, rgb);
+    gl.uniform1f(uniforms.width, width * (window.devicePixelRatio || 1));
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+  };
+  const uniforms = { scale: uniform("scale"), offset: uniform("offset"), viewport: uniform("viewport"), width: uniform("width"), color: uniform("color") };
+  return { gl, uniforms, lines, marked, draw };
 }
 
-/** data: from fetchGeometry. fitKey: refit the view when it changes. A click on a line shows its name / ref. */
-export default function GlMap({ data, fitKey }) {
+/**
+ * data: from fetchGeometry. fitKey: refit the view when it changes. view: { token, layer, fields, onDelete }.
+ * Hovering a line shows the properties ticked for export; a click keeps it selected, Delete removes it.
+ */
+export default function GlMap({ data, fitKey, view }) {
   const { t } = useI18n();
   const box = useRef(null);
   const tiles = useRef(null);
   const canvas = useRef(null);
-  const tip = useRef(null);
-  const api = useRef(null);
+  const map = useRef(null);
+  const cache = useRef({ rev: null, info: new Map() });
+  const [hover, setHover] = useState(null); // feature numbers
+  const [selected, setSelected] = useState(null);
+  const [info, setInfo] = useState(null);
 
   useEffect(() => {
     const cv = canvas.current;
     const g = setup(cv);
-    const st = { data: null, ranges: [], xf: null };
+    const st = { data: null, xf: null, hover: null, selected: null, marks: [] };
 
     const draw = (v, size) => {
-      tip.current.hidden = true;
       if (!g) return;
-      const { gl } = g;
+      const { gl, uniforms, lines, marked } = g;
       const dpr = window.devicePixelRatio || 1;
       if (cv.width !== Math.round(size.w * dpr) || cv.height !== Math.round(size.h * dpr)) {
         cv.width = Math.round(size.w * dpr);
@@ -115,70 +187,147 @@ export default function GlMap({ data, fitKey }) {
       const S = TILE * 2 ** v.z;
       const [ox, oy] = st.data.origin;
       st.xf = { S, cx: v.cx - ox, cy: v.cy - oy, w: size.w, h: size.h };
-      gl.uniform2f(g.scale, (2 * S) / size.w, (-2 * S) / size.h);
-      gl.uniform2f(g.offset, ((ox - v.cx) * 2 * S) / size.w, ((v.cy - oy) * 2 * S) / size.h);
-      for (const r of st.ranges) {
-        gl.uniform3fv(g.color, r.rgb);
-        gl.drawElements(gl.LINE_STRIP, r.count, gl.UNSIGNED_INT, r.first * 4);
+      gl.uniform2f(uniforms.viewport, cv.width, cv.height);
+      gl.uniform2f(uniforms.scale, (2 * S) / size.w, (-2 * S) / size.h);
+      gl.uniform2f(uniforms.offset, ((ox - v.cx) * 2 * S) / size.w, ((v.cy - oy) * 2 * S) / size.h);
+      for (const r of st.data.ranges) g.draw(lines, r.first, r.count, DARK, CASING);
+      for (const r of st.data.ranges) g.draw(lines, r.first, r.count, r.rgb, WIDTH);
+      for (const m of st.marks) {
+        g.draw(marked, m.first, m.count, DARK, m.width + 4);
+        g.draw(marked, m.first, m.count, WHITE, m.width);
       }
     };
 
     const engine = createMapEngine({ box: box.current, tiles: tiles.current, layer: draw, tileClass: "tp-tile", layerClass: "tp-tl" });
 
-    const el = box.current;
-    let down = null;
-    const onDown = (e) => { down = e.target.closest?.("button") ? null : { x: e.clientX, y: e.clientY }; };
+    /** Uploads the segments of the selected and hovered features, then redraws. */
+    const mark = () => {
+      if (!g || !st.data) return;
+      const { seg, owner } = st.data;
+      const parts = [];
+      st.marks = [];
+      let n = 0;
+      for (const [f, width] of [[st.selected, 6], [st.hover === st.selected ? null : st.hover, 4]]) {
+        if (f === null) continue;
+        const first = n;
+        for (let s = 0; s < owner.length; s++) if (owner[s] === f) { parts.push(seg.subarray(s * 4, s * 4 + 4)); n++; }
+        st.marks.push({ first, count: n - first, width });
+      }
+      const out = new Float32Array(n * 4);
+      parts.forEach((p, i) => out.set(p, i * 4));
+      g.gl.bindBuffer(g.gl.ARRAY_BUFFER, g.marked);
+      g.gl.bufferData(g.gl.ARRAY_BUFFER, out, g.gl.DYNAMIC_DRAW);
+      engine.render(true);
+    };
+
+    const at = (e) => {
+      if (!st.data || !st.xf) return null;
+      const r = box.current.getBoundingClientRect();
+      const { S, cx, cy, w, h } = st.xf;
+      return pick(st.data, cx + (e.clientX - r.left - w / 2) / S, cy + (e.clientY - r.top - h / 2) / S, PICK_PX / S);
+    };
+    const onMap = (e) => !e.target.closest?.("button, .tp-popup");
+    let down = null, frame = 0, last = null;
+    const onDown = (e) => { down = onMap(e) ? { x: e.clientX, y: e.clientY } : null; };
     const onUp = (e) => {
       const d = down;
       down = null;
-      if (!d || !st.data || !st.xf || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
-      const r = el.getBoundingClientRect();
-      const x = e.clientX - r.left, y = e.clientY - r.top;
-      const { S, cx, cy, w, h } = st.xf;
-      const label = nearest(st.data, cx + (x - w / 2) / S, cy + (y - h / 2) / S, CLICK_PX / S);
-      tip.current.hidden = !label;
-      tip.current.textContent = label ?? "";
-      tip.current.style.left = `${x + 12}px`;
-      tip.current.style.top = `${y + 12}px`;
+      if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 4) setSelected(at(e));
     };
+    const onMove = (e) => {
+      if (down || !onMap(e)) return;
+      last = e;
+      frame ||= requestAnimationFrame(() => { frame = 0; setHover(at(last)); });
+    };
+    const onLeave = () => setHover(null);
+    const el = box.current;
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerleave", onLeave);
 
-    api.current = { engine, st, g };
+    map.current = { engine, st, g, mark };
     return () => {
+      cancelAnimationFrame(frame);
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerleave", onLeave);
       engine.destroy();
-      api.current = null;
+      map.current = null;
     };
   }, []);
 
   useEffect(() => {
-    if (!api.current?.g) return;
-    const { st, g: { gl }, engine } = api.current;
-    const { index, ranges } = buildIndex(data);
-    gl.bufferData(gl.ARRAY_BUFFER, data.xy, gl.STATIC_DRAW);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
-    st.data = data;
-    st.ranges = ranges;
-    engine.render(true);
+    if (!map.current?.g) return;
+    const { st, g: { gl, lines }, mark } = map.current;
+    const built = buildSegments(data);
+    gl.bindBuffer(gl.ARRAY_BUFFER, lines);
+    gl.bufferData(gl.ARRAY_BUFFER, built.seg, gl.STATIC_DRAW);
+    st.data = { ...built, grid: buildGrid(built.seg), origin: data.origin };
+    st.hover = st.selected = null; // feature numbers belong to the previous data
+    setHover(null); setSelected(null);
+    mark();
   }, [data]);
+
+  useEffect(() => {
+    if (!map.current) return;
+    Object.assign(map.current.st, { hover, selected });
+    map.current.mark();
+  }, [hover, selected]);
+
+  const shown = selected ?? hover;
+  const fieldsKey = JSON.stringify(view?.fields);
+  useEffect(() => {
+    setInfo(null);
+    if (shown === null || !view) return;
+    const key = `${data.rev}|${fieldsKey}`;
+    if (cache.current.rev !== key) cache.current = { rev: key, info: new Map() };
+    const known = cache.current.info.get(shown);
+    if (known) { setInfo(known); return; }
+    let stale = false;
+    api("/technical/osm/feature", { method: "POST", body: { token: view.token, layer: view.layer, rev: data.rev, index: shown, fields: view.fields } })
+      .then((r) => { if (!stale && !r.stale) { cache.current.info.set(shown, r); setInfo(r); } })
+      .catch(() => {});
+    return () => { stale = true; };
+  }, [shown, data, fieldsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const remove = () => {
+    if (selected === null || !info) return;
+    view.onDelete(info.ids);
+    setSelected(null); setHover(null);
+  };
+  const keys = useRef(null);
+  keys.current = (e) => {
+    if (e.target.closest?.("input, select, textarea")) return;
+    if (e.key === "Escape") setSelected(null);
+    if ((e.key === "Delete" || e.key === "Backspace") && selected !== null) { e.preventDefault(); remove(); }
+  };
+  useEffect(() => {
+    const onKey = (e) => keys.current(e);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   const latest = useRef(data);
   latest.current = data;
   useEffect(() => {
     const b = latest.current.bounds;
-    if (b) api.current?.engine.fit({ w: b[0], s: b[1], e: b[2], n: b[3] }, 30, 10, true);
+    if (b) map.current?.engine.fit({ w: b[0], s: b[1], e: b[2], n: b[3] }, 30, 10, true);
   }, [fitKey]);
 
+  const props = Object.entries(info?.props ?? {});
   return <div ref={box} className="tp-map" role="img" aria-label={t("technical.map.aria")}>
     <div ref={tiles} className="tp-tiles" />
     <canvas ref={canvas} className="tp-canvas" />
     <div className="tp-zoom">
-      <button type="button" className="btn" aria-label={t("technical.map.zoomIn")} onClick={() => api.current?.engine.zoomBy(1)}>+</button>
-      <button type="button" className="btn" aria-label={t("technical.map.zoomOut")} onClick={() => api.current?.engine.zoomBy(-1)}>−</button>
+      <button type="button" className="btn" aria-label={t("technical.map.zoomIn")} onClick={() => map.current?.engine.zoomBy(1)}>+</button>
+      <button type="button" className="btn" aria-label={t("technical.map.zoomOut")} onClick={() => map.current?.engine.zoomBy(-1)}>−</button>
     </div>
     <div className="tp-attr">{attribution()}</div>
-    <div ref={tip} className="tp-tip" hidden />
+    {info && shown !== null && <div className="tp-popup">
+      {props.length ? <dl>{props.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl> : <span className="muted">{t("technical.extract.noTicked")}</span>}
+      {selected !== null && <button type="button" className="btn ghost" onClick={remove}>{t("technical.extract.delete")}</button>}
+    </div>}
   </div>;
 }

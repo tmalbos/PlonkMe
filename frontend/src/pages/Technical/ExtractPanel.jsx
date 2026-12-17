@@ -34,6 +34,12 @@ export const MODES = [
 const SHAPES = [["multipolygons", "technical.extract.shapes.areas"], ["lines", "technical.extract.shapes.lines"], ["points", "technical.extract.shapes.points"]];
 const FEW = 12; // properties shown before "Show all"
 
+const NONE = [];
+const deleted = new Map(); // `${token}|${layer}` -> [ids of each deleted feature], kept while the app is open
+
+/** "austria-latest.osm.pbf" + roads -> "austria-roads" */
+const defaultName = (file, mode) => `${file.replace(/(\.osm)?\.pbf$/i, "").replace(/-(latest|\d{6})$/i, "").toLowerCase()}-${mode === "coast" ? "coastline" : mode}`;
+
 /** Everything below the mode picker for the non-admin kinds. Reports the map preview up through onView. */
 export default function ExtractPanel({ ds, mode, onView }) {
   const { t, lang } = useI18n();
@@ -42,6 +48,8 @@ export default function ExtractPanel({ ds, mode, onView }) {
   const [pickKey, setPickKey] = useState("");
   const [picked, setPicked] = useState([]);
   const [rules, setRules] = useState([]);
+  const [fileName, setFileName] = useState(null); // null = follow the default
+  const [, setDeletions] = useState(0); // re-render when `deleted` changes
   const [fields, setFields] = useState([]);
   const [showAll, setShowAll] = useState(false);
   const [search, setSearch] = useState("");
@@ -58,7 +66,7 @@ export default function ExtractPanel({ ds, mode, onView }) {
   useEffect(() => {
     setPicked(preset?.pick?.defaults ?? []);
     setFields(preset?.fields ?? ["name"]);
-    setPickKey(""); setShowAll(false); setSearch(""); setErr(""); setRules([]);
+    setPickKey(""); setShowAll(false); setSearch(""); setErr(""); setRules([]); setFileName(null);
   }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -78,6 +86,10 @@ export default function ExtractPanel({ ds, mode, onView }) {
   const fast = !!preset?.fast;
   const applied = fast ? activeRules(rules) : [];
   const filtersKey = JSON.stringify([filters, applied]);
+  const removedKey = `${ds.token}|${layer}`;
+  const removed = deleted.get(removedKey) ?? NONE;
+  const excluded = removed.flat();
+  const setRemoved = (change) => { deleted.set(removedKey, change(deleted.get(removedKey) ?? [])); setDeletions((n) => n + 1); };
 
   useEffect(() => {
     let stale = false;
@@ -85,16 +97,18 @@ export default function ExtractPanel({ ds, mode, onView }) {
     setBusy(true);
     const t = setTimeout(() => {
       const request = fast
-        ? fetchGeometry({ token: ds.token, layer, filters, rules: applied }, abort.signal)
+        ? fetchGeometry({ token: ds.token, layer, filters, rules: applied, excluded }, abort.signal)
         : api("/technical/osm/preview", { method: "POST", body: { token: ds.token, layer, filters, limit: 2000 } });
       request
         .then((r) => { if (stale || r.stale) return; setRes({ ...r, key: `${mode}|${layer}|${filtersKey}` }); setErr(""); setBusy(false); })
         .catch((e) => { if (!stale) { setErr(fast ? e.message : errorText(e)); setBusy(false); } });
     }, 400);
     return () => { stale = true; abort.abort(); clearTimeout(t); };
-  }, [ds.token, mode, layer, filtersKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ds.token, mode, layer, filtersKey, removed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { onView({ res, busy }); }, [res, busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    onView({ res, busy, token: ds.token, layer, fields, onDelete: (ids) => setRemoved((l) => [...l, ids]) });
+  }, [res, busy, fields]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onView(null), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const info = useMemo(() => new Map((scan?.fields ?? []).map((f) => [f.key, f])), [scan]);
@@ -116,17 +130,18 @@ export default function ExtractPanel({ ds, mode, onView }) {
 
   const toggle = (set, v) => set((l) => (l.includes(v) ? l.filter((x) => x !== v) : [...l, v]));
 
+  const suggestion = defaultName(ds.file.name, mode);
   const exportFile = async () => {
     setExporting(true); setErr("");
     try {
       const r = await fetch("/api/technical/osm/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: ds.token, layer, filters, rules: applied, fields, name: mode }),
+        body: JSON.stringify({ token: ds.token, layer, filters, rules: applied, excluded, fields, name: mode }),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
-      const name = (r.headers.get("Content-Disposition") || "").match(/filename="?([^";]+)/)?.[1] || "osm.topojson";
-      download(await r.blob(), name);
+      const base = (fileName ?? "").trim().replace(/\.geojson$/i, "") || suggestion;
+      download(await r.blob(), `${base}.geojson`);
     } catch (e) { setErr(e.message); } finally { setExporting(false); }
   };
 
@@ -164,6 +179,12 @@ export default function ExtractPanel({ ds, mode, onView }) {
 
     {fast && <RuleFilters rules={rules} onChange={setRules} fields={scan?.fields ?? []} numeric={!!preset.numeric} />}
 
+    {fast && removed.length > 0 && <p className="muted">
+      {t("technical.extract.deleted", { n: removed.length })}{" "}
+      <button type="button" className="link-btn" onClick={() => setRemoved((l) => l.slice(0, -1))}>{t("technical.extract.undo")}</button>{" "}
+      <button type="button" className="link-btn" onClick={() => setRemoved(() => [])}>{t("technical.extract.restore")}</button>
+    </p>}
+
     <h3>{t("technical.extract.properties")}</h3>
     {showAll && <input type="search" aria-label={t("technical.extract.searchProperties")} placeholder={t("technical.extract.searchProperties")} value={search} onChange={(e) => setSearch(e.target.value)} />}
     <div className="tp-tags">
@@ -178,6 +199,13 @@ export default function ExtractPanel({ ds, mode, onView }) {
     {scan?.partial && <p className="muted">{t("technical.extract.sampled", { n: scan.sampled.toLocaleString(lang) })}</p>}
 
     <h3>{t("technical.shared.export")}</h3>
-    <button type="button" className="btn ghost" disabled={exporting} onClick={exportFile}>{exporting ? t("technical.shared.building") : mode === "coast" ? "GeoJSON" : "TopoJSON"}</button>
+    <div className="tp-field">
+      <label htmlFor="ex-file">{t("technical.exportDialog.fileName")}</label>
+      <span className="tp-suffix">
+        <input id="ex-file" value={fileName ?? suggestion} onChange={(e) => setFileName(e.target.value)} />
+        <span className="muted">.geojson</span>
+      </span>
+    </div>
+    <button type="button" className="btn ghost" disabled={exporting} onClick={exportFile}>{exporting ? t("technical.shared.building") : "GeoJSON"}</button>
   </>;
 }
