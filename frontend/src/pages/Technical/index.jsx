@@ -4,6 +4,7 @@ import AdminExtractor from "./AdminExtractor.jsx";
 import CoastTagger from "./CoastTagger.jsx";
 import Polygonizer from "./Polygonizer.jsx";
 import StainTool from "./StainTool.jsx";
+import Toponyms from "./Toponyms.jsx";
 
 // To add a tool: build a component, import it and add one entry. Tabs appear once there are 2+.
 const TOOLS = [
@@ -11,6 +12,7 @@ const TOOLS = [
   { id: "stain", label: "technical.tabs.stain", Component: StainTool },
   { id: "admin", label: "technical.modes.admin", Component: AdminExtractor },
   { id: "coast", label: "technical.tabs.coast", Component: CoastTagger },
+  { id: "toponyms", label: "technical.tabs.toponyms", Component: Toponyms },
 ];
 
 export default function Technical({ seg }) {

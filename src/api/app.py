@@ -22,6 +22,7 @@ from src.api.routers import (
     streetview,
     study_scripts,
     sync,
+    toponyms,
 )
 from src.app_context import AppContext
 from src.explore import endpoints as explore
@@ -76,6 +77,7 @@ for router_module in (
     pbf_admin,
     osm_extract,
     coast_tagger,
+    toponyms,
     stain,
     plonkit_import,
 ):

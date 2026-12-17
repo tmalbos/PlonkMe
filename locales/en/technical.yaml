@@ -29,11 +29,27 @@ tabs:
   polygonizer: Polygonizer
   stain: Stain to polygons
   coast: Coast tagger
+  toponyms: Toponym analyzer
 
 map:
   aria: Map with the features
   zoomIn: Zoom in
   zoomOut: Zoom out
+
+toponyms:
+  fileTitle: OSM file (.osm.pbf)
+  filePlaceholder: Drop an .osm.pbf here
+  indexed: "{n} named places indexed."
+  search: Search names
+  prefix: Starts with
+  suffix: Ends with
+  contains: Contains
+  strings: Strings (comma or one per line)
+  searching: Searching…
+  matches: "{n} matches"
+  country: Country label (optional)
+  exportJson: Export mapmaking JSON
+  mapAria: Map with the matching places
 
 coast:
   country: Country
