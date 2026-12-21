@@ -9,6 +9,13 @@ import "./overlay.css";
 
 const GEO_KINDS = ["polygons", "lines", "points"];
 const norm = (s) => s.trim().toLowerCase();
+// Lines / points of a map-only clue are asked for as the polygons they stand for at the clue's size: the card treats them like any polygon.
+const geoUrl = (cc, file, clue, k) => {
+  const q = [];
+  if (clue.rev) q.push(`v=${clue.rev}`);
+  if (k !== "polygons" && clue.geo_size != null) q.push(`size=${clue.geo_size}`);
+  return `/api/clues/${cc}/geo/${file}${q.length ? `?${q.join("&")}` : ""}`;
+};
 
 // The country with the areas a clue applies to painted on it.
 // - Saved geometry clues carry `clue.overlay`: a transparent picture of the region already drawn on its country
@@ -46,13 +53,13 @@ function ClueMap({ cc, clue, align, onArea, selected }) {
       const file = fileOf(k);
       if (k === "polygons") loaded.current = file;
       if (clue.geo?.[k]) continue;
-      fetch(`/api/clues/${cc}/geo/${file}${clue.rev ? `?v=${clue.rev}` : ""}`)
+      fetch(geoUrl(cc, file, clue, k))
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${file}: HTTP ${r.status}`))))
         .then((g) => !off && setGeo((p) => ({ ...p, [k]: g })))
         .catch((e) => !off && setErr(t("explore.geo.clueLoadFailed", { file, message: e.message })));
     }
     return () => { off = true; };
-  }, [cc, clue.id, clue.rev, overlay]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cc, clue.id, clue.rev, clue.geo_size, overlay]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Picking another depth swaps the map in place: no reload flash, the zoom is kept.
   useEffect(() => {
@@ -104,7 +111,7 @@ function ClueMap({ cc, clue, align, onArea, selected }) {
     const Preview = zoomable ? ZoomableRegion : RegionPreview;
     // A locked view (drawn clues) is where the map starts, and the furthest it zooms out. Zooming in is free.
     return <>
-      <Preview key={zoomable ? JSON.stringify(clue.view ?? null) : "fixed"} cc={cc} layers={kinds.map((k) => geo[k])} align={align} onArea={onArea} selected={selected} showNames={clue.show_names !== false} size={clue.lines || clue.points ? clue.geo_size : undefined}
+      <Preview key={zoomable ? JSON.stringify(clue.view ?? null) : "fixed"} cc={cc} layers={kinds.map((k) => geo[k])} align={align} onArea={onArea} selected={selected} showNames={clue.show_names !== false}
         {...(zoomable ? { initial: clue.view ?? undefined, lock: clue.view ?? undefined } : clue.view ? { zoom: clue.view } : {})} projection={clue.projection} focus={focus} onUnfocus={() => setFocus(null)} onPin={setFocus} />
       {depths.length > 1 && <div className="tabs" style={{ margin: "8px 0 0" }} role="group" aria-label={t("country.map.depthAria")}>
         {depths.map((d) => <button key={d} type="button" className={d === depth ? "on" : ""} aria-pressed={d === depth} onClick={() => pickDepth(d)}>{d}</button>)}

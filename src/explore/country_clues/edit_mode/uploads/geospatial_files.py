@@ -89,6 +89,40 @@ def thicken(geoms, size: int | None = None):
     return widen(geoms, size_radius(size))
 
 
+def widened_geojson(gdf: gpd.GeoDataFrame, size: int | None, outline=None) -> dict:
+    """A file of lines / points as the polygons they stand for at slider position `size`, in the shape the browser reads
+    saved polygons in (see _to_geojson): ONE merged geometry per category (the whole file when it has no names), with its
+    name and color. Merged because overlapping pieces drawn as one path would leave holes where they cross.
+    Clipped to the country like drawn and imported polygons are. Computed on demand, never stored.
+    """
+    geoms = gdf.geometry.to_numpy()
+    named = {"name", "color"} <= set(gdf.columns)
+    names = gdf["name"].astype(str).to_numpy() if named else np.zeros(len(gdf), dtype=object)
+    order = list(dict.fromkeys(names))
+    first = [int(np.flatnonzero(names == n)[0]) for n in order]
+    wide = np.array(
+        [thicken(geoms[names == n], size) or shapely.Polygon() for n in order], dtype=object
+    )
+    if outline is not None and not outline.is_empty:
+        land = shapely.make_valid(outline)
+        shapely.prepare(land)
+        wide = shapely.intersection(wide, land)
+    if not named:
+        return _to_geojson(wide, precision=None)
+    extra = {}
+    if "color_overridden" in gdf.columns:
+        extra["color_overridden"] = (
+            gdf["color_overridden"].fillna(False).astype(bool).to_numpy()[first]
+        )
+    return _to_geojson(
+        wide,
+        precision=None,
+        names=np.array(order, dtype=object),
+        colors=gdf["color"].astype(str).to_numpy()[first],
+        **extra,
+    )
+
+
 def _vertices(geoms) -> int:
     return int(shapely.get_num_coordinates(geoms).sum())
 

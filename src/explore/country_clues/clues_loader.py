@@ -52,7 +52,7 @@ def _rev(cc: str, c: dict, color: str) -> int | None:
             rev = max(rev, p.stat().st_mtime_ns)
     if not rev:
         return None
-    return rev + (zlib.crc32(color.encode()) if c.get("overlay") else 0)
+    return rev + (zlib.crc32(color.encode()) if c.get("overlay") else 0) + (c.get("geo_size") or 0)
 
 
 def _image_size(cc: str, c: dict) -> list[int] | None:
@@ -107,7 +107,7 @@ def _geo_files(c: dict) -> dict[str, str]:
     return out
 
 
-def _embed(cc: str, c: dict, color: str) -> None:
+def _embed(cc: str, c: dict, color: str, local=None) -> None:
     """What the card would otherwise fetch on its own, so one batch holds everything it needs."""
     if c.get("overlay") and not c.get("view") and _geo_files(c):
         p = CLUES_DIR / cc / c["overlay"]
@@ -118,12 +118,16 @@ def _embed(cc: str, c: dict, color: str) -> None:
     geo = {}
     for kind, name in _geo_files(c).items():
         with contextlib.suppress(Exception):
-            geo[kind] = clue_geo(cc, name)
+            # lines / points come as the polygons they stand for, like every other area of a map-only clue
+            thin = kind != "polygons" and c.get("geo_size") is not None
+            geo[kind] = clue_geo(cc, name, c["geo_size"], local) if thin else clue_geo(cc, name)
     if geo:
         c["geo"] = geo
 
 
-def load_clues(cc: str, scope: str | None = None, ids: list[str] | None = None) -> list[dict]:
+def load_clues(
+    cc: str, scope: str | None = None, ids: list[str] | None = None, local=None
+) -> list[dict]:
     items = _items(cc)
     if scope:
         items = [c for c in items if c.get("scope") == scope]
@@ -148,7 +152,7 @@ def load_clues(cc: str, scope: str | None = None, ids: list[str] | None = None) 
                 names = set(pq.read_schema(CLUES_DIR / cc / c["polygons"]).names)
                 c["drawn"] = {"name", "color"} <= names
                 c["shaded"] = "drawn" in names  # made with the shade draw tool (photo clues)
-        _embed(cc, c, color)
+        _embed(cc, c, color, local)
         rev = _rev(cc, c, color)
         if rev:
             c["rev"] = rev

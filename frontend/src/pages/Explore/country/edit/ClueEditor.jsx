@@ -15,6 +15,7 @@ import { useDrawBusy, useDrawPending } from "./draw/drawBusy.js";
 import { URL_OK, fileUrl } from "../url.js";
 import { discardStaged } from "./imageTools.js";
 import { SPOT_MID, SPOT_STEPS } from "./draw/spots.js";
+import useWidened from "./useWidened.js";
 import { NOTE_TYPES } from "../../../../lib/meta.js";
 import { REL_LABEL, sameRel } from "../relations.js";
 import { DEFAULT_LOCATION, GENERAL_TAGS, LOCATION_TAGS } from "../../../../lib/meta.js";
@@ -111,7 +112,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   const importRegion = !clue && prefill?.scope === "reg" && !!prefill?.mediaText && !noRegion && tab !== "draw" && (!mainKind || isImage); // import: the region slot is there from the start, not after the photo loads
   const showArea = scope === "reg" && (isImage || importRegion); // a photo needs a region; an SVG/CSV/geometry is its own
   const drawing = scope === "reg" && tab === "draw";
-  const thinKind = !drawing && media.kind === "geometry" ? media.upload?.kind ?? geoKindOf(clue) : null;
+  const thinKind = media.kind === "geometry" ? media.upload?.kind ?? geoKindOf(clue) : null;
   const sized = scope === "reg" && (thinKind === "lines" || thinKind === "points"); // map-only lines / points have a size
   const phoneOverlays = drawing && !isImage && general === "Phone Numbers"; // each category can list overlays (phone number map clues)
   // Import: the size the incoming picture will have, so its box has the final height before it has downloaded.
@@ -119,6 +120,10 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   const reserve = prefill?.scope === "reg" ? streetView : prefill?.aspect ?? streetView;
   // named, colored areas (drawn here, or a stored drawn clue): they can show their names on the map
   const namedAreas = scope === "reg" && !isImage && (drawing || (media.upload ? !!media.upload.geojson?.colors : mainKind === "geometry" && !!(clue?.polygons || clue?.lines || clue?.points)));
+  // Map-only lines / points are shown as the polygons they stand for at their size (the server widens them, nothing is stored).
+  const widenedUrl = !sized ? null : media.upload ? `/api/clues/staged/${media.upload.token}/${media.upload.kind}/geo?cc=${cc}&size=${geoSize}`
+    : clue?.lines || clue?.points ? `/api/clues/${cc}/geo/${clue.lines ?? clue.points}?v=${clue.rev ?? 0}&size=${geoSize}` : null;
+  const widened = useWidened(media.upload ? widenedUrl : null);
   const modeToggle = scope === "reg" && (tab === "draw" || !isImage)
     ? <div className="ed-mode" role="group" aria-label={t("country.edit.editor.regionSource")}>
         {[["import", t("country.edit.editor.import")], ["draw", t("country.edit.editor.draw")]].map(([k, l]) =>
@@ -248,7 +253,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
         scope, info, tags: [location, general], deck, blur: isImage && blur,
       max_height: isImage || scope === "reg" ? maxH : null, // a regional clue keeps its height whatever is imported
       show_names: isImage || showNames,
-      prefix_colors: namedAreas && prefixColors,
+      prefix_colors: namedAreas && !sized && prefixColors,
       overlays: phoneOverlays ? overlays : {},
       view: scope === "reg" ? view : null, // ...and its lock
       geo_size: sized ? geoSize : null,
@@ -321,10 +326,10 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   // What the media box shows when it is not a picture. A stored CSV / geometry is drawn on its country.
   const mediaPreview = media.kind && media.kind !== "image"
     ? media.upload
-      ? <Preview kind={media.kind} v={media.upload} cc={cc} showNames={showNames} projection={projection} size={sized ? geoSize : undefined} />
+      ? <Preview kind={media.kind} v={sized ? { ...media.upload, geojson: widened } : media.upload} cc={cc} showNames={showNames} projection={projection} />
       : media.kind === "svg"
         ? <img className="ed-media-img" src={fileUrl(cc, clue?.svg, clue?.rev)} alt="" />
-        : clue ? <div className="clue-full"><ClueMap cc={cc} clue={{ ...clue, show_names: showNames, projection, ...(sized ? { geo_size: geoSize, overlay: undefined } : {}) }} /></div> : undefined
+        : clue ? <div className="clue-full"><ClueMap cc={cc} clue={{ ...clue, show_names: showNames, projection, ...(sized ? { geo_size: geoSize, overlay: undefined, geo: undefined } : {}) }} /></div> : undefined
     : undefined;
 
   // The region a stored photo already has. It is drawn on the photo (AreaPicker), so the slot only names it.
@@ -360,7 +365,8 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
       {/* Same grid as the clue card: media on the left, body on the right. */}
       <div className="clue ed-clue">
         <div className="ed-left" ref={colRef}>
-          {drawing ? <DrawMap buildRef={drawRef} cc={cc} staged={!!media.upload} onResult={takeDrawn} trailing={modeToggle} optionsEl={chkEl} showNames={showNames} prefixColors={prefixColors} stored={clue?.polygons ?? null} storedView={view} onView={setView} maxH={maxH} onMaxH={setMaxH} projection={projection} overlaysOn={phoneOverlays} storedOverlays={clue?.overlays ?? null} onOverlays={setOverlays} /> : <ClueImage ref={imgApi} current={imageGone ? null : clue?.image ? fileUrl(cc, clue.image, clue.rev) : null} colRef={colRef} overlay={badges}
+          {drawing ? <DrawMap buildRef={drawRef} cc={cc} staged={!!media.upload} onResult={takeDrawn} trailing={modeToggle} optionsEl={chkEl} showNames={showNames} prefixColors={prefixColors} stored={clue?.polygons ?? null} storedView={view} onView={setView} maxH={maxH} onMaxH={setMaxH} projection={projection} overlaysOn={phoneOverlays} storedOverlays={clue?.overlays ?? null} onOverlays={setOverlays}
+            guideUrl={widenedUrl} /> : <ClueImage ref={imgApi} current={imageGone ? null : clue?.image ? fileUrl(cc, clue.image, clue.rev) : null} colRef={colRef} overlay={badges}
             preview={mediaPreview} incoming={incoming}
             regionSlot={showArea} onOverlay={setOvEl} loading={mediaBusy || (!!prefill?.pending && !mainKind)} reserve={reserve}
             onOtherFile={(f) => takeMedia({ file: f })} onOtherText={(t) => takeMedia({ text: t })} onRemove={removeMedia}

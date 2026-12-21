@@ -17,7 +17,7 @@ import geopandas as gpd
 import pandas as pd
 import pyarrow.parquet as pq
 import shapely
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -72,6 +72,7 @@ from src.explore.country_clues.edit_mode.uploads.geospatial_files import (
     _process_geo,
     _shades_of,
     _to_geojson,
+    widened_geojson,
 )
 from src.explore.country_clues.edit_mode.uploads.images import _process_image
 from src.explore.country_clues.projection_rules import projection_for
@@ -350,12 +351,39 @@ def _extra_url(folder: Path, value: str) -> str:
 
 
 @router.get("/clues/{cc}/geo/{name}")
-def clue_geo_response(cc: str, name: str):
-    return JSONResponse(clue_geo(cc, name))
+def clue_geo_response(
+    cc: str,
+    name: str,
+    request: Request,
+    size: Annotated[int | None, Query(ge=0, le=SIZE_STEPS)] = None,
+):
+    """The file's geometry. With `size`, lines / points come back widened to polygons (see widened_geojson)."""
+    return JSONResponse(clue_geo(cc, name, size, get_ctx(request).local_geo))
 
 
-def clue_geo(cc: str, name: str) -> dict:
+@router.get("/clues/staged/{token}/{kind}/geo")
+def staged_geo(
+    token: str,
+    kind: str,
+    request: Request,
+    cc: str,
+    size: Annotated[int | None, Query(ge=0, le=SIZE_STEPS)] = None,
+):
+    """An uploaded file of lines / points widened to polygons at `size`, before it is saved."""
+    return JSONResponse(
+        _widened(_staged_path(token, kind), size, _cc(cc), get_ctx(request).local_geo)
+    )
+
+
+def _widened(path: Path, size: int | None, cc: str, local) -> dict:
+    outline = _outline(local, cc) if local is not None else None
+    return widened_geojson(gpd.read_parquet(path), size, outline)
+
+
+def clue_geo(cc: str, name: str, size: int | None = None, local=None) -> dict:
     path = _asset(cc, name)
+    if size is not None:  # only asked for clues made of lines / points
+        return _widened(path, size, _cc(cc), local)
     stat = path.stat()
     return _read_clue_geo(_cc(cc), path, stat.st_mtime_ns, stat.st_size)
 

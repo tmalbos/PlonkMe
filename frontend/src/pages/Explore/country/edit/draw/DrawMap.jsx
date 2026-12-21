@@ -49,8 +49,11 @@ const toDataUrl = async (url) => {
  *  The server builds the colored polygons from the list of actions; the server also stages the result, which is handed to `onResult`
  *  (null when nothing is drawn). `trailing` goes at the end of the toolbar row (the Import | Draw switch).
  *  Lock (toolbar): remembers the zoom and position on screen as `{ k, fx, fy }` (see ZoomableRegion) and hands it to `onView`;
- *  the card then opens on that framing instead of the whole country. `storedView` is the framing already locked (null = none). */
-export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, showNames, prefixColors, stored, storedView, onView, maxH, onMaxH, projection, overlaysOn, storedOverlays, onOverlays, buildRef }) {
+ *  the card then opens on that framing instead of the whole country. `storedView` is the framing already locked (null = none).
+ *  guideUrl: a map-only clue made of lines / points, as the polygons they stand for (see widened_geojson on the server). They are loaded
+ *  exactly like a saved drawing (same categories, colors, names, look), but only to be looked at: nothing can be painted and nothing is
+ *  built or sent, so they are never turned into polygons. Only the framing, the height and the tiles can be changed here. */
+export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, showNames, prefixColors, stored, storedView, onView, maxH, onMaxH, projection, overlaysOn, storedOverlays, onOverlays, buildRef, guideUrl }) {
   const { t } = useI18n();
   const [base, setBase] = useState(null);
   const [err, setErr] = useState("");
@@ -78,6 +81,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
   const viewApplied = useRef(false);
   const known = useRef(new Set()); // gids of the shapes the server already holds: their geometry is not sent again
   const geoSeen = useRef(new Map()); // area name -> { s, g }: an unchanged area keeps its geometry object, so its name spot is not recomputed
+  const readOnly = !!guideUrl; // lines / points are only shown: any drawing would turn them into polygons
   const [hh, setHh] = useState(null); // live height readout while dragging the height handle
   const hdrag = useRef(null);
   const colorRef = useRef(null);
@@ -148,9 +152,10 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
 
   // Editing a saved drawing: its areas (and their images) come back as shapes, so they can be repainted, renamed, erased or recolored.
   useEffect(() => {
-    if (!stored) return undefined;
+    const url = guideUrl ?? (stored ? `/api/clues/${cc}/geo/${stored}` : null);
+    if (!url) return undefined;
     let off = false;
-    fetch(`/api/clues/${cc}/geo/${stored}`)
+    const load = () => fetch(url)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.statusText))))
       .then(async (g) => {
         if (off) return;
@@ -188,8 +193,9 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
         setColored(loaded.colored);
       })
       .catch((e) => !off && setErr(errorText(e)));
-    return () => { off = true; };
-  }, [cc, stored]);
+    const timer = setTimeout(load, guideUrl ? 120 : 0); // a guide follows the size slider: wait for it to rest
+    return () => { off = true; clearTimeout(timer); };
+  }, [cc, stored, guideUrl]);
 
   // The server builds the drawing once, when the clue is saved (the editor calls `buildRef.current()`); until then the
   // map is drawn from the items alone, so a fill or a stroke costs no server work beyond its own request.
@@ -218,6 +224,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
   }
 
   useEffect(() => {
+    if (readOnly) return; // a guide is never built
     if (!items.length) {
       setBusy(false); setDrawPending(false);
       if (had.current) { had.current = false; resultRef.current(null); }
@@ -242,6 +249,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
   overlaysRef.current = onOverlays;
   const drawn = useRef(false);
   useEffect(() => {
+    if (readOnly) return;
     if (items.length) drawn.current = true;
     if (!overlaysRef.current || (stored && !drawn.current)) return;
     const out = {};
@@ -366,7 +374,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
     onView?.(next);
   };
 
-  const painting = tool !== "fill";
+  const painting = !readOnly && tool !== "fill";
   const used = [...new Set(items.filter((i) => i.op !== "erase").map((i) => i.slot))].sort((a, b) => a - b);
   let pending = 0; // the new, unsaved category: the first slot nobody painted with yet
   while (used.includes(pending)) pending += 1;
@@ -427,7 +435,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
 
   const down = (e) => {
     const alt = e.button === 1 || e.button === 2;
-    if (alt || (tool === "fill" && e.button === 0)) {
+    if (alt || readOnly || (tool === "fill" && e.button === 0)) {
       if (alt) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); swallowContextMenu(); }
       drag.current = { kind: "pan", x: e.clientX, y: e.clientY, v: view, moved: alt };
       panned.current = false;
@@ -511,15 +519,15 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
     <div className={`dm named ${tiles ? "tiles" : ""}`} ref={wrap}>
       {proj ? <>
         {tiles && (proj.toWorld ? <TileBackdrop proj={proj} view={view} /> : <WarpedBackdrop proj={proj} view={view} />)}
-        <div className="dm-levels" role="group" aria-label={t("country.edit.draw.levelsAria")}>
+        {!readOnly && <div className="dm-levels" role="group" aria-label={t("country.edit.draw.levelsAria")}>
           {(nLevels ? Array.from({ length: nLevels }, (_, i) => [i + 1, t("country.edit.draw.adm", { n: i + 1 })]) : [[0, t("country.sections.national")]]).map(([v, l]) =>
             <button key={l} type="button" className={level === v ? "on" : ""} aria-pressed={level === v} onClick={() => setLevel(v)}>{l}</button>)}
-        </div>
+        </div>}
         <svg ref={svg} className="dm-svg" viewBox={`${view.x} ${view.y} ${view.w} ${(view.w * proj.H) / W}`} role="img" aria-label={t("country.edit.draw.mapAria")}
           style={{ cursor: painting ? "crosshair" : undefined, maxHeight: tiles ? undefined : cap, height: locked && !tiles && svgBox[0] ? Math.min(cap, Math.round((svgBox[0] * proj.H * locked.k) / ((locked.kh ?? locked.k) * W))) : undefined }} onContextMenu={(e) => e.preventDefault()}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <path className="cl-r" d={landD} fillRule="evenodd" />
-          <Units paths={unitPaths} click={tool === "fill"} onPick={onPick} />
+          <Units paths={unitPaths} click={!readOnly && tool === "fill"} onPick={onPick} />
           <g className="dm-paint"><PaintedLayer items={items} fwd={proj.fwd} perLat={proj.perLat} H={proj.H} land={landD} fillOf={fillOf} /></g>
           {labels && <LabelLayer lay={labels} u={1 / nameScale} />}
           <LockBox locked={locked} setLocked={setLocked} onView={onView} proj={proj} view={view} toSvg={toSvg} />
@@ -535,12 +543,12 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
       </> : err ? <p className="err">{err}</p> : <p className="muted">{t("country.edit.draw.loading")}</p>}
     </div>
     <div className="ed-tools dm-tools" role="toolbar" aria-label={t("country.edit.draw.toolsAria")}>
-      {TOOLS.map(([k, icon]) => <button key={k} type="button" className="ed-tool" aria-pressed={tool === k} aria-label={t(`country.edit.draw.tools.${k}`)} title={t(`country.edit.draw.tools.${k}`)}
+      {!readOnly && TOOLS.map(([k, icon]) => <button key={k} type="button" className="ed-tool" aria-pressed={tool === k} aria-label={t(`country.edit.draw.tools.${k}`)} title={t(`country.edit.draw.tools.${k}`)}
         onClick={() => setTool(k)}>{icon}</button>)}
       {painting && <input type="range" min="4" max="80" value={size} aria-label={t("country.edit.draw.brushSize")} title={t("country.edit.draw.brushSize")} onChange={(e) => setSize(Number(e.target.value))} />}
-      <i className="ed-sep" />
+      {!readOnly && <><i className="ed-sep" />
       <button type="button" className="ed-tool" aria-label={t("country.edit.draw.undo")} title={t("country.edit.draw.undo")} disabled={!items.length} onClick={() => setItems((it) => it.slice(0, -1))}>↶</button>
-      <button type="button" className="ed-tool" aria-label={t("common.actions.clear")} title={t("country.edit.draw.clear")} disabled={!items.length} onClick={() => { setItems([]); setImages({}); setLooks({}); setOvl({}); setColorOverrides({}); }}>×</button>
+      <button type="button" className="ed-tool" aria-label={t("common.actions.clear")} title={t("country.edit.draw.clear")} disabled={!items.length} onClick={() => { setItems([]); setImages({}); setLooks({}); setOvl({}); setColorOverrides({}); }}>×</button></>}
       <button type="button" className="ed-tool" aria-pressed={!!locked} aria-label={locked ? t("country.edit.draw.unlock") : t("country.edit.draw.lock")} disabled={!proj}
         title={locked ? t("country.edit.draw.unlockTitle") : t("country.edit.draw.lockTitle")} onClick={toggleLock}>
         <svg {...ico}><rect x="5" y="11" width="14" height="9" rx="2" /><path d={locked ? "M8 11V8a4 4 0 0 1 8 0v3" : "M8 11V8a4 4 0 0 1 7.5-2"} /></svg></button>
@@ -549,9 +557,9 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
       <span className={`dm-status ${err && proj ? "err" : "muted"}`}>{proj && err ? err : busy ? t("country.edit.draw.saving") : ""}</span>
       {trailing}
     </div>
-    {optionsEl && createPortal(<label className="chk-row"><input type="checkbox" checked={colored} onChange={(e) => setColored(e.target.checked)} />
+    {optionsEl && !readOnly && createPortal(<label className="chk-row"><input type="checkbox" checked={colored} onChange={(e) => setColored(e.target.checked)} />
       {t("country.edit.draw.paintColors")}</label>, optionsEl)}
-    {proj && <div className="dm-cats">
+    {proj && !readOnly && <div className="dm-cats">
       <div className="dm-catbar">
         <div className="dm-color" ref={colorRef}>
           <button type="button" className={`dm-color-btn ${used.length > 0 ? "has-menu" : ""}`} aria-haspopup="menu" aria-expanded={colorOpen} aria-label={t("country.edit.draw.pickColor")} title={t("country.edit.draw.pickColor")}

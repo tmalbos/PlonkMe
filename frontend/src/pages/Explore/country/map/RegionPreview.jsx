@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../../../lib/api.js";
 import { useI18n } from "../../../../lib/i18n.jsx";
 import { bboxOf, shadeFactor, shapes, solidPath } from "./geoDraw.js";
-import { spotWidth } from "../edit/draw/spots.js";
 import { makeProjection } from "./projections.js";
 import { isImageExtra, loadDims, useImageDims } from "./dims.js";
 import { FOCUS_K, MAX_PINS, aloneSmall, centre, isSmall, mergePins, polyArea, splitPins, tiers } from "./pins.js";
@@ -108,9 +107,8 @@ function Pin({ at: [x, y], className = "cl-poly", style, children, size = 1.5, .
  *  stains (optional): [{ id, label?, geometry, shade, active }] drawn one by one on top of the layers. Each stain is ONE
  *  polygon. With `onStain(id)` each one can be clicked (or Enter / Space) to switch it off and on; an inactive stain is
  *  drawn grey, faint and dashed. A stain smaller than 2% of the country is drawn as a pin (see above).
- *  size (optional): a slider position of spots.js; the lines and points are then drawn that wide on the ground instead of at a fixed look.
  *  align="right": the country is drawn against the right edge of the box (used by the overlay on a clue photo). */
-export default function RegionPreview({ cc, layers, stains, onStain, onArea, selected, showNames, style, align, projection, zoom, onZoom, pan, focus, onUnfocus, onPin, label, size }) {
+export default function RegionPreview({ cc, layers, stains, onStain, onArea, selected, showNames, style, align, projection, zoom, onZoom, pan, focus, onUnfocus, onPin, label }) {
   const { t } = useI18n();
   const [base, setBase] = useState(undefined); // undefined = loading, null = not available
   const [stainColor, setStainColor] = useState(null);
@@ -249,11 +247,7 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
   const { proj, pathsOf, areaOf, areas, land, borders, total: landArea } = scene;
   const H = proj.H;
   const project = proj.fwd;
-  // Lines and points with a size: as wide as `size` is on the ground, never thinner than the fixed look (screen px = 1 / scale).
-  const wide = size == null ? 0 : spotWidth(size) * proj.perLat([(scene.bb[0] + scene.bb[2]) / 2, (scene.bb[1] + scene.bb[3]) / 2]);
   const px = 1 / (scale || 1);
-  const lineStyle = size == null ? undefined : { strokeWidth: Math.max(wide, 2.5 * px), vectorEffect: "none" };
-  const dotR = size == null ? 5 : Math.max(wide / 2, 3 * px);
 
   // Pins are judged against what is VISIBLE: zoomed in, the country area on screen shrinks by the zoom factors,
   // so a polygon only becomes a pin if it is still tiny compared to the window (not compared to the whole country).
@@ -314,8 +308,8 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
               style={v ? { fillOpacity: op, strokeOpacity: op } : undefined} />;
           })
           : <path className={focus ? "cl-poly cl-back" : "cl-poly"} onClick={focus ? onUnfocus : undefined} d={s.polys} fillRule="evenodd" />}
-        <path className="cl-line" d={s.lines} fill="none" style={lineStyle} />
-        {s.pts.map(([x, y], j) => <circle key={j} className="cl-pt" cx={x} cy={y} r={dotR} />)}
+        <path className="cl-line" d={s.lines} fill="none" />
+        {s.pts.map(([x, y], j) => <circle key={j} className="cl-pt" cx={x} cy={y} r="5" />)}
         {mergePins(pins, 1.5 / zk).map((p, j) => {
           const op = p.shade ? 0.85 * shadeFactor(p.shade) : null;
           return <Pin key={`pin-${j}`} at={p.at} size={1.5 / zk} style={op != null ? { fillOpacity: op, strokeOpacity: op } : undefined}
@@ -333,16 +327,15 @@ export default function RegionPreview({ cc, layers, stains, onStain, onArea, sel
       if (!d) {
         // Named lines / points: drawn as lines / points in their own colour, with a wide invisible target to click.
         const ring = selected === name || hoveredArea === name;
-        const ringW = size == null ? 6 : Math.max(wide, 2.5 * px) + 4 * px;
         return <g key={key} className={`cl-thin ${click ? "click" : ""} ${selected === name ? "sel" : ""}`}
           onMouseEnter={click ? () => setHoveredArea(name) : undefined}
           onMouseLeave={click ? () => setHoveredArea(null) : undefined} {...act}>
-          {ring && lines && <path className="cl-thin-ring" d={lines} fill="none" style={size == null ? { strokeWidth: ringW } : { strokeWidth: ringW, vectorEffect: "none" }} />}
-          {ring && pts.map(([x, y], j) => <circle key={`ring-${j}`} className="cl-thin-ring" cx={x} cy={y} r={dotR + 3 * px} fill="none" />)}
-          {lines && <path className="cl-thin-line" d={lines} fill="none" style={{ ...lineStyle, stroke: fill }} />}
-          {pts.map(([x, y], j) => <circle key={j} className="cl-thin-pt" cx={x} cy={y} r={dotR} style={{ fill }} />)}
+          {ring && lines && <path className="cl-thin-ring" d={lines} fill="none" />}
+          {ring && pts.map(([x, y], j) => <circle key={`ring-${j}`} className="cl-thin-ring" cx={x} cy={y} r={8 * px} fill="none" />)}
+          {lines && <path className="cl-thin-line" d={lines} fill="none" style={{ stroke: fill }} />}
+          {pts.map(([x, y], j) => <circle key={j} className="cl-thin-pt" cx={x} cy={y} r="5" style={{ fill }} />)}
           {click && lines && <path className="cl-thin-hit" d={lines} fill="none" />}
-          {click && pts.map(([x, y], j) => <circle key={`hit-${j}`} className="cl-thin-hit-pt" cx={x} cy={y} r={dotR + 8 * px} />)}
+          {click && pts.map(([x, y], j) => <circle key={`hit-${j}`} className="cl-thin-hit-pt" cx={x} cy={y} r={13 * px} />)}
           <title>{name}</title>
         </g>;
       }
