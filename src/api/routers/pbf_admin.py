@@ -2244,9 +2244,20 @@ def _parent_fields(geoms: np.ndarray, adm: int, layers: dict[int, dict]) -> list
         if "tree" not in lay:
             lay["tree"] = shapely.STRtree(lay["geoms"])
         first: dict[int, int] = {}
-        hits = lay["tree"].query(pts[todo], predicate="intersects")
-        for a, b in zip(hits[0].tolist(), hits[1].tolist(), strict=True):
-            first.setdefault(a, b)
+        for dx in (
+            0.0,
+            360.0,
+            -360.0,
+        ):  # a country that crosses the antimeridian is built past +-180
+            left = [a for a in range(len(todo)) if a not in first]
+            if not left:
+                break
+            at = pts[todo][left]
+            if dx:
+                at = shapely.transform(at, lambda c, d=dx: c + np.array([d, 0.0]))
+            hits = lay["tree"].query(at, predicate="intersects")
+            for a, b in zip(hits[0].tolist(), hits[1].tolist(), strict=True):
+                first.setdefault(left[a], b)
         for a, b in first.items():
             i = todo[a]
             out[i][k] = lay["names"][b]

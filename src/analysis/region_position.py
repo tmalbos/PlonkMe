@@ -6,6 +6,8 @@ trapezoids around it (split by the diagonals). Cheap enough to call for every ma
 
 from collections import Counter
 
+from src.geo.frame import lng_in
+
 CENTRAL_SHARE = 0.2
 _HALF = CENTRAL_SHARE**0.5  # half-size of the central rectangle, as a fraction of the box half-size
 
@@ -13,6 +15,7 @@ _HALF = CENTRAL_SHARE**0.5  # half-size of the central rectangle, as a fraction 
 def position_in_box(lat: float, lng: float, bounds) -> str:
     """Bounds = (west, south, east, north). Returns central/northern/southern/eastern/western."""
     west, south, east, north = bounds
+    lng = lng_in(lng, bounds)  # a region stored past +-180 (see src/geo/frame.py)
     hw, hh = (east - west) / 2, (north - south) / 2
     if hw <= 0 or hh <= 0:
         return "central"

@@ -60,7 +60,16 @@ _LOC = {"urban": "Urban", "rural": "Rural"}
 
 
 def _equal_area(coords: np.ndarray) -> np.ndarray:
-    return np.column_stack(_TO_EQUAL_AREA.transform(coords[:, 0], coords[:, 1]))
+    lng = coords[:, 0]
+    # the projection wraps at +-180: centred on the geometry, one that crosses the antimeridian stays in one piece
+    # (the area of this cylindrical projection does not depend on where it is centred)
+    lng -= (lng.min() + lng.max()) / 2
+    return np.column_stack(_TO_EQUAL_AREA.transform(lng, coords[:, 1]))
+
+
+def _spot(src, cc: str, lng: float, lat: float) -> Point:
+    """A real spot as a point, in the frame the areas of the country are stored in."""
+    return src.point(cc, lng, lat) if src is not None else Point(lng, lat)
 
 
 def area_km2(geom) -> float:
@@ -436,7 +445,7 @@ def _action(
     c: dict, text: str, scope: str, ranked: list[dict], notes: dict | None = None, src=None
 ) -> dict:
     real = c["round"]["real"]
-    real_pt = Point(real["lng"], real["lat"])
+    real_pt = _spot(src, real["cc"], real["lng"], real["lat"])
     loc = _LOC.get((real["area_type"] or "").lower())
     words = [
         loc,
@@ -482,7 +491,8 @@ def _country_action(c: dict, src) -> dict:
 def _region_action(c: dict, src) -> dict:
     r = c["round"]
     real, g = r["real"], r["guess"]
-    cc, point = real["cc"], Point(real["lng"], real["lat"])
+    cc = real["cc"]
+    point = _spot(src, cc, real["lng"], real["lat"])
     x = _area_label(real["state"], real["city"], cc, real["country"])
     notes: dict[str, tuple] = {}
     if g:  # a guess pin to compare against
@@ -491,7 +501,7 @@ def _region_action(c: dict, src) -> dict:
             text = f"You confused {x} for {y} and it cost you {_cost(c)}."
         else:
             text = f"You guessed the wrong part of {x} and it cost you {_cost(c)}."
-        guess_pt = Point(g["lng"], g["lat"])
+        guess_pt = _spot(src, cc, g["lng"], g["lat"])
         ranked = regional_clues(src, cc, real["area_type"], point, guess_pt)
         notes = _area_notes(src, cc, ranked, point, guess_pt)
     else:  # no guess: only what the player was searching
@@ -512,7 +522,8 @@ def _replay_region_action(c: dict, src) -> dict:
     """A replay region candidate: the round does have a guess, but it is the search that matters."""
     r = c["round"]
     real = r["real"]
-    cc, point = real["cc"], Point(real["lng"], real["lat"])
+    cc = real["cc"]
+    point = _spot(src, cc, real["lng"], real["lat"])
     x = _area_label(real["state"], real["city"], cc, real["country"])
     text = (
         f"You searched {real['country'] or cc} for {_fmt_ms(c['time_ms'])} without a clear "

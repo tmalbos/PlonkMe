@@ -19,6 +19,7 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+from shapely.affinity import translate
 from shapely.geometry import Point, box
 
 RESOLUTIONS = ("full", "high", "medium", "low", "minimal")
@@ -287,15 +288,18 @@ class LocalGeo:
         """[(country code, outline)] for the locally-known countries touching the box."""
         if self.countries is None or self.countries.empty:
             return []
-        idxs = set()
+        found: dict[int, float] = {}
         for d in _TURNS:
-            idxs.update(
-                self.countries.sindex.query(
-                    box(west + d, south, east + d, north), predicate="intersects"
-                )
-            )
+            for i in self.countries.sindex.query(
+                box(west + d, south, east + d, north), predicate="intersects"
+            ):
+                found.setdefault(int(i), d)
         geoms = self.countries.geometry
-        return [(self.countries["code"].iat[i], geoms.iat[i]) for i in sorted(idxs)]
+        # a country stored past +-180 comes back moved into the frame of the box that was asked for
+        return [
+            (self.countries["code"].iat[i], translate(geoms.iat[i], xoff=-d) if d else geoms.iat[i])
+            for i, d in sorted(found.items())
+        ]
 
     def lookup(self, lat: float, lon: float) -> dict:
         """Admin is None when the point is not covered locally (caller falls back to Nominatim)."""

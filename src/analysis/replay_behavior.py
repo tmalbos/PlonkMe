@@ -188,7 +188,7 @@ def _viewport_bbox(lat, lng, zoom) -> tuple[float, float, float, float]:
     east = (cx + half_w) / world_px * 360 - 180
     north = _merc_lat(max(0.0, cy - half_h), world_px)
     south = _merc_lat(min(world_px, cy + half_h), world_px)
-    return (max(-180.0, west), south, min(180.0, east), north)
+    return (west, south, east, north)
 
 
 def _label(admin) -> str:

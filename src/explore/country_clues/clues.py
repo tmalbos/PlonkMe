@@ -21,6 +21,7 @@ from src.explore.country_clues.edit_mode.uploads.csvs import AreasError, build_a
 from src.explore.country_clues.edit_mode.uploads.geospatial_files import thicken
 from src.explore.country_clues.prefix_groups import build_levels
 from src.explore.country_clues.regional_stain_areas import _borders, _outline
+from src.geo.frame import lng_in
 from src.geo.local_geo import CountryAreaMissingError
 from src.geo.pinpoint import area_km2
 from src.i18n.errors import LocalizedHTTPException
@@ -305,6 +306,11 @@ class ClueSource:
     def clues(self, cc: str) -> list[dict]:
         cc = (cc or "").strip().upper()
         return _load(cc) if len(cc) == 2 and cc.isalpha() else []
+
+    def point(self, cc: str, lng: float, lat: float) -> shapely.Point:
+        """A real spot as a point, in the frame the areas of the country are stored in (see src/geo/frame.py)."""
+        outline = self._local.outline(cc.strip().upper()) if self._local is not None else None
+        return shapely.Point(lng_in(lng, None if outline is None else outline.bounds), lat)
 
     def shape(self, cc: str, clue: dict) -> tuple | None:
         """(geometry, area km²) of a regional clue, or None when it has no area.

@@ -12,6 +12,7 @@ import threading
 import numpy as np
 import shapely
 
+from src.geo.frame import lng_in
 from src.i18n.errors import LocalizedHTTPException
 
 COUNTRY_SLACK_DEG = (
@@ -43,9 +44,10 @@ def _fallback_color(i: int) -> str:
     return _hex((r * 255, g * 255, b * 255))
 
 
-def _parse(raw: bytes, inside=None) -> dict:
+def _parse(raw: bytes, inside=None, frame=None) -> dict:
     """`inside(lats, lngs) -> bool array` (optional): locations it rejects are dropped, and so are the
-    tags that end up with no location left.
+    tags that end up with no location left. `frame(lngs) -> lngs` (optional) moves the longitudes into the
+    frame of the country first.
     """
     try:
         data = json.loads(raw)
@@ -70,6 +72,9 @@ def _parse(raw: bytes, inside=None) -> dict:
             items.append((lat, lng, tags))
 
     outside = 0
+    if frame is not None and items:
+        moved = frame(np.array([i[1] for i in items], dtype=float))
+        items = [(lat, float(lng), tags) for (lat, _, tags), lng in zip(items, moved, strict=True)]
     if inside is not None and items:
         keep = np.asarray(
             inside(
@@ -137,14 +142,16 @@ def _parse_in_country(raw: bytes, local, code: str) -> dict:
         wide = _WIDE.get(code)
         if wide is None:
             wide = _WIDE[code] = shapely.buffer(shapely.simplify(geom, 0.002), COUNTRY_SLACK_DEG)
-        return (
-            shapely.contains_xy(wide, lng, lat)
-            | shapely.contains_xy(wide, lng + 360, lat)
-            | shapely.contains_xy(wide, lng - 360, lat)
-        )
+        return shapely.contains_xy(wide, lng, lat)
+
+    def frame(lng):
+        if local is None:
+            raise LocalizedHTTPException(503, "geo_layers_settings")
+        geom = _country_geom(local, code)
+        return lng if geom is None else lng_in(lng, geom.bounds)
 
     with _COMPUTE:  # _country_geom / _valid are only touched inside the lock
-        return _parse(raw, inside)
+        return _parse(raw, inside, frame)
 
 
 def _country_geom(local, code: str):

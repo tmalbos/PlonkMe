@@ -84,8 +84,28 @@ const hits = (geo, lng, lat) => {
   }
 };
 
-/** Is the spot inside this GeoJSON outline (the country's)? A country that crosses the antimeridian has longitudes past 180 (or below -180), so the spot is also tried a turn away. */
-export const isInside = (geo, lng, lat) => hits(geo, lng, lat) || hits(geo, lng + 360, lat) || hits(geo, lng - 360, lat);
+/** Is the spot inside this GeoJSON outline (the country's)? */
+export const isInside = (geo, lng, lat) => hits(geo, lng, lat);
+
+const reach = new WeakMap();
+const lngRange = (geo) => {
+  if (!reach.has(geo)) {
+    const lngs = [];
+    const walk = (c) => (typeof c[0] === "number" ? lngs.push(c[0]) : c.forEach(walk));
+    const visit = (g) => (g.type === "GeometryCollection" ? g.geometries.forEach(visit) : walk(g.coordinates));
+    visit(geo);
+    reach.set(geo, [Math.min(...lngs), Math.max(...lngs)]);
+  }
+  return reach.get(geo);
+};
+
+/** `lng` (a real-world longitude) in the frame of this outline. A country that crosses the antimeridian is stored with longitudes
+ *  past 180 (Russia reaches ~190), so a spot from outside is moved by whole turns (360) next to it. Any other country: unchanged. */
+export function lngIn(geo, lng) {
+  if (!geo) return lng;
+  const [lo, hi] = lngRange(geo);
+  return lo >= -180 && hi <= 180 ? lng : lng + 360 * Math.round(((lo + hi) / 2 - lng) / 360);
+}
 
 const COORDS = /^\(?\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*\)?$/;
 const inRange = (lat, lng) => Math.abs(lat) <= 90 && Math.abs(lng) <= 180;

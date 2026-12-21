@@ -6,7 +6,7 @@ import { bboxOf, shadeFactor, shapes } from "../../map/geoDraw.js";
 import { MAX_SHADE } from "../../../../../lib/meta.js";
 import { discardStaged } from "../imageTools.js";
 import { markKnown, newGid, sendItems, swallowContextMenu, wire } from "./drawItems.js";
-import { SPOT_MID, SPOT_STEPS, fileItem, isInside, readPoint, routeItem, spotItem, spotWidth, thinOf } from "./spots.js";
+import { SPOT_MID, SPOT_STEPS, fileItem, isInside, lngIn, readPoint, routeItem, spotItem, spotWidth, thinOf } from "./spots.js";
 import PaintedLayer, { Units } from "./PaintedLayer.jsx";
 import { setDrawBusy } from "./drawBusy.js";
 import { TileBackdrop, TilesIcon, WarpedBackdrop } from "./drawTiles.jsx";
@@ -152,7 +152,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
     if (seeded.current || !base) return;
     seeded.current = true;
     if (stored || startWith?.geometries?.length || !spots?.length) return;
-    const inside = spots.filter((p) => isInside(base, p.lng, p.lat));
+    const inside = spots.map((p) => ({ lat: p.lat, lng: lngIn(base, p.lng) })).filter((p) => isInside(base, p.lng, p.lat));
     if (inside.length) setItems(inside.map((p) => spotItem({ id: newGid(), lat: p.lat, lng: p.lng }, SPOT_MID, 0)));
   }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -409,8 +409,9 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
     if (!proj) return;
     setErr("");
     try {
-      const p = await readPoint(text);
-      if (!p) { setErr(t("country.edit.draw.pointInvalid")); return; }
+      const read = await readPoint(text);
+      if (!read) { setErr(t("country.edit.draw.pointInvalid")); return; }
+      const p = { lat: read.lat, lng: lngIn(base, read.lng) };
       if (!isInside(base, p.lng, p.lat)) { setErr(t("country.edit.draw.pointOutside")); return; }
       const item = spotItem({ id: newGid(), lat: p.lat, lng: p.lng }, SPOT_MID, sel);
       setItems((it) => [...it, item]);

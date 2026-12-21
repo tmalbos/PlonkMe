@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 import shapely
 
+from src.geo.frame import geoms_in
 from src.i18n.errors import LocalizedHTTPException
 
 GEOM_KINDS = ("polygons", "lines", "points")
@@ -343,6 +344,9 @@ def _process_gdf(
     keep = ~shapely.is_empty(parts)
     parts, shades = parts[keep], shades[keep]
     if outline is not None and not outline.is_empty:
+        parts = geoms_in(
+            parts, outline.bounds
+        )  # a country that crosses the antimeridian is stored past +-180
         land = shapely.make_valid(outline)
         shapely.prepare(land)
         crossing = ~shapely.covers(land, parts)
