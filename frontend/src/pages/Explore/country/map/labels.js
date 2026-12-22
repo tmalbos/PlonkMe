@@ -194,44 +194,65 @@ function areaThumbSpot(geom, project, bw, bh, sig) {
   return seen.get(key);
 }
 
-// Where the name of a named line goes: ON the line, along it, in the middle of its longest piece. Null when the piece is shorter than the name.
-const lineNameSpot = (geom, name, project, px, sig) => {
-  let seen = SPOTS.get(geom);
-  if (!seen) { seen = new Map(); SPOTS.set(geom, seen); }
-  const key = `line|${name}|${px.toFixed(2)}|${sig}`;
-  if (!seen.has(key)) {
-    if (seen.size > 60) seen.clear();
-    let best = null;
-    for (const line of geom.coordinates) {
-      const pts = line.map(project);
-      const cum = [0];
-      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-      const len = cum[cum.length - 1];
-      if (!best || len > best.len) best = { pts, cum, len };
-    }
-    const w = name.length * px * CHAR_W + px * 0.3;
-    let spot = null;
-    if (best && best.len >= w) {
-      const at = (d) => {
-        let i = 1;
-        while (i < best.cum.length - 1 && best.cum[i] < d) i++;
-        const span = best.cum[i] - best.cum[i - 1] || 1;
-        const f = (d - best.cum[i - 1]) / span;
-        return [best.pts[i - 1][0] + (best.pts[i][0] - best.pts[i - 1][0]) * f, best.pts[i - 1][1] + (best.pts[i][1] - best.pts[i - 1][1]) * f];
-      };
-      const mid = best.len / 2;
-      const [x, y] = at(mid);
-      const a = at(mid - w / 2);
-      const b = at(mid + w / 2);
-      let angle = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
-      if (angle > 90) angle -= 180;
-      if (angle < -90) angle += 180;
-      spot = { x, y, size: px, lines: [name], angle };
-    }
-    seen.set(key, spot);
+const hitsRect = ([x1, y1, x2, y2], r) => { // does the segment cross (or sit inside) the rectangle?
+  if (Math.max(x1, x2) < r.x0 || Math.min(x1, x2) > r.x1 || Math.max(y1, y2) < r.y0 || Math.min(y1, y2) > r.y1) return false;
+  let t0 = 0;
+  let t1 = 1;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  for (const [p, q] of [[-dx, x1 - r.x0], [dx, r.x1 - x1], [-dy, y1 - r.y0], [dy, r.y1 - y1]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; t0 = Math.max(t0, t); } else { if (t < t0) return false; t1 = Math.min(t1, t); }
   }
-  return seen.get(key);
+  return true;
 };
+
+// Where the name of a named line goes: horizontal, right next to the line (above, below or beside it, whichever side is free), never on top of it or of
+// any other named line / point / label. No line sticks out. Null when nothing around the line is free.
+function lineLabelSpot(name, geom, project, px, u, view, segs, pins, rects) {
+  const pieces = geom.coordinates.map((line) => {
+    const pts = line.map(project);
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    return { pts, cum, len: cum[cum.length - 1] };
+  }).sort((a, b) => b.len - a.len).slice(0, 3);
+  const gap = 6 * u;
+  const pad = 3 * u;
+  const inside = (b) => b.x0 >= view.x && b.x1 <= view.x + view.w && b.y0 >= view.y && b.y1 <= view.y + view.h;
+  for (const piece of pieces) {
+    for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+      const d = piece.len * f;
+      let i = 1;
+      while (i < piece.cum.length - 1 && piece.cum[i] < d) i++;
+      if (i >= piece.pts.length) continue;
+      const k = (d - piece.cum[i - 1]) / (piece.cum[i] - piece.cum[i - 1] || 1);
+      const ax = piece.pts[i - 1][0] + (piece.pts[i][0] - piece.pts[i - 1][0]) * k;
+      const ay = piece.pts[i - 1][1] + (piece.pts[i][1] - piece.pts[i - 1][1]) * k;
+      if (ax < view.x || ax > view.x + view.w || ay < view.y || ay > view.y + view.h) continue;
+      const sdx = piece.pts[i][0] - piece.pts[i - 1][0];
+      const sdy = piece.pts[i][1] - piece.pts[i - 1][1];
+      const sl = Math.hypot(sdx, sdy) || 1;
+      // the two sides of the line, the upper one first
+      const normals = [[sdy / sl, -sdx / sl], [-sdy / sl, sdx / sl]].sort((a, b) => a[1] - b[1]);
+      for (const o of nameOptions(name, px)) {
+        for (const [nx, ny] of normals) {
+          const reach = gap + Math.abs(nx) * (o.w / 2) + Math.abs(ny) * (o.h / 2); // the box touches the line's side, not its middle
+          const cx = ax + nx * reach;
+          const cy = ay + ny * reach;
+          const box = { x0: cx - o.w / 2, y0: cy - o.h / 2, x1: cx + o.w / 2, y1: cy + o.h / 2 };
+          if (!inside(box)) continue;
+          const wide = { x0: box.x0 - pad, y0: box.y0 - pad, x1: box.x1 + pad, y1: box.y1 + pad };
+          if (segs.some((sg) => hitsRect(sg, wide))) continue;
+          if (pins.some(([x, y]) => x >= wide.x0 - 4 * u && x <= wide.x1 + 4 * u && y >= wide.y0 - 4 * u && y <= wide.y1 + 4 * u)) continue;
+          if (rects.some((q) => box.x0 < q.x1 + pad && box.x1 > q.x0 - pad && box.y0 < q.y1 + pad && box.y1 > q.y0 - pad)) continue;
+          return { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, size: o.size, lines: o.lines };
+        }
+      }
+    }
+  }
+  return null;
+}
 
 // A point inside the area's biggest piece: its centre, or the middle of the widest stretch at that height.
 function anchorOf(geom, project) {
@@ -416,13 +437,10 @@ export function layoutLabels({ groups, project, outline, view, scale, sig }) {
   const on = [];
   const rects = [];
   const wanted = [];
+  const lineGroups = [];
   for (const [name, geom, image, thin] of groups) {
     if (!name) continue;
-    if (thin === "lines") { // a line's name sits on the line itself: no line sticking out, no image
-      const spot = lineNameSpot(geom, name, project, NAME_PX * u, sig);
-      if (spot) on.push({ name, image: null, spot });
-      continue;
-    }
+    if (thin === "lines") { lineGroups.push([name, geom]); continue; } // a line's name sits beside it: no line sticking out, no image
     let dim = null;
     if (image) {
       dim = DIMS.get(image);
@@ -446,6 +464,23 @@ export function layoutLabels({ groups, project, outline, view, scale, sig }) {
     const inView = ([x, y]) => x >= view.x && x <= view.x + view.w && y >= view.y && y <= view.y + view.h;
     const at = thin ? geom.coordinates.map(project).find(inView) : anchorOf(geom, project);
     if (at && at[0] >= view.x && at[0] <= view.x + view.w && at[1] >= view.y && at[1] <= view.y + view.h) wanted.push({ name, image: shown, dim, at });
+  }
+  if (lineGroups.length) {
+    const segs = [];
+    const pins = [];
+    for (const [, geom, , thin] of groups) {
+      if (thin === "points") pins.push(...geom.coordinates.map(project));
+      else if (thin === "lines") {
+        for (const line of geom.coordinates) {
+          const pts = line.map(project);
+          for (let i = 1; i < pts.length; i++) segs.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]]);
+        }
+      }
+    }
+    for (const [name, geom] of lineGroups) {
+      const spot = lineLabelSpot(name, geom, project, NAME_PX * u, u, view, segs, pins, rects);
+      if (spot) { on.push({ name, image: null, spot }); rects.push(labelBox(spot)); }
+    }
   }
   const calls = [];
   if (wanted.length && outline) {

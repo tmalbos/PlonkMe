@@ -55,10 +55,9 @@ function useSame(list) {
 export function AreaName({ spot }) {
   const x = spot.x.toFixed(1);
   const gap = spot.size * 1.1;
-  const text = <text className="cl-area-name" x={x} y={spot.y.toFixed(1)} fontSize={spot.size} strokeWidth={spot.size * 0.3}>
+  return <text className="cl-area-name" x={x} y={spot.y.toFixed(1)} fontSize={spot.size} strokeWidth={spot.size * 0.3}>
     {spot.lines.map((t, i) => <tspan key={i} x={x} dy={i === 0 ? (-(spot.lines.length - 1) * gap) / 2 : gap}>{t}</tspan>)}
   </text>;
-  return spot.angle ? <g transform={`rotate(${spot.angle.toFixed(1)} ${x} ${spot.y.toFixed(1)})`}>{text}</g> : text; // a named line's name runs along the line
 }
 
 /** The miniature of an area's image, centred on its spot (spot.w × spot.h: the image's own proportions). */
