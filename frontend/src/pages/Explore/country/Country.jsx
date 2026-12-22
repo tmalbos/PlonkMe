@@ -5,6 +5,7 @@ import { useI18n, useNamespace } from "../../../lib/i18n.jsx";
 import CountryMap from "./CountryMap.jsx";
 import CountryStats from "./CountryStats.jsx";
 import DrivingSide from "./DrivingSide.jsx";
+import Resources from "./Resources.jsx";
 import { loadWorld } from "../geo.js";
 import SECTIONS from "./sections.js";
 import "./country.css";
@@ -84,5 +85,7 @@ export default function Country({ id, section, query, backHref, backLabel }) {
         aria-label={collapsed ? t("country.page.expandClues") : t("country.page.collapseClues")} title={collapsed ? t("country.page.expandClues") : t("country.page.collapseClues")}
         onClick={() => setCollapsed((c) => !c)}><Collapse /></button>
     </aside>
+
+    <Resources key={id} id={id} editing={editing} />
   </div>;
 }

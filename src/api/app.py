@@ -26,7 +26,7 @@ from src.api.routers import (
 )
 from src.app_context import AppContext
 from src.explore import endpoints as explore
-from src.explore import export_clues, import_clues
+from src.explore import export_clues, import_clues, resources
 from src.explore.country_clues import endpoints as clue_read
 from src.explore.country_clues import regional_stain_areas as stain
 from src.explore.country_clues.anki import endpoints as anki_export
@@ -70,6 +70,7 @@ for router_module in (
     export_clues,
     import_clues,
     explore,
+    resources,
     replay_report,
     streetview,
     route,

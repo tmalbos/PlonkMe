@@ -361,6 +361,18 @@ empty:
   catAria: Un gato triste
   title: Aún no hay nada que ver
 
+resources:
+  title: "Recursos"
+  map: "Mapa"
+  video: "Video"
+  document: "Documento"
+  add: "+ Añadir recurso"
+  edit: "Editar recurso"
+  name: "Nombre"
+  link: "Enlace"
+  category: "Categoría"
+  confirmRemove: "¿Quitar este recurso?"
+
 drivingSide:
   left: Se conduce por la izquierda
   right: Se conduce por la derecha

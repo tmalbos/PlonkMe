@@ -361,6 +361,18 @@ empty:
   catAria: A sad cat
   title: Nothing to see yet
 
+resources:
+  title: "Resources"
+  map: "Map"
+  video: "Video"
+  document: "Document"
+  add: "+ Add resource"
+  edit: "Edit resource"
+  name: "Name"
+  link: "Link"
+  category: "Category"
+  confirmRemove: "Remove this resource?"
+
 drivingSide:
   left: Drives on the left
   right: Drives on the right
