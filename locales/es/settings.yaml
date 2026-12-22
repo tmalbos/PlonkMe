@@ -2,6 +2,20 @@ title: Ajustes
 save: Guardar cambios
 saving: Guardando…
 discard: Descartar
+unsaved: Tienes cambios sin guardar
+autosave: Se guarda al instante
+nav: Secciones de ajustes
+
+sections:
+  account:
+    title: Cuenta de GeoGuessr
+    desc: Sincronizar partidas usa estos datos para leer tus rondas. Se quedan en este equipo.
+  keys:
+    title: Atajos
+    desc: Teclas del extractor OSM y de los editores de dibujo. Haz clic en una y pulsa la nueva combinación.
+  look:
+    title: Idioma y color
+    desc: Elige el idioma de la app y el color que tiñe las regiones en tus mapas de pistas.
 
 shortcuts:
   pressKeys: Pulsa las teclas… (Esc para cancelar)
@@ -35,12 +49,14 @@ configuration:
   heading: Configuración
   cookie:
     label: Cookie de GeoGuessr (_ncfa)
-    saved: — guardada
+    saved: Guardada
+    hint: Permite que Sincronizar partidas lea tus rondas de GeoGuessr.
     placeholderNew: Pega un valor nuevo para reemplazarla
     placeholder: Pega el valor de la cookie
     refresh: Obtenerla desde mi navegador
   userId:
     label: ID de usuario de GeoGuessr
+    hint: Está en el enlace a tu perfil de GeoGuessr.
     empty: El ID de usuario no puede estar vacío.
   language:
     label: Idioma
@@ -48,12 +64,15 @@ configuration:
     es: Español
   mergeShortcut:
     label: Atajo de fusión (extractor OSM)
+    hint: Une los elementos que seleccionas con Shift+clic en el extractor OSM.
     empty: El atajo no puede estar vacío.
   adminLevels:
     label: Atajos de niveles administrativos (editores de dibujo)
+    hint: En los editores de dibujo, púlsalo para cambiar a ese nivel administrativo.
     item: Adm {level}
   stainColor:
     label: Color de la mancha regional
+    hint: Tiñe las regiones de los mapas regionales de pistas.
     red: Rojo
     blue: Azul
     yellow: Amarillo
@@ -65,8 +84,10 @@ configuration:
 
 clues:
   heading: Pistas
+  desc: Las barajas agrupan tus pistas. Las proyecciones definen cómo se dibujan los mapas regionales.
 maps:
   heading: Mapas
+  desc: De dónde vienen las teselas del mapa y las fotos de Street View.
 
 decks:
   title: Barajas de pistas
@@ -90,6 +111,7 @@ projections:
 mapSource:
   title: Origen del mapa
   tiles: Teselas y fotos de Street View
+  reloadNote: Al guardar se recarga la página para que todos los mapas usen el origen nuevo.
   osmNote: Gratis y sin clave, pensado para un uso ligero. Las fotos de Street View no están disponibles con este origen.
   googleKey: Clave de API de Google
   googleKeySaved: Clave de API de Google (hay una guardada)

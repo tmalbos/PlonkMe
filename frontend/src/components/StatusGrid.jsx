@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "../lib/api.js";
 import { useI18n, useNamespace } from "../lib/i18n.jsx";
 import ErrorBox from "./ErrorBox.jsx";
-import { SkeletonCard } from "./Skeleton.jsx";
+import { Skeleton } from "./Skeleton.jsx";
 import StatusIcon from "./StatusIcon.jsx";
 
 export default function StatusGrid() {
@@ -14,7 +14,7 @@ export default function StatusGrid() {
   useEffect(() => { load(); const timer = setInterval(load, 5000); return () => clearInterval(timer); }, [load]);
 
   if (error) return <ErrorBox message={error} onRetry={load} />;
-  if (!data) return <div className="grid">{[0, 1, 2, 3].map((i) => <SkeletonCard key={i} lines={1} />)}</div>;
+  if (!data) return <ul className="set-status" aria-hidden="true">{[0, 1, 2, 3].map((i) => <li key={i}><Skeleton w="45%" h={20} /><Skeleton w="80%" /></li>)}</ul>;
 
   const geo = { ready: "ok", loading: "wait", error: "bad" }[data.geodata];
   const geoMsg = {
@@ -28,6 +28,6 @@ export default function StatusGrid() {
     [t("settings.systemStatus.geodata.label"), geo, geoMsg],
     [t("settings.systemStatus.cookie.label"), data.cookie ? "ok" : "bad", data.cookie ? t("settings.systemStatus.cookie.ok") : t("settings.systemStatus.cookie.bad")],
   ];
-  return <div className="grid">{items.map(([label, k, m]) =>
-    <div className="card" key={label}><b><StatusIcon kind={k} />{label}</b><div className="muted">{m}</div></div>)}</div>;
+  return <ul className="set-status" aria-label={t("settings.systemStatus.heading")}>{items.map(([label, k, m]) =>
+    <li className={k} key={label}><b><StatusIcon kind={k} />{label}</b><span className="muted">{m}</span></li>)}</ul>;
 }

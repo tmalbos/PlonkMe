@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import ErrorBox from "../components/ErrorBox.jsx";
 import DecksCard from "../components/DecksCard.jsx";
 import MapSourceCard from "../components/MapSourceCard.jsx";
 import ProjectionsCard from "../components/ProjectionsCard.jsx";
-import { Skeleton } from "../components/Skeleton.jsx";
+import { Row, Section, SectionIndex } from "../components/SettingsKit.jsx";
+import { SkeletonRows } from "../components/Skeleton.jsx";
+import StainPicker from "../components/StainPicker.jsx";
 import StatusGrid from "../components/StatusGrid.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { api, errorText } from "../lib/api.js";
 import { useI18n, useNamespace } from "../lib/i18n.jsx";
 import { DEFAULT_DRAW_LEVEL_SHORTCUTS } from "../lib/shortcut.js";
+import "./settings.css";
 
 const MODS = ["Control", "Shift", "Alt", "Meta"];
 function ShortcutBind({ value, onChange }) {
@@ -30,9 +33,11 @@ function ShortcutBind({ value, onChange }) {
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
   }, [binding, onChange]);
-  return <p style={{ margin: 0 }}>
-    <button type="button" className="btn ghost" onClick={() => setBinding((b) => !b)}>{binding ? t("settings.shortcuts.pressKeys") : value || t("settings.shortcuts.notSet")}</button>
-  </p>;
+  return <button type="button" className={`keybind${binding ? " listening" : ""}`} onClick={() => setBinding((b) => !b)}>
+    {binding ? t("settings.shortcuts.pressKeys")
+      : value ? value.match(/[^+]+|\+$/g).map((k, i) => <Fragment key={i}>{i > 0 && <span className="plus" aria-hidden="true">+</span>}<kbd>{k}</kbd></Fragment>)
+        : <span className="muted">{t("settings.shortcuts.notSet")}</span>}
+  </button>;
 }
 
 export default function Settings() {
@@ -83,48 +88,85 @@ export default function Settings() {
     catch (e) { toast.push(errorText(e), { kind: "err", ms: 6000 }); }
   };
 
+  const discard = () => setDraft({ cookie: "", userId: saved.user_id, lang: saved.lang, mergeShortcut: saved.merge_shortcut, stainColor: saved.stain_color, drawLevels: saved.draw_level_shortcuts });
+  const wait = <SkeletonRows n={2} h={44} />;
+  const index = [
+    ...(loadErr ? [] : [
+      { id: "account", label: t("settings.sections.account.title"), flag: !!saved && (!saved.cookie || !saved.user_id) },
+      { id: "keys", label: t("settings.sections.keys.title") },
+      { id: "look", label: t("settings.sections.look.title") },
+    ]),
+    { id: "clues", label: t("settings.clues.heading") },
+    { id: "maps", label: t("settings.maps.heading") },
+  ];
+
   return <><h2>{t("settings.title")}</h2>
-    <h3>{t("settings.systemStatus.heading")}</h3>
     <StatusGrid />
-    <h3>{t("settings.configuration.heading")}</h3>
-    {loadErr ? <ErrorBox message={loadErr} onRetry={load} /> : !saved ? <div className="skel-rows"><Skeleton h={40} r={8} /><Skeleton h={40} r={8} /><Skeleton h={40} r={8} /></div> : <>
-      <label htmlFor="ck">{t("settings.configuration.cookie.label")} {saved.cookie && <span className="muted">{t("settings.configuration.cookie.saved")}</span>}</label>
-      <input id="ck" type="password" value={draft.cookie} onChange={set("cookie")} placeholder={saved.cookie ? t("settings.configuration.cookie.placeholderNew") : t("settings.configuration.cookie.placeholder")} />
-      <p><button type="button" className="btn ghost" onClick={refreshCookie}>{t("settings.configuration.cookie.refresh")}</button></p>
-      <label htmlFor="uid">{t("settings.configuration.userId.label")}</label>
-      <input id="uid" value={draft.userId} onChange={set("userId")} aria-invalid={idEmpty} />
-      {idEmpty && <p className="err">{t("settings.configuration.userId.empty")}</p>}
-      <label htmlFor="lang">{t("settings.configuration.language.label")}</label>
-      <select id="lang" value={draft.lang} onChange={set("lang")}>
-        <option value="en">{t("settings.configuration.language.en")}</option><option value="es">{t("settings.configuration.language.es")}</option></select>
-      <label htmlFor="merge-shortcut">{t("settings.configuration.mergeShortcut.label")}</label>
-      <ShortcutBind value={draft.mergeShortcut} onChange={(v) => setDraft((d) => ({ ...d, mergeShortcut: v }))} />
-      {mergeEmpty && <p className="err">{t("settings.configuration.mergeShortcut.empty")}</p>}
-      <label>{t("settings.configuration.adminLevels.label")}</label>
-      {draft.drawLevels.map((v, i) => <div key={i} style={{ display: "flex", gap: 10, alignItems: "center" }}>
-        <span className="muted">{t("settings.configuration.adminLevels.item", { level: i + 1 })}</span>
-        <ShortcutBind value={v} onChange={(x) => setDraft((d) => ({ ...d, drawLevels: d.drawLevels.map((y, j) => (j === i ? x : y)) }))} />
-      </div>)}
-      <label htmlFor="stain-color">{t("settings.configuration.stainColor.label")}</label>
-      <select id="stain-color" value={draft.stainColor} onChange={set("stainColor")}>
-        <option value="#c8283a">{t("settings.configuration.stainColor.red")}</option>
-        <option value="#2f6fd0">{t("settings.configuration.stainColor.blue")}</option>
-        <option value="#e8c020">{t("settings.configuration.stainColor.yellow")}</option>
-        <option value="#7b3fa0">{t("settings.configuration.stainColor.purple")}</option>
-        <option value="#1f6b3a">{t("settings.configuration.stainColor.darkGreen")}</option>
-        <option value="#e0559a">{t("settings.configuration.stainColor.pink")}</option>
-        <option value="#7ac142">{t("settings.configuration.stainColor.lightGreen")}</option>
-        <option value="#e07820">{t("settings.configuration.stainColor.orange")}</option>
-      </select>
-      <p style={{ display: "flex", gap: 10, marginTop: 20 }}>
-        <button type="button" className="btn" disabled={!dirty || idEmpty || mergeEmpty || saving} onClick={save}>{saving ? t("settings.saving") : t("settings.save")}</button>
-        {dirty && <button type="button" className="btn ghost" disabled={saving} onClick={() => setDraft({ cookie: "", userId: saved.user_id, lang: saved.lang, mergeShortcut: saved.merge_shortcut, stainColor: saved.stain_color, drawLevels: saved.draw_level_shortcuts })}>{t("settings.discard")}</button>}
-      </p>
-    </>}
-    <h3>{t("settings.clues.heading")}</h3>
-    <DecksCard />
-    <h3>{t("settings.maps.heading")}</h3>
-    <MapSourceCard />
-    <ProjectionsCard />
+    <div className="set">
+      <SectionIndex items={index} />
+      <div className="set-main">
+        {loadErr && <ErrorBox message={loadErr} onRetry={load} />}
+        {!loadErr && <>
+          <Section id="account" title={t("settings.sections.account.title")} desc={t("settings.sections.account.desc")}>
+            {!saved ? wait : <>
+              <Row label={t("settings.configuration.cookie.label")} htmlFor="ck" hint={t("settings.configuration.cookie.hint")}>
+                <div className="set-inline">
+                  <input id="ck" type="password" autoComplete="off" value={draft.cookie} onChange={set("cookie")} placeholder={saved.cookie ? t("settings.configuration.cookie.placeholderNew") : t("settings.configuration.cookie.placeholder")} />
+                  {saved.cookie && <span className="badge on">{t("settings.configuration.cookie.saved")}</span>}
+                </div>
+                <button type="button" className="btn ghost" onClick={refreshCookie}>{t("settings.configuration.cookie.refresh")}</button>
+              </Row>
+              <Row label={t("settings.configuration.userId.label")} htmlFor="uid" hint={t("settings.configuration.userId.hint")}>
+                <input id="uid" value={draft.userId} onChange={set("userId")} aria-invalid={idEmpty} />
+                {idEmpty && <p className="err">{t("settings.configuration.userId.empty")}</p>}
+              </Row>
+            </>}
+          </Section>
+          <Section id="keys" title={t("settings.sections.keys.title")} desc={t("settings.sections.keys.desc")}>
+            {!saved ? wait : <>
+              <Row label={t("settings.configuration.mergeShortcut.label")} hint={t("settings.configuration.mergeShortcut.hint")}>
+                <ShortcutBind value={draft.mergeShortcut} onChange={(v) => setDraft((d) => ({ ...d, mergeShortcut: v }))} />
+                {mergeEmpty && <p className="err">{t("settings.configuration.mergeShortcut.empty")}</p>}
+              </Row>
+              <Row label={t("settings.configuration.adminLevels.label")} hint={t("settings.configuration.adminLevels.hint")}>
+                <div className="keygrid">
+                  {draft.drawLevels.map((v, i) => <div key={i} className="keycell">
+                    <span className="muted">{t("settings.configuration.adminLevels.item", { level: i + 1 })}</span>
+                    <ShortcutBind value={v} onChange={(x) => setDraft((d) => ({ ...d, drawLevels: d.drawLevels.map((y, j) => (j === i ? x : y)) }))} />
+                  </div>)}
+                </div>
+              </Row>
+            </>}
+          </Section>
+          <Section id="look" title={t("settings.sections.look.title")} desc={t("settings.sections.look.desc")}>
+            {!saved ? wait : <>
+              <Row label={t("settings.configuration.language.label")}>
+                <div className="seg">
+                  {["en", "es"].map((code) => <label key={code}>
+                    <input type="radio" className="sr" name="lang" value={code} checked={draft.lang === code} onChange={set("lang")} />
+                    <span>{t(`settings.configuration.language.${code}`)}</span>
+                  </label>)}
+                </div>
+              </Row>
+              <Row label={t("settings.configuration.stainColor.label")} hint={t("settings.configuration.stainColor.hint")}>
+                <StainPicker value={draft.stainColor} onChange={(c) => setDraft((d) => ({ ...d, stainColor: c }))} />
+              </Row>
+            </>}
+          </Section>
+        </>}
+        <Section id="clues" title={t("settings.clues.heading")} desc={t("settings.clues.desc")} note={t("settings.autosave")}>
+          <DecksCard />
+          <ProjectionsCard />
+        </Section>
+        <Section id="maps" title={t("settings.maps.heading")} desc={t("settings.maps.desc")}>
+          <MapSourceCard />
+        </Section>
+        {dirty && <div className="set-save" role="status">
+          <span>{t("settings.unsaved")}</span>
+          <button type="button" className="btn ghost" disabled={saving} onClick={discard}>{t("settings.discard")}</button>
+          <button type="button" className="btn" disabled={idEmpty || mergeEmpty || saving} onClick={save}>{saving ? t("settings.saving") : t("settings.save")}</button>
+        </div>}
+      </div>
+    </div>
   </>;
 }

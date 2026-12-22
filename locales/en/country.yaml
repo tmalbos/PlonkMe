@@ -265,6 +265,7 @@ edit:
     spotsAria: Points and paths
     spot: "Point {n}"
     path: "Path {n}"
+    removePath: Remove the last path in this category
     spotSize: Size
     spotRemove: Remove the selected point or path
     routeMode:

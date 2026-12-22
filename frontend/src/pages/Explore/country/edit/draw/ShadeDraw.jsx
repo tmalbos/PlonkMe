@@ -53,7 +53,7 @@ export default function ShadeDraw({ cc, staged, onResult, stored, startWith, sto
   const [view, setView] = useState({ x: 0, y: 0, w: W });
   const [busy, setBusy] = useState(false);
   const [tiles, setTiles] = useState(false); // show the real map behind the drawing
-  const [mode, setMode] = useState("walking"); // route tool: how the route is travelled
+  const [mode, setMode] = useState("driving"); // route tool: how the route is travelled
   const [ends, setEnds] = useState([]); // route tool: the point(s) clicked so far, in map units
   const [pointText, setPointText] = useState(""); // point tool: what was typed in the box
   const [spotSel, setSpotSel] = useState(null); // id of the point selected in the list

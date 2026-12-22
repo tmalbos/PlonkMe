@@ -2,6 +2,20 @@ title: Settings
 save: Save changes
 saving: Saving…
 discard: Discard
+unsaved: You have unsaved changes
+autosave: Saves as you go
+nav: Settings sections
+
+sections:
+  account:
+    title: GeoGuessr account
+    desc: Sync games uses these to read your rounds. They stay on this computer.
+  keys:
+    title: Shortcuts
+    desc: Keys for the OSM extractor and the draw editors. Click one, then press the new combination.
+  look:
+    title: Language and colour
+    desc: Pick the app language and the colour that stains regions on your clue maps.
 
 shortcuts:
   pressKeys: Press the keys… (Esc to cancel)
@@ -35,12 +49,14 @@ configuration:
   heading: Configuration
   cookie:
     label: GeoGuessr cookie (_ncfa)
-    saved: — saved
+    saved: Saved
+    hint: Lets Sync games read your rounds from GeoGuessr.
     placeholderNew: Paste a new value to replace it
     placeholder: Paste cookie value
     refresh: Get it from my browser
   userId:
     label: GeoGuessr user ID
+    hint: It's in the link to your GeoGuessr profile.
     empty: The user ID can't be empty.
   language:
     label: Language
@@ -48,12 +64,15 @@ configuration:
     es: Español
   mergeShortcut:
     label: Merge shortcut (OSM extractor)
+    hint: Joins the features you Shift+click in the OSM extractor.
     empty: The shortcut can't be empty.
   adminLevels:
     label: Admin level shortcuts (draw editors)
+    hint: In the draw editors, press one to switch to that admin level.
     item: Adm {level}
   stainColor:
     label: Regional stain colour
+    hint: Shades the regions on regional clue maps.
     red: Red
     blue: Blue
     yellow: Yellow
@@ -65,8 +84,10 @@ configuration:
 
 clues:
   heading: Clues
+  desc: Decks group your clues. Projections decide how regional maps are drawn.
 maps:
   heading: Maps
+  desc: Where map tiles and Street View photos come from.
 
 decks:
   title: Clue decks
@@ -90,6 +111,7 @@ projections:
 mapSource:
   title: Map source
   tiles: Tiles and Street View photos
+  reloadNote: Saving reloads the page so every map uses the new source.
   osmNote: Free and keyless, meant for light use. Street View photos are not available with this source.
   googleKey: Google API key
   googleKeySaved: Google API key (one is saved)

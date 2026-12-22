@@ -368,11 +368,14 @@ def staged_geo(
     request: Request,
     cc: str,
     size: Annotated[int | None, Query(ge=0, le=SIZE_STEPS)] = None,
+    raw: bool = False,
 ):
-    """An uploaded file of lines / points widened to polygons at `size`, before it is saved."""
-    return JSONResponse(
-        _widened(_staged_path(token, kind), size, _cc(cc), get_ctx(request).local_geo)
-    )
+    path = _staged_path(token, kind)
+    cc = _cc(cc)
+    if raw:
+        stat = path.stat()
+        return JSONResponse(_read_clue_geo(cc, path, stat.st_mtime_ns, stat.st_size))
+    return JSONResponse(_widened(path, size, cc, get_ctx(request).local_geo))
 
 
 def _widened(path: Path, size: int | None, cc: str, local) -> dict:

@@ -3,6 +3,7 @@ import { api, errorText } from "../lib/api.js";
 import { useI18n } from "../lib/i18n.jsx";
 import { PROJECTION_KINDS } from "../lib/meta.js";
 import { loadWorld } from "../pages/Explore/geo.js";
+import { Row } from "./SettingsKit.jsx";
 import { useToast } from "./Toast.jsx";
 
 /** Settings card: Country -> map projection rules. Countries without a rule use Standard.
@@ -46,15 +47,13 @@ export default function ProjectionsCard() {
   const add = async () => { if (code && await save({ ...rules, [code]: kind })) setCode(""); };
   const remove = (cc) => { const { [cc]: _gone, ...rest } = rules; save(rest); };
 
-  return <div className="card">
-    <b>{t("settings.projections.title")}</b>
-    <p className="muted">{t("settings.projections.desc")}</p>
-    {rules && Object.entries(rules).sort().map(([cc, k]) => <div key={cc} style={{ display: "flex", alignItems: "center", gap: 10, margin: "6px 0" }}>
-      <span style={{ flex: 1 }}>{nameOf(cc)}</span>
+  return <Row label={t("settings.projections.title")} hint={t("settings.projections.desc")}>
+    {rules && Object.keys(rules).length > 0 && <ul className="rules">{Object.entries(rules).sort().map(([cc, k]) => <li key={cc} className="rule">
+      <span>{nameOf(cc)}</span>
       <span className="chip" style={{ "--h": 215 }}>{t(`settings.projections.kinds.${k}`)}</span>
       <button type="button" className="link-btn" disabled={busy} onClick={() => remove(cc)}>{t("common.actions.remove")}</button>
-    </div>)}
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
+    </li>)}</ul>}
+    <div className="set-inline">
       <select aria-label={t("settings.projections.country")} value={code} onChange={(e) => setCode(e.target.value)}>
         <option value="">{t("settings.projections.countryPlaceholder")}</option>
         {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
@@ -64,5 +63,5 @@ export default function ProjectionsCard() {
       </select>
       <button type="button" className="btn" disabled={!rules || !code || busy} onClick={add}>{busy ? t("settings.saving") : t("common.actions.add")}</button>
     </div>
-  </div>;
+  </Row>;
 }

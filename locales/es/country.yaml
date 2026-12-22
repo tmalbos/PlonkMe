@@ -265,6 +265,7 @@ edit:
     spotsAria: Puntos y rutas
     spot: "Punto {n}"
     path: "Ruta {n}"
+    removePath: Quitar la última ruta de esta categoría
     spotSize: Tamaño
     spotRemove: Quitar el punto o la ruta seleccionada
     routeMode:

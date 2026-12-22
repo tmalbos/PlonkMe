@@ -86,6 +86,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   const [overlays, setOverlays] = useState(clue?.overlays ?? {}); // phone number map clues: category name -> overlays
   const [projection, setProjection] = useState(clue?.projection ?? "flat"); // the country's rule from Settings (not editable per clue)
   const [geoSize, setGeoSize] = useState(clue?.geo_size ?? SPOT_MID); // map-only lines / points: one size for all of them (slider position)
+  const [drawLines, setDrawLines] = useState(false);
   const [img, setImg] = useState({ has: !!clue?.image, sig: ":0" }); // reported by ClueImage
   const { media, setMedia, area, mediaErr, mediaBusy, incoming, imageGone, noRegion,
     takeMedia, takeArea, takeDrawn, removeMedia, stageInput, mm, setMm, storedMedia, storedArea } = useMediaStage({ cc, clue, prefill });
@@ -113,7 +114,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   const showArea = scope === "reg" && (isImage || importRegion); // a photo needs a region; an SVG/CSV/geometry is its own
   const drawing = scope === "reg" && tab === "draw";
   const thinKind = media.kind === "geometry" ? media.upload?.kind ?? geoKindOf(clue) : null;
-  const sized = scope === "reg" && (thinKind === "lines" || thinKind === "points"); // map-only lines / points have a size
+  const sized = scope === "reg" && (drawLines || thinKind === "lines" || thinKind === "points"); // map-only lines / points have a size
   const phoneOverlays = drawing && !isImage && general === "Phone Numbers"; // each category can list overlays (phone number map clues)
   // Import: the size the incoming picture will have, so its box has the final height before it has downloaded.
   const streetView = prefill?.mediaText ? [16, 9] : null;
@@ -121,8 +122,10 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   // named, colored areas (drawn here, or a stored drawn clue): they can show their names on the map
   const namedAreas = scope === "reg" && !isImage && (drawing || (media.upload ? !!media.upload.geojson?.colors : mainKind === "geometry" && !!(clue?.polygons || clue?.lines || clue?.points)));
   // Map-only lines / points are shown as the polygons they stand for at their size (the server widens them, nothing is stored).
-  const widenedUrl = !sized ? null : media.upload ? `/api/clues/staged/${media.upload.token}/${media.upload.kind}/geo?cc=${cc}&size=${geoSize}`
+  const widenedUrl = !thinKind || thinKind === "polygons" ? null : media.upload ? `/api/clues/staged/${media.upload.token}/${media.upload.kind}/geo?cc=${cc}&size=${geoSize}`
     : clue?.lines || clue?.points ? `/api/clues/${cc}/geo/${clue.lines ?? clue.points}?v=${clue.rev ?? 0}&size=${geoSize}` : null;
+  const lineUrl = thinKind !== "lines" ? null : media.upload ? `/api/clues/staged/${media.upload.token}/lines/geo?cc=${cc}&raw=true`
+    : `/api/clues/${cc}/geo/${clue.lines}?v=${clue.rev ?? 0}`;
   const widened = useWidened(media.upload ? widenedUrl : null);
   const modeToggle = scope === "reg" && (tab === "draw" || !isImage)
     ? <div className="ed-mode" role="group" aria-label={t("country.edit.editor.regionSource")}>
@@ -365,8 +368,8 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
       {/* Same grid as the clue card: media on the left, body on the right. */}
       <div className="clue ed-clue">
         <div className="ed-left" ref={colRef}>
-          {drawing ? <DrawMap buildRef={drawRef} cc={cc} staged={!!media.upload} onResult={takeDrawn} trailing={modeToggle} optionsEl={chkEl} showNames={showNames} prefixColors={prefixColors} stored={clue?.polygons ?? null} storedView={view} onView={setView} maxH={maxH} onMaxH={setMaxH} projection={projection} overlaysOn={phoneOverlays} storedOverlays={clue?.overlays ?? null} onOverlays={setOverlays}
-            guideUrl={widenedUrl} /> : <ClueImage ref={imgApi} current={imageGone ? null : clue?.image ? fileUrl(cc, clue.image, clue.rev) : null} colRef={colRef} overlay={badges}
+          {drawing ? <DrawMap buildRef={drawRef} cc={cc} staged={!!media.upload} onResult={takeDrawn} trailing={modeToggle} optionsEl={chkEl} showNames={showNames} prefixColors={prefixColors && !sized} stored={clue?.polygons ?? null} storedView={view} onView={setView} maxH={maxH} onMaxH={setMaxH} projection={projection} overlaysOn={phoneOverlays} storedOverlays={clue?.overlays ?? null} onOverlays={setOverlays}
+            guideUrl={thinKind === "points" ? widenedUrl : null} lineUrl={lineUrl} geoSize={geoSize} onLines={setDrawLines} /> : <ClueImage ref={imgApi} current={imageGone ? null : clue?.image ? fileUrl(cc, clue.image, clue.rev) : null} colRef={colRef} overlay={badges}
             preview={mediaPreview} incoming={incoming}
             regionSlot={showArea} onOverlay={setOvEl} loading={mediaBusy || (!!prefill?.pending && !mainKind)} reserve={reserve}
             onOtherFile={(f) => takeMedia({ file: f })} onOtherText={(t) => takeMedia({ text: t })} onRemove={removeMedia}

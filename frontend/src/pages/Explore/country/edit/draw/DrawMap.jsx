@@ -17,6 +17,8 @@ import { TileBackdrop, TilesIcon, WarpedBackdrop } from "./drawTiles.jsx";
 import { makeProjection } from "../../map/projections.js";
 import { clampView, pathOf, W, zoomView } from "./view.js";
 import LockBox, { lockView } from "./LockBox.jsx";
+import { stageFile } from "../imageTools.js";
+import { lngIn, spotWidth } from "./spots.js";
 import CategoryImage from "./CategoryImage.jsx";
 import OverlayList from "./OverlayList.jsx";
 import OverrideColorPicker from "./OverrideColorPicker.jsx";
@@ -31,7 +33,9 @@ const TOOLS = [
   ["fill", <svg key="f" {...ico}><path d="M5 11l7-7 8 8-7 7z" /><path d="M5 11l8 8" /><path d="M20 17c0 1.5-1 2.5-1 2.5s-1-1-1-2.5a1 1 0 0 1 2 0z" /></svg>],
   ["paint", <svg key="p" {...ico}><path d="M18 3l3 3-9 9-3-3z" /><path d="M9 12c-3 0-4 2-4 4s-1 3-2 4c3 1 8 0 8-5" /></svg>],
   ["erase", <svg key="e" {...ico}><path d="M4 16l9-9 6 6-6 6H8z" /><path d="M8 20h12" /></svg>],
+  ["route", <svg key="r" {...ico}><circle cx="6" cy="18" r="2" /><circle cx="18" cy="6" r="2" /><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6" /></svg>],
 ];
+const routeLng = (lng) => ((lng + 180) % 360 + 360) % 360 - 180;
 
 const toDataUrl = async (url) => {
   const r = await fetch(url);
@@ -50,10 +54,10 @@ const toDataUrl = async (url) => {
  *  (null when nothing is drawn). `trailing` goes at the end of the toolbar row (the Import | Draw switch).
  *  Lock (toolbar): remembers the zoom and position on screen as `{ k, fx, fy }` (see ZoomableRegion) and hands it to `onView`;
  *  the card then opens on that framing instead of the whole country. `storedView` is the framing already locked (null = none).
- *  guideUrl: a map-only clue made of lines / points, as the polygons they stand for (see widened_geojson on the server). They are loaded
+ *  guideUrl: a map-only clue made of points, as the polygons they stand for (see widened_geojson on the server). They are loaded
  *  exactly like a saved drawing (same categories, colors, names, look), but only to be looked at: nothing can be painted and nothing is
  *  built or sent, so they are never turned into polygons. Only the framing, the height and the tiles can be changed here. */
-export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, showNames, prefixColors, stored, storedView, onView, maxH, onMaxH, projection, overlaysOn, storedOverlays, onOverlays, buildRef, guideUrl }) {
+export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, showNames, prefixColors, stored, storedView, onView, maxH, onMaxH, projection, overlaysOn, storedOverlays, onOverlays, buildRef, guideUrl, lineUrl, geoSize, onLines }) {
   const { t } = useI18n();
   const [base, setBase] = useState(null);
   const [err, setErr] = useState("");
@@ -61,7 +65,12 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
   const [nLevels, setNLevels] = useState(0);
   const [levelKeys, setLevelKeys] = useState(DEFAULT_DRAW_LEVEL_SHORTCUTS);
   const [units, setUnits] = useState(null);
-  const [tool, setTool] = useState("fill");
+  const [storedLines] = useState(lineUrl);
+  const [drawingLoaded, setDrawingLoaded] = useState(!stored && !storedLines);
+  const [tool, setTool] = useState(storedLines ? "route" : "fill");
+  const [routeMode, setRouteMode] = useState("driving");
+  const [ends, setEnds] = useState([]);
+  const [routing, setRouting] = useState(false);
   const [size, setSize] = useState(40);
   const [items, setItems] = useState([]);
   const [live, setLive] = useState(null);
@@ -81,7 +90,10 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
   const viewApplied = useRef(false);
   const known = useRef(new Set()); // gids of the shapes the server already holds: their geometry is not sent again
   const geoSeen = useRef(new Map()); // area name -> { s, g }: an unchanged area keeps its geometry object, so its name spot is not recomputed
-  const readOnly = !!guideUrl; // lines / points are only shown: any drawing would turn them into polygons
+  const readOnly = !!guideUrl;
+  const hasLines = items.some((it) => it.op === "line");
+  const routeAllowed = drawingLoaded && items.every((it) => it.op === "line");
+  const paintedItems = useMemo(() => hasLines ? items.map((it) => ({ ...it, w: 0, width: spotWidth(geoSize) })) : items, [items, hasLines, geoSize]);
   const [hh, setHh] = useState(null); // live height readout while dragging the height handle
   const hdrag = useRef(null);
   const colorRef = useRef(null);
@@ -101,14 +113,15 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
   const shown = useMemo(() => {
     const by = new Map();
     for (const it of items) {
-      if (it.op === "erase" || !it.geometry) continue;
+      if (it.op === "erase" || (!it.geometry && it.op !== "line")) continue;
       const name = nameOf(it.slot);
       if (!by.has(name)) by.set(name, []);
       const g = it.geometry;
-      if (g.type === "Polygon") by.get(name).push(g.coordinates);
+      if (it.op === "line") by.get(name).push(it.points);
+      else if (g.type === "Polygon") by.get(name).push(g.coordinates);
       else if (g.type === "MultiPolygon") by.get(name).push(...g.coordinates);
     }
-    return reuseGeometry(geoSeen.current, [...by].map(([name, coordinates]) => ({ properties: { name }, geometry: { type: "MultiPolygon", coordinates } })));
+    return reuseGeometry(geoSeen.current, [...by].map(([name, coordinates]) => ({ properties: { name }, geometry: { type: hasLines ? "MultiLineString" : "MultiPolygon", coordinates } })));
   }, [items, custom]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Color by prefix": the colour of each category follows the start of its name (see prefixColors.js).
   const slotColors = useMemo(() => {
@@ -152,16 +165,42 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
 
   // Editing a saved drawing: its areas (and their images) come back as shapes, so they can be repainted, renamed, erased or recolored.
   useEffect(() => {
-    const url = guideUrl ?? (stored ? `/api/clues/${cc}/geo/${stored}` : null);
+    const url = storedLines ?? guideUrl ?? (stored ? `/api/clues/${cc}/geo/${stored}` : null);
     if (!url) return undefined;
     let off = false;
     const load = () => fetch(url)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.statusText))))
       .then(async (g) => {
         if (off) return;
+        if (storedLines) {
+          const names = [...new Set(g.names ?? [])];
+          const at = new Map(names.map((name, slot) => [name, slot]));
+          const loaded = {
+            custom: Object.fromEntries(names.map((name, slot) => [slot, name])),
+            items: g.geometries.flatMap((geom, i) => {
+              const lines = geom.type === "LineString" ? [geom.coordinates] : geom.type === "MultiLineString" ? geom.coordinates : [];
+              return lines.map((points) => ({ op: "line", slot: at.get(g.names?.[i]) ?? 0, points }));
+            }),
+            colorOverrides: Object.fromEntries(names.map((name, slot) => [slot, g.colors[g.names.indexOf(name)]])),
+            colored: !g.colors || g.colors.some((c) => c.toLowerCase() !== LAND_COLOR),
+            images: {},
+            looks: {},
+          };
+          pristine.current = loaded;
+          setCustom(loaded.custom);
+          setItems(loaded.items);
+          setColorOverrides(loaded.colorOverrides);
+          setColored(loaded.colored);
+          setImages(loaded.images);
+          setLooks(loaded.looks);
+          setOvl(Object.fromEntries(names.map((name, slot) => [slot, storedOverlays?.[name] ?? []])));
+          setDrawingLoaded(true);
+          return;
+        }
         if (!g.names) { // not made with this tool: all of it becomes one category to repaint or erase
           const coordinates = g.geometries.flatMap((geom) => (geom.type === "Polygon" ? [geom.coordinates] : geom.type === "MultiPolygon" ? geom.coordinates : []));
           if (coordinates.length) setItems([{ op: "shape", slot: 0, gid: newGid(), geometry: { type: "MultiPolygon", coordinates } }]);
+          setDrawingLoaded(true);
           return;
         }
         const names = [...new Set(g.names)]; // each saved category takes a color slot, in the order it was saved
@@ -191,6 +230,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
         setLooks(loaded.looks);
         setOvl(Object.fromEntries(names.map((n, slot) => [slot, storedOverlays?.[n] ?? []])));
         setColored(loaded.colored);
+        setDrawingLoaded(true);
       })
       .catch((e) => !off && setErr(errorText(e)));
     const timer = setTimeout(load, guideUrl ? 120 : 0); // a guide follows the size slider: wait for it to rest
@@ -200,6 +240,14 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
   // The server builds the drawing once, when the clue is saved (the editor calls `buildRef.current()`); until then the
   // map is drawn from the items alone, so a fill or a stroke costs no server work beyond its own request.
   const buildAll = async () => {
+    if (hasLines) {
+      const features = items.map(({ slot, points }) => ({
+        type: "Feature",
+        properties: { name: nameOf(slot), color: colored ? colorOf(slot) : LAND_COLOR },
+        geometry: { type: "LineString", coordinates: points },
+      }));
+      return stageFile(new File([JSON.stringify({ type: "FeatureCollection", features })], "routes.geojson"), "geometry", cc, true);
+    }
     const firstOf = new Map(); // color slot -> index of the first item that paints it (that item carries the category's image)
     items.forEach((x, k) => { if (x.op !== "erase" && !firstOf.has(x.slot)) firstOf.set(x.slot, k); });
     const sent = () => items.map((it, k) => {
@@ -241,8 +289,10 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
     setErr("");
     setDrawPending(true);
   }, [items, images, looks, custom, cc, colored, colorOverrides, prefixColors]);
-  useEffect(() => { setDrawBusy(busy); }, [busy]);
+  useEffect(() => { setDrawBusy(busy || routing); }, [busy, routing]);
   useEffect(() => () => { setDrawBusy(false); setDrawPending(false); }, []);
+  useEffect(() => { onLines?.(hasLines); }, [onLines, hasLines]);
+  useEffect(() => () => onLines?.(false), [onLines]);
 
   // Overlays of every used category, by category name: the clue editor saves them with the clue.
   const overlaysRef = useRef(onOverlays);
@@ -301,7 +351,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
     const imageOf = new Map();
     for (const it of items) if (it.op !== "erase" && images[it.slot] && !imageOf.has(nameOf(it.slot))) imageOf.set(nameOf(it.slot), images[it.slot]);
     lastLabels.current = layoutLabels({
-      groups: shown.map((f) => [f.properties.name, f.geometry, imageOf.get(f.properties.name) ?? null]),
+      groups: shown.map((f) => hasLines ? [f.properties.name, f.geometry, null, "lines"] : [f.properties.name, f.geometry, imageOf.get(f.properties.name) ?? null]),
       project: proj.fwd, outline: base, view: visibleView({ x: view.x, y: view.y, w: view.w, h: (view.w * proj.H) / W }, svgBox, nameScale, false),
       scale: nameScale, sig: `${proj.H}|${proj.s}|${projection}`,
     });
@@ -374,12 +424,13 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
     onView?.(next);
   };
 
-  const painting = !readOnly && tool !== "fill";
+  const painting = !readOnly && (tool === "paint" || tool === "erase");
   const used = [...new Set(items.filter((i) => i.op !== "erase").map((i) => i.slot))].sort((a, b) => a - b);
   let pending = 0; // the new, unsaved category: the first slot nobody painted with yet
   while (used.includes(pending)) pending += 1;
   const options = [...used, pending];
   const sel = options.includes(picked) ? picked : pending;
+  const lineToRemove = hasLines ? items.findLast((it) => it.slot === sel) : undefined;
   cycle.current = { options, sel };
   const dup = used.some((s) => s !== sel && nameOf(s) === nameOf(sel));
   // Typing right after painting goes straight into the category name (no need to click the box first).
@@ -408,7 +459,7 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
       const r = await sendItems(known.current, `/clues/${cc}/draw/fill`, () => ({ items: sent(), level, id: u.id, point: proj.inv(p), whole }));
       markKnown(items, known.current);
       known.current.add(r.gid);
-      setItems((it) => [...it, { op: "shape", slot, gid: r.gid, geometry: r.geometry }]);
+      setItems((it) => it.some((i) => i.op === "line") ? it : [...it, { op: "shape", slot, gid: r.gid, geometry: r.geometry }]);
     } catch (ex) { setErr(errorText(ex)); }
   };
   const onPick = useMemo(() => (u, e) => pickRef.current(u, e), []);
@@ -420,6 +471,25 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
     return [p.x, p.y];
   };
 
+  const routeClick = async (e) => {
+    if (panned.current || routing || !routeAllowed) return;
+    const p = toSvg(e);
+    if (!p) return;
+    const end = proj.inv(p);
+    if (!ends.length) { setEnds([end]); return; }
+    setEnds([ends[0], end]);
+    setErr("");
+    setRouting(true);
+    try {
+      const [lng1, lat1] = ends[0];
+      const [lng2, lat2] = end;
+      const r = await api(`/route?lat1=${lat1}&lng1=${routeLng(lng1)}&lat2=${lat2}&lng2=${routeLng(lng2)}&mode=${routeMode}`);
+      const points = r.points.map(([lng, lat]) => [lngIn(base, lng), lat]);
+      setItems((it) => it.every((i) => i.op === "line") ? [...it, { op: "line", slot: sel, points }] : it);
+    } catch (ex) { setErr(errorText(ex)); }
+    finally { setRouting(false); setEnds([]); }
+  };
+
   // Shift + eraser on a subdivision works like the fill bucket: it removes only the connected painted part under the click.
   const eraseIn = async (id, p) => {
     try {
@@ -428,14 +498,14 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
       markKnown(items, known.current);
       if (r.geometry) {
         known.current.add(r.gid);
-        setItems((it) => [...it, { op: "erase", name: "", level, id, gid: r.gid, geometry: r.geometry }]);
+        setItems((it) => it.some((i) => i.op === "line") ? it : [...it, { op: "erase", name: "", level, id, gid: r.gid, geometry: r.geometry }]);
       }
     } catch (ex) { setErr(errorText(ex)); }
   };
 
   const down = (e) => {
     const alt = e.button === 1 || e.button === 2;
-    if (alt || readOnly || (tool === "fill" && e.button === 0)) {
+    if (alt || (!painting && e.button === 0)) {
       if (alt) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); swallowContextMenu(); }
       drag.current = { kind: "pan", x: e.clientX, y: e.clientY, v: view, moved: alt };
       panned.current = false;
@@ -524,15 +594,19 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
             <button key={l} type="button" className={level === v ? "on" : ""} aria-pressed={level === v} onClick={() => setLevel(v)}>{l}</button>)}
         </div>}
         <svg ref={svg} className="dm-svg" viewBox={`${view.x} ${view.y} ${view.w} ${(view.w * proj.H) / W}`} role="img" aria-label={t("country.edit.draw.mapAria")}
-          style={{ cursor: painting ? "crosshair" : undefined, maxHeight: tiles ? undefined : cap, height: locked && !tiles && svgBox[0] ? Math.min(cap, Math.round((svgBox[0] * proj.H * locked.k) / ((locked.kh ?? locked.k) * W))) : undefined }} onContextMenu={(e) => e.preventDefault()}
-          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          style={{ cursor: painting || tool === "route" ? "crosshair" : undefined, maxHeight: tiles ? undefined : cap, height: locked && !tiles && svgBox[0] ? Math.min(cap, Math.round((svgBox[0] * proj.H * locked.k) / ((locked.kh ?? locked.k) * W))) : undefined }} onContextMenu={(e) => e.preventDefault()}
+          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={tool === "route" ? routeClick : undefined}>
           <path className="cl-r" d={landD} fillRule="evenodd" />
           <Units paths={unitPaths} click={!readOnly && tool === "fill"} onPick={onPick} />
-          <g className="dm-paint"><PaintedLayer items={items} fwd={proj.fwd} perLat={proj.perLat} H={proj.H} land={landD} fillOf={fillOf} /></g>
+          <g className="dm-paint"><PaintedLayer items={paintedItems} fwd={proj.fwd} perLat={proj.perLat} H={proj.H} land={landD} fillOf={fillOf} /></g>
           {labels && <LabelLayer lay={labels} u={1 / nameScale} />}
           <LockBox locked={locked} setLocked={setLocked} onView={onView} proj={proj} view={view} toSvg={toSvg} />
           {live && <path d={pathOf(live)} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={unit}
             stroke={tool === "erase" ? "#ff7357" : "#ffffff"} strokeOpacity=".5" style={{ pointerEvents: "none" }} />}
+          {tool === "route" && ends.map((end, i) => {
+            const [x, y] = proj.fwd(end);
+            return <circle key={i} cx={x} cy={y} r={(view.w / W) * 6} fill="#ffffff" stroke="#000000" strokeWidth={(view.w / W) * 1.5} pointerEvents="none" />;
+          })}
         </svg>
         {!tiles && <>
           {hh != null && <span className="ed-hval">{hh} px</span>}
@@ -544,11 +618,14 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
     </div>
     <div className="ed-tools dm-tools" role="toolbar" aria-label={t("country.edit.draw.toolsAria")}>
       {!readOnly && TOOLS.map(([k, icon]) => <button key={k} type="button" className="ed-tool" aria-pressed={tool === k} aria-label={t(`country.edit.draw.tools.${k}`)} title={t(`country.edit.draw.tools.${k}`)}
-        onClick={() => setTool(k)}>{icon}</button>)}
+        disabled={routing || (k === "route" ? !routeAllowed : hasLines || (!!storedLines && !drawingLoaded))}
+        onClick={() => { setTool(k); if (k !== "route") setEnds([]); }}>{icon}</button>)}
       {painting && <input type="range" min="4" max="80" value={size} aria-label={t("country.edit.draw.brushSize")} title={t("country.edit.draw.brushSize")} onChange={(e) => setSize(Number(e.target.value))} />}
+      {tool === "route" && [["walking", "🚶"], ["driving", "🚗"]].map(([mode, icon]) => <button key={mode} type="button" className="ed-tool" aria-pressed={routeMode === mode} aria-label={t(`country.edit.draw.routeMode.${mode}`)} title={t(`country.edit.draw.routeMode.${mode}`)}
+        disabled={routing} onClick={() => setRouteMode(mode)}>{icon}</button>)}
       {!readOnly && <><i className="ed-sep" />
-      <button type="button" className="ed-tool" aria-label={t("country.edit.draw.undo")} title={t("country.edit.draw.undo")} disabled={!items.length} onClick={() => setItems((it) => it.slice(0, -1))}>↶</button>
-      <button type="button" className="ed-tool" aria-label={t("common.actions.clear")} title={t("country.edit.draw.clear")} disabled={!items.length} onClick={() => { setItems([]); setImages({}); setLooks({}); setOvl({}); setColorOverrides({}); }}>×</button></>}
+      <button type="button" className="ed-tool" aria-label={t("country.edit.draw.undo")} title={t("country.edit.draw.undo")} disabled={routing || !items.length} onClick={() => setItems((it) => it.slice(0, -1))}>↶</button>
+      <button type="button" className="ed-tool" aria-label={t("common.actions.clear")} title={t("country.edit.draw.clear")} disabled={routing || !items.length} onClick={() => { setItems([]); setImages({}); setLooks({}); setOvl({}); setColorOverrides({}); setEnds([]); }}>×</button></>}
       <button type="button" className="ed-tool" aria-pressed={!!locked} aria-label={locked ? t("country.edit.draw.unlock") : t("country.edit.draw.lock")} disabled={!proj}
         title={locked ? t("country.edit.draw.unlockTitle") : t("country.edit.draw.lockTitle")} onClick={toggleLock}>
         <svg {...ico}><rect x="5" y="11" width="14" height="9" rx="2" /><path d={locked ? "M8 11V8a4 4 0 0 1 8 0v3" : "M8 11V8a4 4 0 0 1 7.5-2"} /></svg></button>
@@ -571,18 +648,24 @@ export default function DrawMap({ cc, staged, onResult, trailing, optionsEl, sho
         </div>
         <input type="text" value={custom[sel] ?? ""} placeholder={t("country.edit.draw.unnamed", { n: sel + 1 })} aria-label={t("country.edit.draw.categoryNameAria")}
           onChange={(e) => setCustom((c) => ({ ...c, [sel]: e.target.value }))} />
-        {canOverrideColor && <OverrideColorPicker key={sel} color={colorOf(sel)} override={colorOverrides[sel]}
-          onChange={(color) => setColorOverrides((current) => {
-            if (current[sel] === color) return current;
-            const next = { ...current };
-            if (color) next[sel] = color;
-            else delete next[sel];
-            return next;
-          })} />}
+        {(canOverrideColor || hasLines) && <div className="dm-spot-size">
+          {canOverrideColor && <OverrideColorPicker key={sel} color={colorOf(sel)} override={colorOverrides[sel]}
+            onChange={(color) => setColorOverrides((current) => {
+              if (current[sel] === color) return current;
+              const next = { ...current };
+              if (color) next[sel] = color;
+              else delete next[sel];
+              return next;
+            })} />}
+          {hasLines && <button type="button" className="ed-tool" aria-label={t("country.edit.draw.removePath")} title={t("country.edit.draw.removePath")}
+            disabled={!lineToRemove || routing || busy} onClick={() => setItems((current) => current.filter((it) => it !== lineToRemove))}>
+            <svg {...ico}><path d="M4 7h16" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M6 7l1 13h10l1-13" /><path d="M9 7V4h6v3" /></svg>
+          </button>}
+        </div>}
         <span className="muted">{t("country.edit.draw.shiftColor")}</span>
         {dup && <span className="err">{t("country.edit.draw.duplicate")}</span>}
       </div>
-      {used.includes(sel) && <CategoryImage key={sel} name={sel} value={images[sel]} look={looks[sel]} onChange={setImage} onLook={setLook} />}
+      {!hasLines && used.includes(sel) && <CategoryImage key={sel} name={sel} value={images[sel]} look={looks[sel]} onChange={setImage} onLook={setLook} />}
       {overlaysOn && used.includes(sel) && <OverlayList key={`ov-${sel}`} items={ovl[sel] ?? []} onChange={(l) => setOvl((o) => ({ ...o, [sel]: l }))} />}
     </div>}
   </>;
