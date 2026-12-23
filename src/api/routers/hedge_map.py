@@ -8,14 +8,16 @@ from zlib import error as ZlibError
 import httpx
 from fastapi import APIRouter, Request
 from PIL import UnidentifiedImageError
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from src.geo.hedges import BOUNDARIES_FILE, build_hedges
+from src.geo.hedges import BOUNDARIES_FILE, build_hedges, combine_hedges, target_areas
 from src.i18n.errors import LocalizedHTTPException
 
 router = APIRouter(prefix="/technical/hedges")
 BOUNDARIES_URL = f"https://naturalearth.s3.amazonaws.com/10m_cultural/{BOUNDARIES_FILE}"
 CACHE_DIR = Path(gettempdir()) / "plonkme-hedges"
+SAMPLES_FILE = CACHE_DIR / "samples.npz"
 _build_lock = asyncio.Lock()
 
 
@@ -39,7 +41,7 @@ def _read_snapshot(upload: Path, filename: str):
             raise LocalizedHTTPException(502, "hedge_boundaries_failed") from exc
 
     try:
-        result = build_hedges(upload, boundaries)
+        result = build_hedges(upload, boundaries, samples_file=SAMPLES_FILE)
     except (
         ValueError,
         IndexError,
@@ -53,6 +55,35 @@ def _read_snapshot(upload: Path, filename: str):
         raise LocalizedHTTPException(422, "invalid_hedge_snapshot") from exc
     result["snapshot"] = Path(filename).stem.removeprefix("street-view-")
     return result
+
+
+class Selection(BaseModel):
+    codes: list[str] = Field(min_length=2)
+
+
+@router.post("/combine")
+async def combine(selection: Selection):
+    try:
+        return await run_in_threadpool(
+            combine_hedges, SAMPLES_FILE, CACHE_DIR / BOUNDARIES_FILE, selection.codes
+        )
+    except (OSError, KeyError) as exc:
+        raise LocalizedHTTPException(409, "hedge_samples_missing") from exc
+
+
+class Target(BaseModel):
+    code: str
+    target: float = Field(gt=0, le=4900)
+
+
+@router.post("/areas")
+async def areas(request: Target):
+    try:
+        return await run_in_threadpool(
+            target_areas, SAMPLES_FILE, CACHE_DIR / BOUNDARIES_FILE, request.code, request.target
+        )
+    except (OSError, KeyError) as exc:
+        raise LocalizedHTTPException(409, "hedge_samples_missing") from exc
 
 
 @router.post("/upload")

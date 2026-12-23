@@ -42,6 +42,14 @@ hedges:
   count: "{n} hedge points"
   score: "{name} · {score} average points"
   mapAria: Map with the hedge points
+  combine: Combine countries
+  search: Search countries
+  clear: Clear selection
+  calculating: Calculating…
+  target: Target score per area
+  divide: Show areas
+  progress: "{done}/{total} countries · {n} areas"
+  back: Back to points
 
 toponyms:
   fileTitle: OSM file (.osm.pbf)

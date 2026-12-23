@@ -31,15 +31,16 @@ function buildShapes(fc) {
       box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
       return [x, y];
     };
+    const dots = [];
     const trace = (pts) => pts.forEach((c, i) => { const [x, y] = to(c); if (i) path.lineTo(x, y); else path.moveTo(x, y); });
     if (point) {
-      for (const c of g.type === "Point" ? [g.coordinates] : g.coordinates) { const [x, y] = to(c); path.moveTo(x, y); path.lineTo(x, y); }
+      for (const c of g.type === "Point" ? [g.coordinates] : g.coordinates) { dots.push(to(c)); }
     } else if (line) {
       for (const pts of g.type === "LineString" ? [g.coordinates] : g.coordinates) trace(pts);
     } else {
       for (const rings of g.type === "Polygon" ? [g.coordinates] : g.coordinates) for (const ring of rings) { trace(ring); path.closePath(); }
     }
-    return { path, line, point, box, props: f.properties, tag: f.properties.tag, k: shadeFactor(f.properties.shade ?? 0, top[f.properties.tag]) };
+    return { path, line, point, dots, box, props: f.properties, tag: f.properties.tag, k: shadeFactor(f.properties.shade ?? 0, top[f.properties.tag]) };
   });
 }
 
@@ -82,6 +83,7 @@ export default function PolyMap({ features, fitKey, onPick, selected = null, mar
       ctx.lineJoin = "round";
       let chosen = null;
       const extra = [];
+      const pins = [];
       for (const sh of st.shapes) {
         const { path, line, point, props } = sh;
         const x0 = sh.box[0] * S + ox, x1 = sh.box[2] * S + ox, y0 = sh.box[1] * S + oy, y1 = sh.box[3] * S + oy;
@@ -97,17 +99,8 @@ export default function PolyMap({ features, fitKey, onPick, selected = null, mar
           ctx.strokeStyle = props.color;
           ctx.lineWidth = 2 * px;
           ctx.stroke(path);
-        } else if (point) { // a zero-length segment with a round cap is a dot that keeps its size on screen
-          ctx.lineCap = "round";
-          ctx.globalAlpha = 0.7 * sh.k;
-          ctx.strokeStyle = "#1a1a1a";
-          ctx.lineWidth = 9.4 * px;
-          ctx.stroke(path);
-          ctx.globalAlpha = 0.9 * sh.k;
-          ctx.strokeStyle = props.color;
-          ctx.lineWidth = 7 * px;
-          ctx.stroke(path);
-          ctx.lineCap = "butt";
+        } else if (point) { // drawn last, on top of the polygons
+          pins.push(sh);
         } else {
           ctx.globalAlpha = 0.6 * sh.k;
           ctx.fillStyle = props.color;
@@ -128,6 +121,20 @@ export default function PolyMap({ features, fitKey, onPick, selected = null, mar
         ctx.lineWidth = 2.5 * px;
         for (const q of extra) ctx.stroke(q);
       }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // screen pixels: the browser drops zero-length paths, so points are circles
+      ctx.strokeStyle = "#1a1a1a";
+      ctx.lineWidth = 1.5;
+      for (const sh of pins) {
+        ctx.fillStyle = sh.props.color;
+        for (const [x, y] of sh.dots) {
+          ctx.globalAlpha = sh.k;
+          ctx.beginPath();
+          ctx.arc(x * S + ox, y * S + oy, 4, 0, 2 * Math.PI);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
     };
 
     const engine = createMapEngine({ box: box.current, tiles: tiles.current, layer: draw, tileClass: "tp-tile", layerClass: "tp-tl" });

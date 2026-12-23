@@ -1,10 +1,13 @@
 import gzip
 import io
+import json
 import math
 import mmap
 import struct
+import threading
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import lru_cache
 from heapq import heappop, heappush
 from itertools import starmap
 
@@ -12,6 +15,7 @@ import geopandas as gpd
 import numpy as np
 import shapely
 from PIL import Image
+from scipy.spatial import cKDTree
 from shapely.geometry import Point, box
 from shapely.ops import nearest_points
 from shapely.strtree import STRtree
@@ -358,10 +362,42 @@ def best_hedge(country, samples, scale_km, tolerance):
     return best, score, upper - score
 
 
+_countries_lock = threading.Lock()
+
+
+def cached_countries(path):
+    with _countries_lock:
+        return load_cached_countries(path)
+
+
+@lru_cache(maxsize=1)
+def load_cached_countries(path):
+    return {country.code: country for country in load_countries(path)}
+
+
+def combine_hedges(
+    samples_file, boundaries, codes, *, score_scale_km=WORLD_SCALE_KM, score_tolerance=0.75
+):
+    countries = cached_countries(boundaries)
+    with np.load(samples_file) as samples:
+        data = np.concatenate([samples[code] for code in codes])
+    geometry = shapely.union_all([countries[code].geometry for code in codes])
+    shapely.prepare(geometry)
+    name = " + ".join(countries[code].name for code in codes)
+    region = Country("+".join(codes), name, geometry)
+    coordinates, score, _ = best_hedge(region, data, score_scale_km, score_tolerance)
+    return {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": list(coordinates)},
+        "properties": {"code": region.code, "name": name, "mean_score": round(score, 4)},
+    }
+
+
 def build_hedges(
     snapshot,
     boundaries,
     *,
+    samples_file=None,
     block_pixels=16,
     score_scale_km=WORLD_SCALE_KM,
     score_tolerance=0.75,
@@ -372,6 +408,10 @@ def build_hedges(
         with mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as archive:
             zoom = archive[101]
             samples = gather_coverage(archive, zoom, block_pixels, countries)
+    if samples_file:
+        partial = samples_file.with_suffix(".tmp.npz")
+        np.savez_compressed(partial, **samples)
+        partial.replace(samples_file)
     tree, owners = index_countries(countries)
     features, no_coverage, border_only = [], [], []
     for index, country in sorted(enumerate(countries), key=lambda item: item[1].name):
@@ -409,3 +449,230 @@ def build_hedges(
         "border_only": border_only,
         "border_buffer_km": border_buffer_km,
     }
+
+
+NEIGHBOR_CENTERS = 12
+TILE_DEGREES = 15
+
+
+def nearest_scores(vectors, centers, scale_km):
+    chord, labels = cKDTree(centers).query(vectors, workers=-1 if len(vectors) > 20000 else 1)
+    distance = 2 * EARTH_KM * np.arcsin(np.minimum(1, chord / 2))
+    return labels, np.floor(5000 * np.exp(-distance / scale_km) + 0.5)
+
+
+def cell_means(labels, scores, weights, count):
+    totals = np.bincount(labels, weights=weights, minlength=count)
+    sums = np.bincount(labels, weights=weights * scores, minlength=count)
+    return np.divide(sums, totals, out=np.full(count, np.inf), where=totals > 0)
+
+
+def lon_lat(vectors):
+    x, y, z = vectors.T
+    return np.degrees(np.arctan2(y, x)), np.degrees(np.arctan2(z, np.hypot(x, y)))
+
+
+def refine_centers(geometry, vectors, weights, centers, scale_km, iterations=20):
+    centers = centers.copy()
+    for _ in range(iterations):
+        labels, scores = nearest_scores(vectors, centers, scale_km)
+        cosine = np.einsum("ij,ij->i", vectors, centers[labels])
+        sine = np.maximum(np.sqrt(np.maximum(0, 1 - cosine**2)), 5 / EARTH_KM)
+        pull = weights * np.maximum(scores, 1e-9) / sine
+        moved = np.column_stack(
+            [
+                np.bincount(labels, weights=pull * vectors[:, axis], minlength=len(centers))
+                for axis in range(3)
+            ]
+        )
+        length = np.linalg.norm(moved, axis=1)
+        moved = np.where(length[:, None] > 0, moved / np.maximum(length, 1e-300)[:, None], centers)
+        cosine = np.clip(np.einsum("ij,ij->i", vectors, moved[labels]), -1, 1)
+        new_scores = np.floor(5000 * np.exp(-EARTH_KM * np.arccos(cosine) / scale_km) + 0.5)
+        gain = cell_means(labels, new_scores, weights, len(centers)) - cell_means(
+            labels, scores, weights, len(centers)
+        )
+        better = np.nan_to_num(gain) > 0.5
+        better[better] = shapely.intersects_xy(geometry, *lon_lat(moved[better]))
+        if not better.any():
+            break
+        centers[better] = moved[better]
+    return centers
+
+
+def split_until(geometry, vectors, weights, centers, target, scale_km):
+    while True:
+        labels, scores = nearest_scores(vectors, centers, scale_km)
+        failing = np.flatnonzero(cell_means(labels, scores, weights, len(centers)) < target)
+        if not len(failing):
+            return centers, labels
+        loss = weights * (5000 - scores)
+        order = np.lexsort((loss, labels))
+        worst = order[np.searchsorted(labels[order], failing, side="right") - 1]
+        centers = np.concatenate((centers, vectors[worst]))
+        centers = refine_centers(geometry, vectors, weights, centers, scale_km)
+
+
+def remove_centers(geometry, vectors, weights, centers, labels, target, scale_km):
+    centers = centers.copy()
+    alive = np.ones(len(centers), dtype=bool)
+    order = np.argsort(labels, kind="stable")
+    members = np.split(order, np.searchsorted(labels[order], np.arange(1, len(centers))))
+    removed = True
+    while removed:
+        removed = False
+        for index in np.argsort([weights[m].sum() for m in members]):
+            if not alive[index] or alive.sum() == 1:
+                continue
+            others = np.flatnonzero(alive)
+            others = others[others != index]
+            near = others[np.argsort(-(centers[others] @ centers[index]))[:NEIGHBOR_CENTERS]]
+            local = np.concatenate([members[i] for i in (index, *near)])
+            trial = refine_centers(
+                geometry, vectors[local], weights[local], centers[near], scale_km, 8
+            )
+            owner, scores = nearest_scores(vectors[local], trial, scale_km)
+            if cell_means(owner, scores, weights[local], len(near)).min() < target:
+                continue
+            centers[near] = trial
+            for position, center in enumerate(near):
+                members[center] = local[owner == position]
+            members[index] = local[:0]
+            alive[index] = False
+            removed = True
+    return centers[alive]
+
+
+def clip_half_plane(polygon, a, b, c):
+    side = a + b * polygon[:, 0] + c * polygon[:, 1]
+    result = []
+    for i, point in enumerate(polygon):
+        j = (i + 1) % len(polygon)
+        if side[i] >= 0:
+            result.append(point)
+        if (side[i] >= 0) != (side[j] >= 0):
+            result.append(point + (polygon[j] - point) * side[i] / (side[i] - side[j]))
+    return np.asarray(result).reshape(-1, 2)
+
+
+def voronoi_areas(geometry, centers):
+    """Each center's part of the geometry. In a gnomonic projection the borders between centers are straight."""
+    pieces = [[] for _ in centers]
+    west, south, east, north = geometry.bounds
+    for x in (
+        np.arange(math.floor(west / TILE_DEGREES), math.ceil(east / TILE_DEGREES)) * TILE_DEGREES
+    ):
+        for y in (
+            np.arange(math.floor(south / TILE_DEGREES), math.ceil(north / TILE_DEGREES))
+            * TILE_DEGREES
+        ):
+            piece = geometry.intersection(box(x, y, x + TILE_DEGREES, y + TILE_DEGREES))
+            if piece.is_empty or not piece.area:
+                continue
+            lon0, lat0 = x + TILE_DEGREES / 2, y + TILE_DEGREES / 2
+            middle = unit_vectors(lon0, lat0)
+            right = np.array([-math.sin(math.radians(lon0)), math.cos(math.radians(lon0)), 0])
+            up = np.cross(middle, right)
+            corners = unit_vectors(
+                np.array([x, x + TILE_DEGREES, x, x + TILE_DEGREES]),
+                np.array([y, y, y + TILE_DEGREES, y + TILE_DEGREES]),
+            )
+            radius = np.arccos(np.clip(corners @ middle, -1, 1)).max()
+            angles = np.arccos(np.clip(centers @ middle, -1, 1))
+            candidates = np.flatnonzero(angles <= angles.min() + 2 * radius)
+            if len(candidates) == 1:
+                pieces[candidates[0]].append(piece)
+                continue
+
+            def project(points, middle=middle, right=right, up=up):
+                vectors = unit_vectors(points[:, 0], points[:, 1])
+                return (
+                    np.column_stack((vectors @ right, vectors @ up)) / (vectors @ middle)[:, None]
+                )
+
+            def unproject(points, middle=middle, right=right, up=up, lon0=lon0):
+                vectors = middle + points[:, :1] * right + points[:, 1:] * up
+                lon, lat = lon_lat(vectors / np.linalg.norm(vectors, axis=1)[:, None])
+                return np.column_stack((lon0 + (lon - lon0 + 180) % 360 - 180, lat))
+
+            flat = shapely.make_valid(shapely.transform(shapely.segmentize(piece, 0.5), project))
+            x0, y0, x1, y1 = flat.bounds
+            for index in candidates:
+                a = centers[index]
+                cell = np.array(
+                    [
+                        (x0 - 0.01, y0 - 0.01),
+                        (x1 + 0.01, y0 - 0.01),
+                        (x1 + 0.01, y1 + 0.01),
+                        (x0 - 0.01, y1 + 0.01),
+                    ]
+                )
+                cosines = centers[candidates] @ a
+                for position in np.argsort(-cosines):
+                    other = candidates[position]
+                    if other == index:
+                        continue
+                    vertices = middle + cell[:, :1] * right + cell[:, 1:] * up
+                    reach = np.arccos(
+                        np.clip(vertices @ a / np.linalg.norm(vertices, axis=1), -1, 1)
+                    ).max()
+                    if math.acos(min(1, max(-1, cosines[position]))) > 2 * reach:
+                        break
+                    normal = a - centers[other]
+                    cell = clip_half_plane(cell, middle @ normal, right @ normal, up @ normal)
+                    if len(cell) < 3:
+                        break
+                if len(cell) < 3:
+                    continue
+                part = flat.intersection(shapely.segmentize(shapely.Polygon(cell), 0.01))
+                if not part.is_empty:
+                    pieces[index].append(shapely.make_valid(shapely.transform(part, unproject)))
+    areas = []
+    for parts in pieces:
+        polygons = [
+            p for p in shapely.get_parts(shapely.get_parts(parts)) if p.geom_type == "Polygon"
+        ]
+        areas.append(shapely.union_all(polygons, grid_size=1e-6))
+    return areas
+
+
+def target_areas(samples_file, boundaries, code, target, *, score_scale_km=WORLD_SCALE_KM):
+    """The fewest (heuristically) hedges such that every area averages at least `target` points."""
+    country = cached_countries(boundaries)[code]
+    with np.load(samples_file) as samples:
+        data = samples[code]
+    geometry = country.geometry
+    vectors = unit_vectors(data[:, 0], data[:, 1])
+    weights = data[:, 2]
+    coordinates, score, _ = best_hedge(country, data, score_scale_km, 0.75)
+    centers = unit_vectors(*coordinates)[None, :]
+    if score < target:
+        centers, labels = split_until(geometry, vectors, weights, centers, target, score_scale_km)
+        centers = remove_centers(
+            geometry, vectors, weights, centers, labels, target, score_scale_km
+        )
+        centers, _ = split_until(geometry, vectors, weights, centers, target, score_scale_km)
+    labels, scores = nearest_scores(vectors, centers, score_scale_km)
+    means = cell_means(labels, scores, weights, len(centers))
+    used = np.flatnonzero(np.isfinite(means))
+    centers, means = centers[used], means[used]
+    areas = [geometry] if len(centers) == 1 else voronoi_areas(geometry, centers)
+    areas = shapely.coverage_simplify(areas, 0.01)
+    features = []
+    for index, (lon, lat, area, mean) in enumerate(
+        zip(*lon_lat(centers), areas, means, strict=True)
+    ):
+        properties = {
+            "code": code,
+            "name": country.name,
+            "index": index,
+            "mean_score": round(float(mean), 1),
+        }
+        features.extend(
+            {"type": "Feature", "geometry": shape, "properties": properties}
+            for shape in (
+                json.loads(shapely.to_geojson(area)),
+                {"type": "Point", "coordinates": [float(lon), float(lat)]},
+            )
+        )
+    return {"type": "FeatureCollection", "features": features}
