@@ -18,7 +18,7 @@ const lowerBound = (xs, v) => {
 };
 
 /** describe(id) -> Promise<string>: the tooltip text of a point. fitKey: refit the view when it changes. */
-export default function PointMap({ points, fitKey, describe }) {
+export default function PointMap({ points, fitKey, describe, ariaLabel }) {
   const { t } = useI18n();
   const box = useRef(null);
   const tiles = useRef(null);
@@ -163,7 +163,7 @@ export default function PointMap({ points, fitKey, describe }) {
     if (b) api.current.engine.fit(b, 30, 10, true);
   }, [fitKey]);
 
-  return <div ref={box} className="tp-map" role="img" aria-label={t("technical.toponyms.mapAria")}>
+  return <div ref={box} className="tp-map" role="img" aria-label={ariaLabel ?? t("technical.toponyms.mapAria")}>
     <div ref={tiles} className="tp-tiles" />
     <canvas ref={canvas} className="tp-canvas" />
     <div className="tp-zoom">

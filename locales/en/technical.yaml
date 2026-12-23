@@ -30,11 +30,18 @@ tabs:
   stain: Stain to polygons
   coast: Coast tagger
   toponyms: Toponym analyzer
+  hedges: Hedge map
 
 map:
   aria: Map with the features
   zoomIn: Zoom in
   zoomOut: Zoom out
+
+hedges:
+  fileTitle: Street View coverage (.pmtiles)
+  count: "{n} hedge points"
+  score: "{name} · {score} average points"
+  mapAria: Map with the hedge points
 
 toponyms:
   fileTitle: OSM file (.osm.pbf)

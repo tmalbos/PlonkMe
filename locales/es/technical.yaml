@@ -30,11 +30,18 @@ tabs:
   stain: Mancha a polígonos
   coast: Marcar costa
   toponyms: Analizador de topónimos
+  hedges: Mapa de hedges
 
 map:
   aria: Mapa con los elementos
   zoomIn: Acercar
   zoomOut: Alejar
+
+hedges:
+  fileTitle: Cobertura de Street View (.pmtiles)
+  count: "{n} puntos de hedge"
+  score: "{name} · {score} puntos de media"
+  mapAria: Mapa con los puntos de hedge
 
 toponyms:
   fileTitle: Archivo OSM (.osm.pbf)
