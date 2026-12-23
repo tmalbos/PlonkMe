@@ -140,19 +140,31 @@ export function areaNameSpot(geom, name, project, px, sig) {
 
 // One label per name: the polygons that share a name are one area, so they are joined before a spot is looked for.
 const GROUPS = new WeakMap();
+// A layer of lines that arrives drawn as the polygons they stand for (see widened_geojson): its names are placed like a line's.
+const TAGGED = new WeakMap();
+// `raw` is the same file as real lines: names are placed from those (like in the draw tab), not from the band's outline.
+export const thinOf = (g, kind, raw) => {
+  if (!g || kind !== "lines") return g;
+  const hit = TAGGED.get(g);
+  if (!hit || hit.raw !== raw) TAGGED.set(g, { raw, out: { ...g, thin: "lines", labelLines: raw } });
+  return TAGGED.get(g).out;
+};
+
 export const groupsOf = (g) => {
   if (!GROUPS.has(g)) {
     const by = new Map();
     const img = new Map();
     const thinPts = new Map();
     const thinLines = new Map();
-    g.geometries.forEach((geom, i) => {
-      const name = g.names?.[i];
-      const extra = g.extras?.[i];
+    const src = g.thin === "lines" && g.labelLines ? g.labelLines : g;
+    src.geometries.forEach((geom, i) => {
+      const name = src.names?.[i];
+      const extra = src.extras?.[i];
       const polys = geom.type === "Polygon" ? [geom.coordinates] : geom.type === "MultiPolygon" ? geom.coordinates : [];
       const dots = geom.type === "Point" ? [geom.coordinates] : geom.type === "MultiPoint" ? geom.coordinates : [];
       const lines = geom.type === "LineString" ? [geom.coordinates] : geom.type === "MultiLineString" ? geom.coordinates : [];
-      if (name && polys.length) by.set(name, [...(by.get(name) ?? []), ...polys]);
+      if (name && polys.length && g.thin === "lines") thinLines.set(name, [...(thinLines.get(name) ?? []), ...polys.flat()]); // a line drawn as the band it stands for: named like a line
+      else if (name && polys.length) by.set(name, [...(by.get(name) ?? []), ...polys]);
       if (name && dots.length) thinPts.set(name, [...(thinPts.get(name) ?? []), ...dots]);
       if (name && lines.length) thinLines.set(name, [...(thinLines.get(name) ?? []), ...lines]);
       if (name && !img.has(name) && isImageExtra(extra)) img.set(name, extra);
@@ -221,7 +233,9 @@ function lineLabelSpot(name, geom, project, px, u, view, segs, pins, rects) {
   const pad = 3 * u;
   const inside = (b) => b.x0 >= view.x && b.x1 <= view.x + view.w && b.y0 >= view.y && b.y1 <= view.y + view.h;
   for (const piece of pieces) {
-    for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+    const ring = piece.pts.length > 3 && piece.pts[0][0] === piece.pts[piece.pts.length - 1][0] && piece.pts[0][1] === piece.pts[piece.pts.length - 1][1];
+    // a band's outline goes along one side and back along the other: its sides are at 1/4 and 3/4, its ends at 0 and 1/2
+    for (const f of ring ? [0.25, 0.75, 0.15, 0.35, 0.65, 0.85, 0.05, 0.95, 0.5] : [0.5, 0.25, 0.75, 0.15, 0.85]) {
       const d = piece.len * f;
       let i = 1;
       while (i < piece.cum.length - 1 && piece.cum[i] < d) i++;

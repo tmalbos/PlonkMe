@@ -16,6 +16,7 @@ import { URL_OK, fileUrl } from "../url.js";
 import { discardStaged } from "./imageTools.js";
 import { SPOT_MID, SPOT_STEPS } from "./draw/spots.js";
 import useWidened from "./useWidened.js";
+import { thinOf } from "../map/labels.js";
 import { NOTE_TYPES } from "../../../../lib/meta.js";
 import { REL_LABEL, sameRel } from "../relations.js";
 import { DEFAULT_LOCATION, GENERAL_TAGS, LOCATION_TAGS } from "../../../../lib/meta.js";
@@ -329,7 +330,7 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
   // What the media box shows when it is not a picture. A stored CSV / geometry is drawn on its country.
   const mediaPreview = media.kind && media.kind !== "image"
     ? media.upload
-      ? <Preview kind={media.kind} v={sized ? { ...media.upload, geojson: widened } : media.upload} cc={cc} showNames={showNames} projection={projection} />
+      ? <Preview kind={media.kind} v={sized ? { ...media.upload, geojson: thinOf(widened, thinKind, media.upload.geojson) } : media.upload} cc={cc} showNames={showNames} projection={projection} />
       : media.kind === "svg"
         ? <img className="ed-media-img" src={fileUrl(cc, clue?.svg, clue?.rev)} alt="" />
         : clue ? <div className="clue-full"><ClueMap cc={cc} clue={{ ...clue, show_names: showNames, projection, ...(sized ? { geo_size: geoSize, overlay: undefined, geo: undefined } : {}) }} /></div> : undefined

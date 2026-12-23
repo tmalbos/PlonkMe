@@ -3,6 +3,7 @@ import { api } from "../../../../lib/api.js";
 import { useI18n } from "../../../../lib/i18n.jsx";
 import { loadCountryMap } from "../../geo.js";
 import RegionPreview from "./RegionPreview.jsx";
+import { thinOf } from "./labels.js";
 import ZoomableRegion from "./ZoomableRegion.jsx";
 import { fileUrl } from "../url.js";
 import "./overlay.css";
@@ -57,6 +58,12 @@ function ClueMap({ cc, clue, align, onArea, selected }) {
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${file}: HTTP ${r.status}`))))
         .then((g) => !off && setGeo((p) => ({ ...p, [k]: g })))
         .catch((e) => !off && setErr(t("explore.geo.clueLoadFailed", { file, message: e.message })));
+      if (k === "lines" && clue.geo_size != null) { // the real lines too: their names are placed from them, as in the draw tab
+        fetch(geoUrl(cc, file, { ...clue, geo_size: null }, k))
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.statusText))))
+          .then((g) => !off && setGeo((p) => ({ ...p, linesRaw: g })))
+          .catch(() => {});
+      }
     }
     return () => { off = true; };
   }, [cc, clue.id, clue.rev, clue.geo_size, overlay]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -111,7 +118,7 @@ function ClueMap({ cc, clue, align, onArea, selected }) {
     const Preview = zoomable ? ZoomableRegion : RegionPreview;
     // A locked view (drawn clues) is where the map starts, and the furthest it zooms out. Zooming in is free.
     return <>
-      <Preview key={zoomable ? JSON.stringify(clue.view ?? null) : "fixed"} cc={cc} layers={kinds.map((k) => geo[k])} align={align} onArea={onArea} selected={selected} showNames={clue.show_names !== false}
+      <Preview key={zoomable ? JSON.stringify(clue.view ?? null) : "fixed"} cc={cc} layers={kinds.map((k) => thinOf(geo[k], k, geo.linesRaw))} align={align} onArea={onArea} selected={selected} showNames={clue.show_names !== false}
         {...(zoomable ? { initial: clue.view ?? undefined, lock: clue.view ?? undefined } : clue.view ? { zoom: clue.view } : {})} projection={clue.projection} focus={focus} onUnfocus={() => setFocus(null)} onPin={setFocus} />
       {depths.length > 1 && <div className="tabs" style={{ margin: "8px 0 0" }} role="group" aria-label={t("country.map.depthAria")}>
         {depths.map((d) => <button key={d} type="button" className={d === depth ? "on" : ""} aria-pressed={d === depth} onClick={() => pickDepth(d)}>{d}</button>)}
