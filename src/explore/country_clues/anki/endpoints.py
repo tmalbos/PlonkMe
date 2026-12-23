@@ -106,7 +106,8 @@ async def _card(
     if country_text == key:
         country_text = country
     c_tag, k_tag = (
-        re.sub(r"\s+", "_", x.strip()) for x in (country_text, cat_text.capitalize() or "Clue")
+        "_".join(word[0].upper() + word[1:] for word in text.split())
+        for text in (country_text, cat_text or "Clue")
     )
     scope = await t("anki.tagParts.regional" if reg else "anki.tagParts.national")
     tags = [
