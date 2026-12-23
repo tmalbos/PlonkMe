@@ -116,7 +116,7 @@ def load_countries(path):
         geometry = shapely.union_all([shapely.make_valid(row.geometry) for row in rows])
         parts = [part for part in shapely.get_parts(geometry) if part.geom_type == "Polygon"]
         if parts:
-            geometry = shapely.union_all(parts)
+            geometry = parts[0] if len(parts) == 1 else shapely.multipolygons(parts)
             shapely.prepare(geometry)
             countries.append(Country(code, name, geometry))
     return countries
@@ -170,13 +170,16 @@ def gather_coverage(archive, zoom, block, countries):
 
         for index in matches:
             country = countries[index]
-            if len(matches) == 1 and country.geometry.covers(bounds):
-                selection = slice(None)
+            free = np.flatnonzero(~assigned)
+            if not len(free):
+                break
+            if country.geometry.covers(bounds):
+                selection = free
             else:
-                selection = shapely.intersects_xy(country.geometry, lon, lat) & ~assigned
-                if not selection.any():
+                selection = free[shapely.intersects_xy(country.geometry, lon[free], lat[free])]
+                if not len(selection):
                     continue
-                assigned |= selection
+            assigned[selection] = True
             group, mass = cells[selection], weight[selection]
             totals = np.bincount(group, weights=mass)
             present = totals > 0
@@ -237,14 +240,14 @@ class ExpectedScore:
 
     def evaluate(self, coordinates, radius=0):
         center = unit_vectors(*coordinates)
-        cosine = np.clip(np.einsum("ij,j->i", self.locations, center), -1, 1)
+        cosine = np.clip(self.locations @ center, -1, 1)
         distance = EARTH_KM * np.arccos(cosine)
         smooth = 5000 * np.exp(-self.decay * distance)
         score = float(np.sum(self.weights * np.floor(smooth + 0.5)))
         if radius == 0:
             return score, score
 
-        closest_score = 5000 * np.exp(-self.decay * np.maximum(0, distance - radius))
+        closest_score = np.minimum(5000, smooth * math.exp(self.decay * radius))
         triangle_bound = np.sum(self.weights * np.floor(closest_score + 0.5))
         near = distance + radius < math.pi * EARTH_KM / 2
         sine = np.sqrt(np.maximum(0, 1 - cosine**2))
@@ -254,7 +257,7 @@ class ExpectedScore:
             out=np.zeros_like(sine),
             where=near & (sine > 1e-12),
         )
-        gradient = np.einsum("i,ij->j", gradient_weights, self.locations)
+        gradient = gradient_weights @ self.locations
         gradient -= np.dot(gradient, center) * center
         curvature = self.decay**2 * np.sum(self.weights * closest_score * near)
         smooth_bound = (

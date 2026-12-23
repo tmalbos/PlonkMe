@@ -60,7 +60,7 @@ export default function PointMap({ points, fitKey, describe, ariaLabel }) {
           if (sy < -8 || sy > size.h + 8) continue;
           const sx = x[i] * S + ox;
           dots.moveTo(sx, sy);
-          dots.lineTo(sx, sy);
+          dots.lineTo(sx + 0.01, sy + 0.01); // a path with no size at all (a single point in view) is not stroked
         }
         ctx.globalAlpha = 0.7;
         ctx.strokeStyle = "#1a1a1a";

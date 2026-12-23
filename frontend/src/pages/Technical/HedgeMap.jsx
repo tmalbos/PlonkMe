@@ -1,18 +1,17 @@
 import { useMemo, useRef, useState } from "react";
 import ErrorBox from "../../components/ErrorBox.jsx";
-import StatusIcon from "../../components/StatusIcon.jsx";
 import { useI18n } from "../../lib/i18n.jsx";
 import { download, toGeoJSON } from "./export.js";
+import FileDropPanel from "./FileDropPanel.jsx";
 import PointMap from "./PointMap.jsx";
 import "./technical.css";
 
 export default function HedgeMap() {
   const { t } = useI18n();
-  const picker = useRef(null);
   const uploading = useRef(false);
   const [collection, setCollection] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [over, setOver] = useState(false);
+  const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
 
   const points = useMemo(() => {
@@ -41,6 +40,7 @@ export default function HedgeMap() {
         throw new Error(body.detail || response.statusText);
       }
       setCollection(await response.json());
+      setFileName(file.name);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -56,20 +56,8 @@ export default function HedgeMap() {
 
   return <div className="tp">
     <div className="tp-side">
-      <div className={`tp-drop ${over ? "over" : ""}`}
-        onDragOver={(e) => { e.preventDefault(); setOver(!loading); }} onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files[0]); }}>
-        <h3>{t("technical.hedges.fileTitle")}</h3>
-        <button type="button" className="btn ghost" disabled={loading} onClick={() => picker.current?.click()}>
-          {t(loading ? "technical.shared.opening" : "technical.shared.open")}
-        </button>
-        <input ref={picker} type="file" accept=".pmtiles" hidden onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          upload(file);
-        }} />
-        {loading && <span className="muted" role="status"><StatusIcon kind="wait" />{t("technical.fileDrop.openingStatus")}</span>}
-      </div>
+      <FileDropPanel title={t("technical.hedges.fileTitle")} accept=".pmtiles" loading={loading} upload={upload}
+        value={fileName} placeholder="C:\maps\street-view-coverage.pmtiles" />
       {points && <>
         <p className="muted" role="status">{t("technical.hedges.count", { n: points.n.toLocaleString() })}</p>
         <button type="button" className="btn ghost" disabled={!points.n || loading}
