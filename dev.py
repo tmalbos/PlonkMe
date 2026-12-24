@@ -15,7 +15,7 @@ backend = subprocess.Popen(
 frontend = subprocess.Popen(
     ["npm", "run", "dev"],
     cwd="frontend",
-    shell=True,
+    shell=sys.platform == "win32",
 )
 
 try:

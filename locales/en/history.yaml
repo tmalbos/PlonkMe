@@ -40,6 +40,6 @@ importData: Import data
 importing: Importing…
 exporting: Exporting…
 importTitle: Replace your data?
-importBody: "Your games, clues, resources and settings will be replaced by the ones in {file}. The current ones are kept in the before-import folder of your data folder."
+importBody: "Your games and GeoGuessr User ID will be replaced by the ones in {file}. The current ones are kept in the before-import folder of your data folder."
 importConfirm: Replace
 cancel: Cancel
