@@ -5,70 +5,87 @@ from struct import error as StructError
 from tempfile import TemporaryDirectory, gettempdir
 from zlib import error as ZlibError
 
-import httpx
+import numpy as np
 from fastapi import APIRouter, Request
 from PIL import UnidentifiedImageError
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from src.geo.hedges import BOUNDARIES_FILE, build_hedges, combine_hedges, target_areas
+from src.geo.hedges import (
+    country_samples,
+    hedge_feature,
+    list_countries,
+    load_country,
+    load_neighbors,
+    part_boxes,
+    target_areas,
+)
 from src.i18n.errors import LocalizedHTTPException
+from src.shared.paths import DATA_DIR
 
 router = APIRouter(prefix="/technical/hedges")
-BOUNDARIES_URL = f"https://naturalearth.s3.amazonaws.com/10m_cultural/{BOUNDARIES_FILE}"
+OUTLINES_FILE = DATA_DIR / "geo" / "high" / "countries.parquet"
 CACHE_DIR = Path(gettempdir()) / "plonkme-hedges"
-SAMPLES_FILE = CACHE_DIR / "samples.npz"
+SNAPSHOT_FILE = CACHE_DIR / "coverage.pmtiles"
+_samples = {}  # country code -> covered blocks of the open snapshot
 _build_lock = asyncio.Lock()
 
 
-def _read_snapshot(upload: Path, filename: str):
-    with upload.open("rb") as file:
-        header = file.read(127)
-    if len(header) != 127 or header[:8] != b"PMTiles\x03" or header[99] != 2:
-        raise LocalizedHTTPException(422, "invalid_hedge_snapshot")
+def _require_outlines() -> None:
+    if not OUTLINES_FILE.is_file():
+        raise LocalizedHTTPException(409, "hedge_outlines_missing", path=str(OUTLINES_FILE))
 
-    boundaries = CACHE_DIR / BOUNDARIES_FILE
-    if not boundaries.is_file():
-        download = upload.parent / BOUNDARIES_FILE
+
+def _data(code):
+    if code not in _samples:
+        data = country_samples(SNAPSHOT_FILE, OUTLINES_FILE, code)
+        _samples[code] = data
+    if not len(_samples[code]):
+        name = load_country(OUTLINES_FILE, code)[0].name
+        raise LocalizedHTTPException(422, "hedge_no_coverage", name=name)
+    return _samples[code]
+
+
+def _hedge(codes):
+    data = np.concatenate([_data(code) for code in codes])
+    return hedge_feature("+".join(codes), OUTLINES_FILE, codes, data)
+
+
+async def _run(work, *args):
+    _require_outlines()
+    if not SNAPSHOT_FILE.is_file():
+        raise LocalizedHTTPException(409, "hedge_samples_missing")
+    async with _build_lock:
         try:
-            with httpx.stream("GET", BOUNDARIES_URL, timeout=60) as response:
-                response.raise_for_status()
-                with download.open("wb") as file:
-                    for chunk in response.iter_bytes():
-                        file.write(chunk)
-            download.replace(boundaries)
-        except (httpx.HTTPError, OSError) as exc:
-            raise LocalizedHTTPException(502, "hedge_boundaries_failed") from exc
+            return await run_in_threadpool(work, *args)
+        except KeyError as exc:
+            raise LocalizedHTTPException(409, "hedge_samples_missing") from exc
+        except (
+            ValueError,
+            IndexError,
+            EOFError,
+            StructError,
+            ZlibError,
+            gzip.BadGzipFile,
+            UnidentifiedImageError,
+            RecursionError,
+        ) as exc:
+            raise LocalizedHTTPException(422, "invalid_hedge_snapshot") from exc
 
-    try:
-        result = build_hedges(upload, boundaries, samples_file=SAMPLES_FILE)
-    except (
-        ValueError,
-        IndexError,
-        EOFError,
-        StructError,
-        ZlibError,
-        gzip.BadGzipFile,
-        UnidentifiedImageError,
-        RecursionError,
-    ) as exc:
-        raise LocalizedHTTPException(422, "invalid_hedge_snapshot") from exc
-    result["snapshot"] = Path(filename).stem.removeprefix("street-view-")
-    return result
+
+@router.get("/countries")
+async def countries():
+    _require_outlines()
+    return await run_in_threadpool(list_countries, OUTLINES_FILE)
 
 
 class Selection(BaseModel):
-    codes: list[str] = Field(min_length=2)
+    codes: list[str] = Field(min_length=1)
 
 
-@router.post("/combine")
-async def combine(selection: Selection):
-    try:
-        return await run_in_threadpool(
-            combine_hedges, SAMPLES_FILE, CACHE_DIR / BOUNDARIES_FILE, selection.codes
-        )
-    except (OSError, KeyError) as exc:
-        raise LocalizedHTTPException(409, "hedge_samples_missing") from exc
+@router.post("/points")
+async def points(selection: Selection):
+    return await _run(_hedge, selection.codes)
 
 
 class Target(BaseModel):
@@ -76,20 +93,20 @@ class Target(BaseModel):
     target: float = Field(gt=0, le=4900)
 
 
+def _areas(code, target):
+    return target_areas(OUTLINES_FILE, code, _data(code), target)
+
+
 @router.post("/areas")
 async def areas(request: Target):
-    try:
-        return await run_in_threadpool(
-            target_areas, SAMPLES_FILE, CACHE_DIR / BOUNDARIES_FILE, request.code, request.target
-        )
-    except (OSError, KeyError) as exc:
-        raise LocalizedHTTPException(409, "hedge_samples_missing") from exc
+    return await _run(_areas, request.code, request.target)
 
 
 @router.post("/upload")
 async def upload_hedges(request: Request, filename: str = "coverage.pmtiles"):
     if not filename.lower().endswith(".pmtiles"):
         raise LocalizedHTTPException(422, "invalid_hedge_snapshot")
+    _require_outlines()
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="upload-", dir=CACHE_DIR) as folder:
         path = Path(folder) / "coverage.pmtiles"
@@ -98,5 +115,14 @@ async def upload_hedges(request: Request, filename: str = "coverage.pmtiles"):
                 file.write(chunk)
         if not path.stat().st_size:
             raise LocalizedHTTPException(422, "empty_file")
+        with path.open("rb") as file:
+            header = file.read(127)
+        if len(header) != 127 or header[:8] != b"PMTiles\x03" or header[99] != 2:
+            raise LocalizedHTTPException(422, "invalid_hedge_snapshot")
         async with _build_lock:
-            return await run_in_threadpool(_read_snapshot, path, filename)
+            path.replace(SNAPSHOT_FILE)
+            _samples.clear()
+            # the outlines may have changed since the last snapshot
+            for cached in (load_country, load_neighbors, part_boxes):
+                cached.cache_clear()
+    return {"snapshot": Path(filename).stem.removeprefix("street-view-")}

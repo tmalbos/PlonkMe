@@ -3,19 +3,19 @@ import io
 import json
 import math
 import mmap
+import operator
 import struct
-import threading
-from collections import defaultdict
 from dataclasses import dataclass
 from functools import lru_cache
 from heapq import heappop, heappush
-from itertools import starmap
 
 import geopandas as gpd
 import numpy as np
+import pyarrow.parquet as pq
 import shapely
 from PIL import Image
 from scipy.spatial import cKDTree
+from shapely.affinity import translate
 from shapely.geometry import Point, box
 from shapely.ops import nearest_points
 from shapely.strtree import STRtree
@@ -24,7 +24,6 @@ EARTH_KM = 6371.0
 KM_PER_DEGREE = EARTH_KM * math.pi / 180
 WORLD_SCALE_KM = 1492.7
 TILE_PIXELS = 256
-BOUNDARIES_FILE = "ne_10m_admin_0_map_units.zip"
 
 
 @dataclass
@@ -107,23 +106,77 @@ def tile_xy(index, zoom):
     return x, y
 
 
-def load_countries(path):
-    columns = ["ADMIN", "GEOUNIT", "GU_A3", "ISO_A2_EH"]
-    frame = gpd.read_file(path, columns=columns).to_crs(4326)
-    groups = defaultdict(list)
+SIMPLIFY_DEGREES = 0.005
+
+
+def list_countries(path):
+    rows = pq.read_table(path, columns=["code", "name"]).to_pylist()
+    return sorted(rows, key=operator.itemgetter("name"))
+
+
+def polygons(geometry):
+    # twice: repairing a geometry can nest a multipolygon inside a collection
+    parts = shapely.get_parts(shapely.get_parts(geometry))
+    return [part for part in parts if part.geom_type == "Polygon" and not part.is_empty]
+
+
+def read_outlines(path, codes):
+    """(code, name, full-resolution geometry) of just these countries, inside -180..180."""
+    frame = gpd.read_parquet(
+        path, columns=["code", "name", "geometry"], filters=[("code", "in", list(codes))]
+    )
     for row in frame.itertuples(index=False):
-        code = row.ISO_A2_EH if len(row.ISO_A2_EH) == 2 else row.GU_A3
-        groups[code].append(row)
-    countries = []
-    for code, rows in sorted(groups.items()):
-        name = rows[0].ADMIN if len(rows) > 1 else rows[0].GEOUNIT
-        geometry = shapely.union_all([shapely.make_valid(row.geometry) for row in rows])
-        parts = [part for part in shapely.get_parts(geometry) if part.geom_type == "Polygon"]
-        if parts:
-            geometry = parts[0] if len(parts) == 1 else shapely.multipolygons(parts)
-            shapely.prepare(geometry)
-            countries.append(Country(code, name, geometry))
-    return countries
+        geometry = row.geometry
+        west, _, east, _ = geometry.bounds
+        if west < -180 or east > 180:  # coverage tiles never go past the antimeridian
+            geometry = shapely.multipolygons(
+                [
+                    part
+                    for turn in (-360, 0, 360)
+                    for part in polygons(
+                        translate(
+                            shapely.clip_by_rect(geometry, turn - 180, -90, turn + 180, 90), -turn
+                        )
+                    )
+                ]
+            )
+        yield row.code, row.name, geometry
+
+
+@lru_cache(maxsize=8)
+def load_country(path, code):
+    """The full outline, to tell which pixels are inside, and a light copy to search in."""
+    rows = list(read_outlines(path, [code]))
+    if not rows:
+        raise KeyError(code)
+    _, name, full = rows[0]
+    light = shapely.multipolygons(
+        polygons(shapely.make_valid(shapely.simplify(full, SIMPLIFY_DEGREES)))
+    )
+    shapely.prepare(full)
+    shapely.prepare(light)
+    return Country(code, name, light), full
+
+
+@lru_cache(maxsize=1)
+def part_boxes(path):
+    frame = gpd.read_parquet(path, columns=["code", "geometry"])
+    parts, rows = shapely.get_parts(frame.geometry.values, return_index=True)
+    return STRtree(shapely.box(*shapely.bounds(parts).T)), frame["code"].to_numpy()[rows]
+
+
+@lru_cache(maxsize=8)
+def load_neighbors(path, code):
+    tree, codes = part_boxes(path)
+    west, south, east, north = shapely.bounds(shapely.get_parts(load_country(path, code)[1])).T
+    near = shapely.box(west - 0.5, south - 0.5, east + 0.5, north + 0.5)
+    found = set(codes[tree.query(near)[1]]) - {code}
+    if not found:
+        return []
+    return [
+        Country(other, name, shapely.simplify(geometry, SIMPLIFY_DEGREES))
+        for other, name, geometry in read_outlines(path, found)
+    ]
 
 
 def mercator_lat(pixel, world_pixels):
@@ -134,28 +187,49 @@ def index_countries(countries):
     parts, owners = [], []
     for index, country in enumerate(countries):
         pieces = shapely.get_parts(country.geometry)
+        shapely.prepare(pieces)
         parts.extend(pieces)
         owners.extend([index] * len(pieces))
     return STRtree(parts), np.asarray(owners)
 
 
-def gather_coverage(archive, zoom, block, countries):
-    tree, owners = index_countries(countries)
-    result = defaultdict(list)
+def tiles_under(geometry, zoom):
+    """Which tiles of the zoom level touch the bounding box of any part of the geometry."""
+    side = 1 << zoom
+    west, south, east, north = shapely.bounds(shapely.get_parts(geometry)).T
+
+    def column(lon):
+        return np.clip(((lon + 180) / 360 * side).astype(int), 0, side - 1)
+
+    def row(lat):
+        y = (1 - np.arcsinh(np.tan(np.radians(np.clip(lat, -85.05, 85.05)))) / np.pi) / 2
+        return np.clip((y * side).astype(int), 0, side - 1)
+
+    wanted = np.zeros((side, side), dtype=bool)
+    for x0, x1, y0, y1 in zip(column(west), column(east), row(north), row(south), strict=True):
+        wanted[x0 : x1 + 1, y0 : y1 + 1] = True
+    return wanted
+
+
+def gather_coverage(archive, zoom, block, geometry):
+    """One (lon, lat, weight, pixels, pixel lon, pixel lat) row per covered block of the country."""
+    result = []
     world_pixels = TILE_PIXELS << zoom
     world_latitudes = mercator_lat(np.arange(world_pixels) + 0.5, world_pixels)
     latitude_weights = np.cos(np.radians(world_latitudes)) / 255
     latitude_edges = mercator_lat(np.arange((1 << zoom) + 1) * TILE_PIXELS, world_pixels)
     longitude_edges = np.linspace(-180, 180, (1 << zoom) + 1)
     cells_per_side = TILE_PIXELS // block
+    wanted = tiles_under(geometry, zoom)
 
     for tile_id, data in read_tiles(archive, zoom):
         x, y = tile_xy(tile_id, zoom)
+        if not wanted[x, y]:
+            continue
         west, east = longitude_edges[x : x + 2]
         north, south = latitude_edges[y : y + 2]
         bounds = box(west, south, east, north)
-        matches = np.unique(owners[tree.query(bounds)])
-        if not len(matches):
+        if not geometry.intersects(bounds):
             continue
 
         with Image.open(io.BytesIO(data)) as tile:
@@ -168,33 +242,44 @@ def gather_coverage(archive, zoom, block, countries):
             continue
         lat = world_latitudes[y * TILE_PIXELS + row]
         lon = west + (col + 0.5) * ((east - west) / TILE_PIXELS)
-        weight = alpha[row, col] * latitude_weights[y * TILE_PIXELS + row]
-        cells = (row // block) * cells_per_side + col // block
-        assigned = np.zeros(len(row), dtype=bool)
+        if not geometry.covers(bounds):
+            inside = shapely.intersects_xy(geometry, lon, lat)
+            if not inside.any():
+                continue
+            row, col, lat, lon = row[inside], col[inside], lat[inside], lon[inside]
+        mass = alpha[row, col] * latitude_weights[y * TILE_PIXELS + row]
+        group = (row // block) * cells_per_side + col // block
+        totals = np.bincount(group, weights=mass)
+        present = totals > 0
+        counts = np.bincount(group)[present]
+        sum_lon = np.bincount(group, weights=mass * lon)[present]
+        sum_lat = np.bincount(group, weights=mass * lat)[present]
+        totals = totals[present]
+        # One real pixel per block: the centroid of a curved border road can fall well inside
+        pixel = np.zeros(len(present), dtype=int)
+        pixel[group] = np.arange(len(group))
+        pixel = pixel[present]
+        result.append(
+            np.column_stack(
+                (sum_lon / totals, sum_lat / totals, totals, counts, lon[pixel], lat[pixel])
+            )
+        )
 
-        for index in matches:
-            country = countries[index]
-            free = np.flatnonzero(~assigned)
-            if not len(free):
-                break
-            if country.geometry.covers(bounds):
-                selection = free
-            else:
-                selection = free[shapely.intersects_xy(country.geometry, lon[free], lat[free])]
-                if not len(selection):
-                    continue
-            assigned[selection] = True
-            group, mass = cells[selection], weight[selection]
-            totals = np.bincount(group, weights=mass)
-            present = totals > 0
-            counts = np.bincount(group)[present]
-            sum_lon = np.bincount(group, weights=mass * lon[selection])[present]
-            sum_lat = np.bincount(group, weights=mass * lat[selection])[present]
-            totals = totals[present]
-            samples = np.column_stack((sum_lon / totals, sum_lat / totals, totals, counts))
-            result[country.code].append(samples)
+    return np.concatenate(result) if result else np.empty((0, 6))
 
-    return {code: np.concatenate(chunks) for code, chunks in result.items()}
+
+def country_samples(snapshot, path, code, *, block_pixels=16, border_buffer_km=2):
+    """The country's covered blocks. Empty when it has none, or only what spills over its borders."""
+    country, full = load_country(path, code)
+    with snapshot.open("rb") as source:
+        with mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as archive:
+            zoom = archive[101]
+            data = gather_coverage(archive, zoom, block_pixels, full)
+    if len(data):
+        tree, owners = index_countries([country, *load_neighbors(path, code)])
+        if not has_interior_coverage(0, country, data, border_buffer_km, zoom, tree, owners):
+            return data[:0]
+    return data
 
 
 def unit_vectors(lon, lat):
@@ -209,31 +294,42 @@ def unit_vectors(lon, lat):
     )
 
 
-def has_interior_coverage(index, country, samples, margin_km, tree, owners):
-    latitude = country.geometry.representative_point().y
-    area_km2 = country.geometry.area * KM_PER_DEGREE**2 * math.cos(math.radians(latitude))
-    margin_km = min(margin_km, math.sqrt(area_km2) / 5)
+def has_interior_coverage(index, country, samples, margin_km, zoom, tree, owners) -> bool:
+    """Whether any covered pixel is farther than the margin from every neighbor.
+
+    Roads along a border are drawn a few pixels wide and spill into the other country.
+    """
+    latitude = math.cos(math.radians(country.geometry.representative_point().y))
+    area_km2 = country.geometry.area * KM_PER_DEGREE**2 * latitude
+    pixel_km = 360 * KM_PER_DEGREE * latitude / (TILE_PIXELS << zoom)
+    margin_km = min(max(margin_km, 2 * pixel_km), math.sqrt(area_km2) / 5)
     if margin_km <= 0:
         return True
 
-    def away_from_neighbors(lon, lat) -> bool:
-        cosine = max(0.01, math.cos(math.radians(lat)))
-        dy = margin_km / KM_PER_DEGREE
-        dx = dy / cosine
-        point = Point(lon, lat)
-        area = box(lon - dx, lat - dy, lon + dx, lat + dy)
-        for other in tree.query(area):
-            if owners[other] != index:
-                neighbor = nearest_points(point, tree.geometries[other])[1]
-                distance = KM_PER_DEGREE * math.hypot((lon - neighbor.x) * cosine, lat - neighbor.y)
-                if distance < margin_km:
-                    return False
-        return True
-
-    largest = int(np.argmax(samples[:, 2]))
-    if away_from_neighbors(*samples[largest, :2]):
-        return True
-    return any(starmap(away_from_neighbors, samples[:, :2]))
+    # A neighbor is near a pixel when it holds the pixel or a point on the circles around it
+    angles = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+    around_x = np.concatenate(([0], np.cos(angles), np.cos(angles) / 2))
+    around_y = np.concatenate(([0], np.sin(angles), np.sin(angles) / 2))
+    dy = margin_km / KM_PER_DEGREE
+    heaviest_first = np.argsort(-samples[:, 2])
+    for start in range(0, len(samples), 10_000):
+        lon, lat = samples[heaviest_first[start : start + 10_000], 4:6].T
+        dx = dy / np.maximum(0.01, np.cos(np.radians(lat)))
+        pixel, part = tree.query(shapely.box(lon - dx, lat - dy, lon + dx, lat + dy))
+        foreign = owners[part] != index
+        pixel, part = pixel[foreign], part[foreign]
+        near = np.zeros(len(lon), dtype=bool)
+        for other in np.unique(part):
+            check = pixel[part == other]
+            check = check[~near[check]]
+            near[check] = shapely.intersects_xy(
+                tree.geometries[other],
+                lon[check, None] + dx[check, None] * around_x,
+                lat[check, None] + dy * around_y,
+            ).any(axis=1)
+        if not near.all():
+            return True
+    return False
 
 
 class ExpectedScore:
@@ -362,92 +458,25 @@ def best_hedge(country, samples, scale_km, tolerance):
     return best, score, upper - score
 
 
-_countries_lock = threading.Lock()
-
-
-def cached_countries(path):
-    with _countries_lock:
-        return load_cached_countries(path)
-
-
-@lru_cache(maxsize=1)
-def load_cached_countries(path):
-    return {country.code: country for country in load_countries(path)}
-
-
-def combine_hedges(
-    samples_file, boundaries, codes, *, score_scale_km=WORLD_SCALE_KM, score_tolerance=0.75
-):
-    countries = cached_countries(boundaries)
-    with np.load(samples_file) as samples:
-        data = np.concatenate([samples[code] for code in codes])
-    geometry = shapely.union_all([countries[code].geometry for code in codes])
-    shapely.prepare(geometry)
-    name = " + ".join(countries[code].name for code in codes)
-    region = Country("+".join(codes), name, geometry)
+def hedge_feature(code, path, codes, data, *, score_scale_km=WORLD_SCALE_KM, score_tolerance=0.75):
+    """The hedge of one country, or of several combined."""
+    loaded = [load_country(path, each) for each in codes]
+    if len(loaded) == 1:
+        region = loaded[0][0]
+    else:
+        geometry = shapely.union_all([country.geometry for country, _ in loaded])
+        shapely.prepare(geometry)
+        region = Country(code, " + ".join(country.name for country, _ in loaded), geometry)
     coordinates, score, _ = best_hedge(region, data, score_scale_km, score_tolerance)
+    if not any(shapely.intersects_xy(full, *coordinates) for _, full in loaded):
+        nearest = [nearest_points(full, Point(coordinates))[0] for _, full in loaded]
+        point = min(nearest, key=Point(coordinates).distance)
+        coordinates = (point.x, point.y)
+        score, _ = ExpectedScore(data, score_scale_km).evaluate(coordinates)
     return {
         "type": "Feature",
         "geometry": {"type": "Point", "coordinates": list(coordinates)},
-        "properties": {"code": region.code, "name": name, "mean_score": round(score, 4)},
-    }
-
-
-def build_hedges(
-    snapshot,
-    boundaries,
-    *,
-    samples_file=None,
-    block_pixels=16,
-    score_scale_km=WORLD_SCALE_KM,
-    score_tolerance=0.75,
-    border_buffer_km=2,
-):
-    countries = load_countries(boundaries)
-    with snapshot.open("rb") as source:
-        with mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as archive:
-            zoom = archive[101]
-            samples = gather_coverage(archive, zoom, block_pixels, countries)
-    if samples_file:
-        partial = samples_file.with_suffix(".tmp.npz")
-        np.savez_compressed(partial, **samples)
-        partial.replace(samples_file)
-    tree, owners = index_countries(countries)
-    features, no_coverage, border_only = [], [], []
-    for index, country in sorted(enumerate(countries), key=lambda item: item[1].name):
-        data = samples.get(country.code)
-        if data is None:
-            no_coverage.append({"code": country.code, "name": country.name})
-            continue
-        if not has_interior_coverage(index, country, data, border_buffer_km, tree, owners):
-            border_only.append({"code": country.code, "name": country.name})
-            continue
-        coordinates, score, gap = best_hedge(country, data, score_scale_km, score_tolerance)
-        features.append(
-            {
-                "type": "Feature",
-                "geometry": {"type": "Point", "coordinates": list(coordinates)},
-                "properties": {
-                    "code": country.code,
-                    "name": country.name,
-                    "mean_score": round(score, 4),
-                    "search_gap_points": math.ceil(gap * 1000) / 1000,
-                    "coverage_pixels": int(data[:, 3].sum()),
-                },
-            }
-        )
-    return {
-        "type": "FeatureCollection",
-        "snapshot": snapshot.stem.removeprefix("street-view-"),
-        "coverage_zoom": zoom,
-        "block_pixels": block_pixels,
-        "score_scale_km": score_scale_km,
-        "scoring": "floor(5000 * exp(-great_circle_distance_km / score_scale_km) + 0.5)",
-        "coverage_weights": "Pixel alpha times cosine of latitude, grouped by weighted centroid within each country.",
-        "features": features,
-        "without_coverage": no_coverage,
-        "border_only": border_only,
-        "border_buffer_km": border_buffer_km,
+        "properties": {"code": code, "name": region.name, "mean_score": round(score, 4)},
     }
 
 
@@ -636,11 +665,9 @@ def voronoi_areas(geometry, centers):
     return areas
 
 
-def target_areas(samples_file, boundaries, code, target, *, score_scale_km=WORLD_SCALE_KM):
+def target_areas(path, code, data, target, *, score_scale_km=WORLD_SCALE_KM):
     """The fewest (heuristically) hedges such that every area averages at least `target` points."""
-    country = cached_countries(boundaries)[code]
-    with np.load(samples_file) as samples:
-        data = samples[code]
+    country = load_country(path, code)[0]
     geometry = country.geometry
     vectors = unit_vectors(data[:, 0], data[:, 1])
     weights = data[:, 2]

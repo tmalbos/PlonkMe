@@ -39,7 +39,7 @@ map:
 
 hedges:
   fileTitle: Cobertura de Street View (.pmtiles)
-  count: "{n} puntos de hedge"
+  pick: Elige un país
   score: "{name} · {score} puntos de media"
   mapAria: Mapa con los puntos de hedge
   combine: Combinar países
@@ -48,7 +48,7 @@ hedges:
   calculating: Calculando…
   target: Puntuación objetivo por área
   divide: Mostrar áreas
-  progress: "{done}/{total} países · {n} áreas"
+  areas: "{n} zonas"
   back: Volver a los puntos
 
 toponyms:

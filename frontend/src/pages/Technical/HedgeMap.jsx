@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ErrorBox from "../../components/ErrorBox.jsx";
+import Flag from "../../components/Flag.jsx";
 import { useI18n } from "../../lib/i18n.jsx";
 import { download, toGeoJSON } from "./export.js";
 import FileDropPanel from "./FileDropPanel.jsx";
@@ -10,7 +11,10 @@ import "./technical.css";
 export default function HedgeMap() {
   const { t } = useI18n();
   const uploading = useRef(false);
-  const [collection, setCollection] = useState(null);
+  const [snapshot, setSnapshot] = useState(null);
+  const [countries, setCountries] = useState([]);
+  const [country, setCountry] = useState("");
+  const [point, setPoint] = useState(null);
   const [loading, setLoading] = useState(false);
   const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
@@ -29,86 +33,92 @@ export default function HedgeMap() {
     setAreas(null);
   };
 
+  const post = async (path, payload, signal) => {
+    const response = await fetch(`/api/technical/hedges/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : response.statusText);
+    return body;
+  };
+
   const divide = async () => {
     run.current?.abort();
     const controller = new AbortController();
     run.current = controller;
-    const countries = collection.features.map((f) => f.properties.code);
-    let features = [];
     setError("");
-    setAreas({ features, done: 0, total: countries.length, controller });
-    let next = 0;
-    let done = 0;
-    const worker = async () => {
-      while (next < countries.length && !controller.signal.aborted) {
-        const i = next++;
-        const response = await fetch("/api/technical/hedges/areas", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code: countries[i], target: Number(target) }),
-          signal: controller.signal,
-        });
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : response.statusText);
-        features = features.concat(body.features.map((f) => ({
-          ...f,
-          properties: {
-            ...f.properties,
-            color: `hsl(${Math.round((i + f.properties.index) * 137.5) % 360}, 65%, 55%)`,
-            tag: t("technical.hedges.score", { name: f.properties.name, score: f.properties.mean_score.toLocaleString() }),
-          },
-        })));
-        setAreas({ features, done: ++done, total: countries.length, controller });
-      }
-    };
+    setAreas({ features: [], done: false, controller });
     try {
-      // Browsers allow 6 connections per host.
-      await Promise.all(Array.from({ length: Math.min(6, navigator.hardwareConcurrency || 4) }, worker));
+      const body = await post("areas", { code: country, target: Number(target) }, controller.signal);
+      const features = body.features.map((f) => ({
+        ...f,
+        properties: {
+          ...f.properties,
+          color: `hsl(${Math.round(f.properties.index * 137.5) % 360}, 65%, 55%)`,
+          tag: t("technical.hedges.score", { name: f.properties.name, score: f.properties.mean_score.toLocaleString() }),
+        },
+      }));
+      setAreas({ features, done: true, controller });
     } catch (e) {
-      if (!controller.signal.aborted) setError(e.message);
-      controller.abort();
+      if (!controller.signal.aborted) {
+        setError(e.message);
+        setAreas(null);
+      }
     }
   };
 
   useEffect(() => {
+    fetch("/api/technical/hedges/countries")
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || response.statusText);
+        setCountries(body);
+      })
+      .catch((e) => setError(e.message));
+  }, []);
+
+  useEffect(() => {
+    setPoint(null);
+    setError("");
+    if (!snapshot || !country) return undefined;
+    const controller = new AbortController();
+    post("points", { codes: [country] }, controller.signal)
+      .then(setPoint)
+      .catch((e) => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [snapshot, country]);
+
+  useEffect(() => {
     setCombined(null);
     setError("");
-    if (selected.length < 2) return undefined;
+    if (!selected.length) return undefined;
     const controller = new AbortController();
-    (async () => {
-      try {
-        const response = await fetch("/api/technical/hedges/combine", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ codes: selected }),
-          signal: controller.signal,
-        });
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(body.detail || response.statusText);
-        setCombined(body);
-      } catch (e) {
-        if (!controller.signal.aborted) setError(e.message);
-      }
-    })();
+    post("points", { codes: [country, ...selected] }, controller.signal)
+      .then(setCombined)
+      .catch((e) => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [selected]);
 
-  const shown = useMemo(() => (combined ? [combined] : collection?.features), [collection, combined]);
+  const shown = useMemo(() => (combined ? [combined] : point ? [point] : null), [point, combined]);
+
+  const pick = (code) => {
+    closeAreas();
+    setSelected([]);
+    setSearch("");
+    setCountry(code);
+  };
 
   const toggle = (code) => setSelected((codes) =>
     codes.includes(code) ? codes.filter((c) => c !== code) : [...codes, code]);
 
-  const points = useMemo(() => {
-    if (!shown) return null;
-    const features = shown;
-    const ids = features.map((_, i) => i).sort((a, b) =>
-      features[a].geometry.coordinates[0] - features[b].geometry.coordinates[0]);
-    return {
-      n: ids.length,
-      ids,
-      lon: ids.map((id) => features[id].geometry.coordinates[0]),
-      lat: ids.map((id) => features[id].geometry.coordinates[1]),
-    };
+  const points = useMemo(() => shown && {
+    n: 1,
+    ids: [0],
+    lon: [shown[0].geometry.coordinates[0]],
+    lat: [shown[0].geometry.coordinates[1]],
   }, [shown]);
 
   const upload = async (file) => {
@@ -123,7 +133,7 @@ export default function HedgeMap() {
         const body = await response.json().catch(() => ({}));
         throw new Error(body.detail || response.statusText);
       }
-      setCollection(await response.json());
+      setSnapshot(await response.json()); // a new object each time, so the point is calculated again
       setSelected([]);
       closeAreas();
       setFileName(file.name);
@@ -144,12 +154,21 @@ export default function HedgeMap() {
     <div className="tp-side">
       <FileDropPanel title={t("technical.hedges.fileTitle")} accept=".pmtiles" loading={loading} upload={upload}
         value={fileName} placeholder="C:\maps\street-view-coverage.pmtiles" />
+      <h3>{t("technical.shared.country")}</h3>
+      <div className="tp-row">
+        {country && <Flag code={country} width={28} />}
+        <select aria-label={t("technical.shared.country")} value={country} disabled={!snapshot || loading}
+          onChange={(e) => pick(e.target.value)}>
+          <option value="">{t("technical.hedges.pick")}</option>
+          {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+        </select>
+      </div>
+      {snapshot && country && !error && (!points || (selected.length > 0 && !combined)) &&
+        <p className="muted" role="status">{t("technical.hedges.calculating")}</p>}
       {points && <>
-        <p className="muted" role="status">{combined ? describe(0)
-          : selected.length > 1 && !error ? t("technical.hedges.calculating")
-          : t("technical.hedges.count", { n: points.n.toLocaleString() })}</p>
-        <button type="button" className="btn ghost" disabled={!points.n || loading}
-          onClick={() => download(new Blob([toGeoJSON(collection)], { type: "application/geo+json" }), "hedges.geojson")}>
+        <p className="muted" role="status">{describe(0)}</p>
+        <button type="button" className="btn ghost" disabled={loading}
+          onClick={() => download(new Blob([toGeoJSON({ type: "FeatureCollection", features: shown })], { type: "application/geo+json" }), "hedges.geojson")}>
           {t("technical.export.points")}
         </button>
         <h3>{t("technical.hedges.target")}</h3>
@@ -162,7 +181,7 @@ export default function HedgeMap() {
         </div>
         {areas && <>
           <p className="muted" role="status">
-            {t("technical.hedges.progress", { done: areas.done, total: areas.total, n: (areas.features.length / 2).toLocaleString() })}
+            {areas.done ? t("technical.hedges.areas", { n: (areas.features.length / 2).toLocaleString() }) : t("technical.hedges.calculating")}
           </p>
           <button type="button" className="link-btn" onClick={closeAreas}>{t("technical.hedges.back")}</button>
         </>}
@@ -173,8 +192,7 @@ export default function HedgeMap() {
           {t("technical.hedges.clear")}
         </button>}
         <div className="tp-tags">
-          {collection.features.map((f) => f.properties)
-            .filter((p) => p.name.toLowerCase().includes(search.trim().toLowerCase()))
+          {countries.filter((p) => p.code !== country && p.name.toLowerCase().includes(search.trim().toLowerCase()))
             .map((p) => <label className="tp-chk" key={p.code}>
               <input type="checkbox" checked={selected.includes(p.code)} onChange={() => toggle(p.code)} />{p.name}
             </label>)}
@@ -185,8 +203,8 @@ export default function HedgeMap() {
       {error && <ErrorBox message={error} />}
       {areas
         ? <PolyMap features={{ type: "FeatureCollection", features: areas.features }}
-          fitKey={areas.done === areas.total ? areas.controller : null} />
-        : <PointMap points={points} fitKey={collection} describe={describe} ariaLabel={t("technical.hedges.mapAria")} />}
+          fitKey={areas.done ? areas.controller : null} />
+        : <PointMap points={points} fitKey={shown} describe={describe} ariaLabel={t("technical.hedges.mapAria")} />}
     </div>
   </div>;
 }
