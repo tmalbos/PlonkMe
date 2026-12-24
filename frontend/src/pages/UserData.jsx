@@ -11,7 +11,28 @@ export default function UserData() {
   const input = useRef(null);
   const [file, setFile] = useState(null); // chosen, waiting for confirmation
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const cancel = useCallback(() => setFile(null), []);
+
+  // Fetched rather than linked, so the wait and any error are visible.
+  const doExport = async () => {
+    setExporting(true);
+    try {
+      const r = await fetch("/api/user-data/export");
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.message || `${r.status} ${err.detail || r.statusText}`);
+      }
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `plonkme-data-${new Date().toISOString().slice(0, 10)}.plonkme`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast.push(errorText(e), { kind: "err", ms: 6000 });
+    } finally { setExporting(false); }
+  };
 
   const doImport = async () => {
     const body = file;
@@ -31,7 +52,9 @@ export default function UserData() {
   };
 
   return <div style={{ display: "flex", gap: 8, marginLeft: "auto", marginRight: 8 }}>
-    <a className="btn ghost" href="/api/user-data/export" download>{t("history.exportData")}</a>
+    <button type="button" className="btn ghost" disabled={exporting} onClick={doExport}>
+      {exporting ? t("history.exporting") : t("history.exportData")}
+    </button>
     <button type="button" className="btn ghost" disabled={busy} onClick={() => input.current.click()}>
       {busy ? t("history.importing") : t("history.importData")}
     </button>

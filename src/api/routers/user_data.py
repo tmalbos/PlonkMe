@@ -55,7 +55,8 @@ def _write_zip(out: Path, db_copy: Path) -> None:
             for path in sorted((DATA_DIR / folder).rglob("*")):
                 rel = path.relative_to(DATA_DIR)
                 if path.is_file() and ".staging" not in rel.parts and path.suffix != ".tmp":
-                    z.write(path, rel.as_posix())
+                    packed = path.suffix in {".webp", ".parquet"}  # already compressed
+                    z.write(path, rel.as_posix(), zipfile.ZIP_STORED if packed else None)
 
 
 @router.get("/user-data/export")
