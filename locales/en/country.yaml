@@ -104,6 +104,8 @@ clue:
   drag: Drag to reorder
   edit: Edit clue
   delete: Delete clue
+  markLearned: Mark as learned
+  unmarkLearned: Learned (click to unmark)
   note: "NOTE:"
   overlays: Overlays
   loading: Loading…

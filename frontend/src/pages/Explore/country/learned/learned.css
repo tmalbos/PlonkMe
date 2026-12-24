@@ -1,0 +1,10 @@
+.learned-btn { position: absolute; top: 20px; right: 0; z-index: 3; display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  background: var(--raise); color: var(--mute); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.learned-btn:hover { border-color: var(--sea-hi); }
+.learned-btn.on { background: var(--sea); border-color: var(--sea); color: #fff; }
+.anki-btn ~ .learned-btn { right: 38px; }
+.clue:has(> .learned-btn) > .clue-body { padding-right: 44px; }
+.clue:has(> .anki-btn):has(> .learned-btn) > .clue-body { padding-right: 82px; }
+.rr-act-clues li > .learned-btn { top: 0; }
+.rr-act-clues li:has(> .learned-btn) .rr-act-info { padding-right: 44px; }
+.rr-act-clues li:has(> .anki-btn):has(> .learned-btn) .rr-act-info { padding-right: 82px; }

@@ -300,12 +300,16 @@ def _norm(s) -> str:
 
 
 class ClueSource:
-    def __init__(self, local_geo) -> None:
+    def __init__(self, local_geo, skip: dict[str, list[str]] | None = None) -> None:
         self._local = local_geo
+        self._skip = skip or {}  # country code -> clue ids to leave out
 
     def clues(self, cc: str) -> list[dict]:
         cc = (cc or "").strip().upper()
-        return _load(cc) if len(cc) == 2 and cc.isalpha() else []
+        if len(cc) != 2 or not cc.isalpha():
+            return []
+        skip = set(self._skip.get(cc, []))
+        return [c for c in _load(cc) if c.get("id") not in skip]
 
     def point(self, cc: str, lng: float, lat: float) -> shapely.Point:
         """A real spot as a point, in the frame the areas of the country are stored in (see src/geo/frame.py)."""

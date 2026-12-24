@@ -5,6 +5,7 @@ import { useI18n, useNamespace } from "../../lib/i18n.jsx";
 import AnkiExport from "../Explore/country/anki/AnkiExport.jsx";
 import { AreaInfo, Media } from "../Explore/country/ClueCard.jsx";
 import { useCountries } from "../Explore/country/countries.js";
+import LearnedButton from "../Explore/country/learned/LearnedButton.jsx";
 import RichText from "../Explore/country/richText.jsx";
 import GradeIcon from "./GradeIcon.jsx";
 import RoundMap from "./RoundMap.jsx";
@@ -47,7 +48,7 @@ const savedTitle = (t, parts) => [...Object.entries(PART_LABELS)
 const hasSaved = (x) => x.time_saved_ms > 0 || x.steps_saved > 0;
 
 /** A clue like the Explore page shows it: the photo (with its region on top), or the region map for map-only clues. */
-function ClueItem({ c }) {
+function ClueItem({ c, onLearned }) {
   const { t } = useI18n();
   const { idOf } = useCountries();
   const [pick, setPick] = useState(null); // the area of a map-only clue that was clicked
@@ -55,6 +56,7 @@ function ClueItem({ c }) {
   const hasMedia = c.image || c.svg || (c.scope === "reg" && (c.overlay || c.polygons || c.lines || c.points || c.csv));
   return <li>
     {(c.scope === "nat" || (c.scope === "reg" && c.polygons)) && <AnkiExport cc={idOf(c.cc)} clue={c} area={c.area} />}
+    <LearnedButton cc={c.cc} clue={c} onChange={onLearned} />
     {hasMedia && <Media cc={idOf(c.cc)} clue={c} onArea={pickArea} selected={pick?.name} />}
     <div className="rr-act-info">
       {c.note && <b className="rr-act-note">{c.note}</b>}
@@ -66,14 +68,14 @@ function ClueItem({ c }) {
 }
 
 /** The (at most two) things worth working on after this game. Computed by the backend (report_actions.py). */
-function Actions({ list }) {
+function Actions({ list, onLearned }) {
   const { t } = useI18n();
   if (!list?.length) return null;
   return <section className="card rr-actions" aria-label={t("replay.whatToWorkOn")}>
     <h3>{t("replay.whatToWorkOn")}</h3>
     {list.map((a, i) => <div className="rr-act" key={i}>
       <p className="rr-act-text">{a.round != null && <span className="muted">{t("replay.roundShort", { n: a.round })}</span>}{a.text}</p>
-      {a.clues.length > 0 && <ul className="rr-act-clues">{a.clues.map((c) => <ClueItem key={c.id} c={c} />)}</ul>}
+      {a.clues.length > 0 && <ul className="rr-act-clues">{a.clues.map((c) => <ClueItem key={c.id} c={c} onLearned={onLearned} />)}</ul>}
       {a.link && <a className="btn ghost" href={a.link}>{a.link_label}</a>}
     </div>)}
   </section>;
@@ -144,11 +146,15 @@ export default function ReplayReport({ g, title }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
 
+  const url = `/replay-report/${encodeURIComponent(g.challenge_token)}/${encodeURIComponent(g.game_id)}`;
+  // A clue was marked as learned: the next one takes its place, without blanking the report.
+  const refresh = () => api(url).then(setData).catch((e) => setErr(e.message));
+
   useEffect(() => {
     let off = false;
     const ac = new AbortController();
     setData(null); setErr("");
-    api(`/replay-report/${encodeURIComponent(g.challenge_token)}/${encodeURIComponent(g.game_id)}`, { signal: ac.signal })
+    api(url, { signal: ac.signal })
       .then((d) => !off && setData(d))
       .catch((e) => !off && setErr(e.message));
     return () => { off = true; ac.abort(); };
@@ -160,7 +166,7 @@ export default function ReplayReport({ g, title }) {
     <p className="muted">{title}</p>
     {err && <p className="err">{err}</p>}
     {!data && !err && <p className="muted">{t("replay.analyzing")}</p>}
-    {data && <Actions list={data.actions} />}
+    {data && <Actions list={data.actions} onLearned={refresh} />}
     {data && <Summary s={data.summary} />}
     {data?.rounds.map((r) => <Round key={r.round_number} r={r} />)}
   </>;

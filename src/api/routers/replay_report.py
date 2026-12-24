@@ -16,6 +16,7 @@ from src.analysis.replay_stages import stage_breakdown, summarize_stages
 from src.analysis.report_actions import build_actions, replay_signals
 from src.analysis.scoring import NO_GUESS_KM
 from src.api.deps import get_ctx
+from src.explore.country_clues import learned
 from src.explore.country_clues.clues import ClueSource
 from src.geoguessr.client import CookieExpiredError
 from src.i18n.errors import LocalizedHTTPException
@@ -222,7 +223,7 @@ async def _actions(ctx, local, entry: dict) -> list[dict]:
             total = sum(r["n"] for r in rows) or 1
             freq = {(r["cc"] or "").strip(): r["n"] / total for r in rows}
         return await run_in_threadpool(
-            build_actions, entry["facts"], ClueSource(local), entry["duel"], freq
+            build_actions, entry["facts"], ClueSource(local, learned.load()), entry["duel"], freq
         )
     except Exception:
         logger.exception("Could not build the report actions")

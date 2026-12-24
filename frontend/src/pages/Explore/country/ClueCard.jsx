@@ -4,6 +4,7 @@ import { api, errorText } from "../../../lib/api.js";
 import { useI18n } from "../../../lib/i18n.jsx";
 import { memo } from "react";
 import AnkiExport from "./anki/AnkiExport.jsx";
+import LearnedButton from "./learned/LearnedButton.jsx";
 import ClueMap from "./map/ClueMap.jsx";
 import { isImageExtra } from "./map/dims.js";
 import RichText from "./richText.jsx";
@@ -172,6 +173,7 @@ function ClueCard({ cc, clue, editing, onDelete, onEdit, dragging, over, onGrab,
     {editing && <span className="clue-grip" draggable title={t("country.clue.drag")} aria-label={t("country.clue.drag")}
       onDragStart={onGrab} onDragEnd={onRelease}><Grip /></span>}
     {!editing && (clue.scope === "nat" || (clue.scope === "reg" && (clue.polygons || clue.lines || clue.points))) && <AnkiExport cc={cc} clue={clue} />}
+    {!editing && <LearnedButton cc={cc} clue={clue} />}
     <Media cc={cc} clue={clue} onArea={pickArea} selected={pick?.name}><Badges clue={clue} /></Media>
     {shown.map((c) => <RelatedMedia key={c} cc={c} ids={idsOf(c)} name={nameOf(c)} onClose={() => toggleOpen(c)} />)}
     <div className={`clue-body ${editing ? "has-tools" : ""}`}>

@@ -104,6 +104,8 @@ clue:
   drag: Arrastra para reordenar
   edit: Editar pista
   delete: Eliminar pista
+  markLearned: Marcar como aprendida
+  unmarkLearned: Aprendida (clic para desmarcar)
   note: "NOTA:"
   overlays: Superposiciones
   loading: Cargando…
