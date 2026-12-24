@@ -50,6 +50,15 @@ hedges:
   divide: Mostrar áreas
   areas: "{n} áreas · {score} puntos de media"
   back: Volver a los puntos
+  clues: Pistas regionales
+  pickClues: Selecciona pistas
+  expand: Expandir
+  depth: Nivel
+  else: Todo lo demás
+  clueScore: "{score} puntos"
+  divisions: Divisiones
+  pickDivisions: Selecciona divisiones
+  searchDivisions: Buscar divisiones
 
 toponyms:
   fileTitle: Archivo OSM (.osm.pbf)

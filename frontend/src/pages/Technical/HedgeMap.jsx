@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ErrorBox from "../../components/ErrorBox.jsx";
 import Flag from "../../components/Flag.jsx";
 import { useI18n } from "../../lib/i18n.jsx";
+import RichText from "../Explore/country/richText.jsx";
 import { download, toGeoJSON } from "./export.js";
 import FileDropPanel from "./FileDropPanel.jsx";
-import PointMap from "./PointMap.jsx";
 import PolyMap from "./PolyMap.jsx";
 import "./technical.css";
 
@@ -21,6 +21,15 @@ export default function HedgeMap() {
   const [selected, setSelected] = useState([]);
   const [combined, setCombined] = useState(null);
   const [search, setSearch] = useState("");
+
+  const [divisions, setDivisions] = useState([]);
+  const [pickedDivisions, setPickedDivisions] = useState({}); // country code -> names
+  const [divisionSearch, setDivisionSearch] = useState("");
+
+  const [clues, setClues] = useState([]);
+  const [picked, setPicked] = useState({}); // clue key -> depth
+  const [opened, setOpened] = useState({});
+  const [clueResult, setClueResult] = useState(null);
 
   const [target, setTarget] = useState("4000");
   const [areas, setAreas] = useState(null);
@@ -47,6 +56,7 @@ export default function HedgeMap() {
 
   const divide = async () => {
     run.current?.abort();
+    setPicked({});
     const controller = new AbortController();
     run.current = controller;
     setError("");
@@ -80,27 +90,30 @@ export default function HedgeMap() {
       .catch((e) => setError(e.message));
   }, []);
 
+  const divisionsOf = (list) => Object.fromEntries(
+    list.filter((c) => pickedDivisions[c]?.length).map((c) => [c, pickedDivisions[c]]));
+  const countryDivisionKey = JSON.stringify(divisionsOf([country]));
+  const divisionKey = JSON.stringify(divisionsOf([country, ...selected]));
+
   useEffect(() => {
-    setPoint(null);
     setError("");
     if (!snapshot || !country) return undefined;
     const controller = new AbortController();
-    post("points", { codes: [country] }, controller.signal)
+    post("points", { codes: [country], divisions: JSON.parse(countryDivisionKey) }, controller.signal)
       .then(setPoint)
       .catch((e) => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
-  }, [snapshot, country]);
+  }, [snapshot, country, countryDivisionKey]);
 
   useEffect(() => {
-    setCombined(null);
     setError("");
-    if (!selected.length) return undefined;
+    if (!selected.length) return setCombined(null);
     const controller = new AbortController();
-    post("points", { codes: [country, ...selected] }, controller.signal)
+    post("points", { codes: [country, ...selected], divisions: JSON.parse(divisionKey) }, controller.signal)
       .then(setCombined)
       .catch((e) => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
-  }, [selected]);
+  }, [snapshot, selected, divisionKey]);
 
   const shown = useMemo(() => (combined ? [combined] : point ? [point] : null), [point, combined]);
 
@@ -108,18 +121,92 @@ export default function HedgeMap() {
     closeAreas();
     setSelected([]);
     setSearch("");
+    setPoint(null);
+    setCombined(null);
+    setPickedDivisions({});
+    setDivisionSearch("");
     setCountry(code);
   };
+
+  const toggleDivision = ({ code, name }) => setPickedDivisions((all) => {
+    const names = all[code] ?? [];
+    return { ...all, [code]: names.includes(name) ? names.filter((n) => n !== name) : [...names, name] };
+  });
 
   const toggle = (code) => setSelected((codes) =>
     codes.includes(code) ? codes.filter((c) => c !== code) : [...codes, code]);
 
-  const points = useMemo(() => shown && {
-    n: 1,
-    ids: [0],
-    lon: [shown[0].geometry.coordinates[0]],
-    lat: [shown[0].geometry.coordinates[1]],
-  }, [shown]);
+  const codes = country ? [country, ...selected] : [];
+  const codesKey = codes.join(",");
+  const keyOf = (c) => `${c.code}/${c.id}`;
+  const active = clues.filter((c) => codes.includes(c.code) && keyOf(c) in picked);
+  const activeKey = JSON.stringify(active.map((c) => ({ code: c.code, id: c.id, depth: picked[keyOf(c)] })));
+
+  useEffect(() => {
+    if (!codesKey) return setClues([]);
+    const controller = new AbortController();
+    fetch(`/api/technical/hedges/clues?${codesKey.split(",").map((c) => `codes=${c}`).join("&")}`,
+      { signal: controller.signal })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || response.statusText);
+        setClues(body);
+      })
+      .catch((e) => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [codesKey]);
+
+  useEffect(() => {
+    if (!codesKey) return setDivisions([]);
+    const controller = new AbortController();
+    fetch(`/api/technical/hedges/divisions?${codesKey.split(",").map((c) => `codes=${c}`).join("&")}`,
+      { signal: controller.signal })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || response.statusText);
+        setDivisions(body);
+      })
+      .catch((e) => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [codesKey]);
+
+  const clueKey = `${codesKey}|${activeKey}`;
+
+  useEffect(() => {
+    if (!snapshot || !active.length) return setClueResult(null);
+    setError("");
+    const controller = new AbortController();
+    post("clue-points", { codes, clues: JSON.parse(activeKey) }, controller.signal)
+      .then((body) => {
+        const stains = {};
+        const features = body.features.map((f) => {
+          const { clue, name, mean_score: score, hedge } = f.properties;
+          stains[clue] ??= [];
+          if (!stains[clue].includes(name)) stains[clue].push(name);
+          const hue = clue === null ? 0 : clues.indexOf(active[clue]) * 137.5 + stains[clue].indexOf(name) * 47;
+          const label = clue === null
+            ? t("technical.hedges.else")
+            : [active[clue].title, name].filter(Boolean).join(" · ");
+          return { ...f, properties: {
+            ...f.properties,
+            label,
+            color: clue === null ? "#9aa5b1" : `hsl(${Math.round(hue) % 360}, 65%, 55%)`,
+            tag: `${label} · ${t("technical.hedges.clueScore", { score: score.toLocaleString() })}`,
+          } };
+        });
+        setClueResult({ features, key: clueKey });
+      })
+      .catch((e) => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [snapshot, clueKey]);
+
+  const toggleClue = (clue) => {
+    closeAreas();
+    setPicked(({ [keyOf(clue)]: depth, ...rest }) =>
+      depth !== undefined ? rest : { ...rest, [keyOf(clue)]: clue.depths[0] ?? null });
+  };
+
+  const cluePoints = clueResult?.features.filter((f) => f.geometry.type === "Point");
 
   const bounds = useMemo(() => {
     if (!shown) return null;
@@ -157,6 +244,13 @@ export default function HedgeMap() {
     return t("technical.hedges.score", { name, score: mean_score.toLocaleString(undefined, { maximumFractionDigits: 1 }) });
   };
 
+  const features = useMemo(() => ({
+    type: "FeatureCollection",
+    features: areas?.done ? areas.features : clueResult?.features ?? (shown ?? []).map((f, i) => ({
+      ...f, properties: { ...f.properties, color: "#f28e2b", tag: describe(i) },
+    })),
+  }), [areas, clueResult, shown]);
+
   return <div className="tp">
     <div className="tp-side">
       <FileDropPanel title={t("technical.hedges.fileTitle")} accept=".pmtiles" loading={loading} upload={upload}
@@ -170,15 +264,15 @@ export default function HedgeMap() {
           {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
         </select>
       </div>
-      {snapshot && country && !error && (!points || (selected.length > 0 && !combined)) &&
+      {snapshot && country && !error && (!shown || (selected.length > 0 && !combined)) &&
         <p className="muted" role="status">{t("technical.hedges.calculating")}</p>}
-      {points && <>
+      {shown && <>
         <p className="muted" role="status">{describe(0)}</p>
         <h3>{t("technical.hedges.target")}</h3>
         <div className="tp-row tp-target">
-          <input type="number" min="1" max="4900" value={target} aria-label={t("technical.hedges.target")}
+          <input type="number" min="1" max="4930" value={target} aria-label={t("technical.hedges.target")}
             onChange={(e) => setTarget(e.target.value)} />
-          <button type="button" className="btn ghost" disabled={!(target > 0 && target <= 4900) || loading} onClick={divide}>
+          <button type="button" className="btn ghost" disabled={!(target > 0 && target <= 4930) || loading} onClick={divide}>
             {t("technical.hedges.divide")}
           </button>
         </div>
@@ -210,18 +304,77 @@ export default function HedgeMap() {
               </label>)}
           </div>
         </details>
+        {divisions.length > 0 && <>
+          <h3>{t("technical.hedges.divisions")}</h3>
+          <details className="tp-multi">
+            <summary>
+              <span>{Object.values(divisionsOf(codes)).flat().join(", ") || t("technical.hedges.pickDivisions")}</span>
+            </summary>
+            <input type="search" value={divisionSearch} aria-label={t("technical.hedges.searchDivisions")}
+              placeholder={t("technical.hedges.searchDivisions")} onChange={(e) => setDivisionSearch(e.target.value)} />
+            {Object.keys(divisionsOf(codes)).length > 0 &&
+              <button type="button" className="link-btn" onClick={() => setPickedDivisions({})}>
+                {t("technical.hedges.clear")}
+              </button>}
+            <div className="tp-tags">
+              {divisions.filter((d) => codes.includes(d.code)
+                && d.name.toLowerCase().includes(divisionSearch.trim().toLowerCase()))
+                .map((d) => <label className="tp-chk" key={`${d.code}/${d.name}`}>
+                  <input type="checkbox" checked={!!pickedDivisions[d.code]?.includes(d.name)}
+                    onChange={() => toggleDivision(d)} />
+                  {selected.length > 0 && <Flag code={d.code} width={20} />}{d.name}
+                </label>)}
+            </div>
+          </details>
+        </>}
+        {clues.length > 0 && <>
+          <h3>{t("technical.hedges.clues")}</h3>
+          <details className="tp-multi">
+            <summary>
+              <span>{active.length ? active.map((c) => c.title).join(", ") : t("technical.hedges.pickClues")}</span>
+            </summary>
+            {active.length > 0 && <button type="button" className="link-btn" onClick={() => setPicked({})}>
+              {t("technical.hedges.clear")}
+            </button>}
+            <div className="tp-tags">
+              {clues.map((c) => <div className="tp-clue" key={keyOf(c)}>
+                <label className="tp-chk">
+                  <input type="checkbox" checked={keyOf(c) in picked} onChange={() => toggleClue(c)} />
+                  {selected.length > 0 && <Flag code={c.code} width={20} />}{c.title}
+                </label>
+                {c.depths.length > 1 && keyOf(c) in picked
+                  ? <select aria-label={t("technical.hedges.depth")} value={picked[keyOf(c)]}
+                    onChange={(e) => setPicked({ ...picked, [keyOf(c)]: Number(e.target.value) })}>
+                    {c.depths.map((d) => <option key={d} value={d}>{t("technical.hedges.depth")} {d}</option>)}
+                  </select>
+                  : <span />}
+                <button type="button" className="tp-expand" aria-expanded={!!opened[keyOf(c)]}
+                  aria-label={t("technical.hedges.expand")}
+                  onClick={() => setOpened({ ...opened, [keyOf(c)]: !opened[keyOf(c)] })}>
+                  <span className="chev" aria-hidden="true">▸</span>
+                </button>
+                {opened[keyOf(c)] && <p><RichText text={c.text} /></p>}
+              </div>)}
+            </div>
+          </details>
+          {active.length > 0 && clueResult?.key !== clueKey && !error &&
+            <p className="muted" role="status">{t("technical.hedges.calculating")}</p>}
+          {cluePoints && <div className="tp-tags">
+            {cluePoints.map((f) => <div className="tp-hedge" key={f.properties.hedge}>
+              <span className="tp-dot" style={{ background: f.properties.color }} />
+              <span>{f.properties.tag}</span>
+            </div>)}
+          </div>}
+        </>}
         <button type="button" className="btn ghost" disabled={loading}
-          onClick={() => download(new Blob([toGeoJSON({ type: "FeatureCollection", features: shown })], { type: "application/geo+json" }), "hedges.geojson")}>
+          onClick={() => download(new Blob([toGeoJSON({ type: "FeatureCollection", features: cluePoints ?? shown })], { type: "application/geo+json" }), "hedges.geojson")}>
           {t("technical.export.points")}
         </button>
       </>}
     </div>
     <div className="tp-main">
       {error && <ErrorBox message={error} />}
-      {areas
-        ? <PolyMap features={{ type: "FeatureCollection", features: areas.features }}
-          fitKey={areas.done ? areas.controller : null} />
-        : <PointMap points={points} fitKey={shown} bounds={bounds} describe={describe} ariaLabel={t("technical.hedges.mapAria")} />}
+      <PolyMap features={features} bounds={bounds} fitKey={shown?.[0].properties.code} />
     </div>
   </div>;
 }

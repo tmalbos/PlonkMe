@@ -49,7 +49,7 @@ const CLICK_PX = 4; // a press that moves less than this is a click, not a pan
 /** features: GeoJSON FeatureCollection | null. fitKey: refit the view to the features when it changes.
  *  A feature with properties.shade > 0 is a rarer part of its tag: drawn lighter. Lines are stroked, points are dots.
  *  onPick(properties | null): called when a shape (or empty map) is clicked. selected: tag to highlight. */
-export default function PolyMap({ features, fitKey, onPick, selected = null, marked = null, focus = null }) {
+export default function PolyMap({ features, fitKey, bounds, onPick, selected = null, marked = null, focus = null }) {
   const { t } = useI18n();
   const box = useRef(null);
   const tiles = useRef(null);
@@ -145,7 +145,9 @@ export default function PolyMap({ features, fitKey, onPick, selected = null, mar
       const { S, ox, oy } = st.xf;
       ctx.setTransform(st.dpr * S, 0, 0, st.dpr * S, st.dpr * ox, st.dpr * oy);
       ctx.lineWidth = 8 / S; // forgiving hit area for lines
-      const found = [];
+      const onDot = (h) => h.point && h.dots.some(([px, py]) => Math.hypot(px * S + ox - x, py * S + oy - y) <= 8);
+      const found = st.hits.filter(onDot).reverse(); // points are drawn on top, so they are hit first
+      if (!all && found.length) return found[0];
       for (let i = st.hits.length - 1; i >= 0; i--) {
         const h = st.hits[i];
         if (h.line ? ctx.isPointInStroke(h.path, x * st.dpr, y * st.dpr) : ctx.isPointInPath(h.path, x * st.dpr, y * st.dpr, "evenodd")) { if (!all) return h; found.push(h); }
@@ -220,10 +222,10 @@ export default function PolyMap({ features, fitKey, onPick, selected = null, mar
 
   // Fit to the features when fitKey changes (the tools change it when the result for a new selection arrives).
   const latest = useRef({});
-  latest.current = { features };
+  latest.current = { features, bounds };
   useEffect(() => {
     if (!api.current) return;
-    const b = featureBounds(latest.current.features);
+    const b = latest.current.bounds ?? featureBounds(latest.current.features);
     if (b) api.current.engine.fit(b, 30, 10, true);
   }, [fitKey]);
 

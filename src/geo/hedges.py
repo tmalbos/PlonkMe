@@ -1,4 +1,5 @@
 import gzip
+import hashlib
 import io
 import json
 import math
@@ -119,26 +120,29 @@ def polygons(geometry):
     return [part for part in parts if part.geom_type == "Polygon" and not part.is_empty]
 
 
+def in_range(geometry):
+    """The geometry cut and moved inside -180..180: coverage tiles never go past the antimeridian."""
+    west, _, east, _ = geometry.bounds
+    if west >= -180 and east <= 180:
+        return geometry
+    return shapely.multipolygons(
+        [
+            part
+            for turn in (-360, 0, 360)
+            for part in polygons(
+                translate(shapely.clip_by_rect(geometry, turn - 180, -90, turn + 180, 90), -turn)
+            )
+        ]
+    )
+
+
 def read_outlines(path, codes):
     """(code, name, full-resolution geometry) of just these countries, inside -180..180."""
     frame = gpd.read_parquet(
         path, columns=["code", "name", "geometry"], filters=[("code", "in", list(codes))]
     )
     for row in frame.itertuples(index=False):
-        geometry = row.geometry
-        west, _, east, _ = geometry.bounds
-        if west < -180 or east > 180:  # coverage tiles never go past the antimeridian
-            geometry = shapely.multipolygons(
-                [
-                    part
-                    for turn in (-360, 0, 360)
-                    for part in polygons(
-                        translate(
-                            shapely.clip_by_rect(geometry, turn - 180, -90, turn + 180, 90), -turn
-                        )
-                    )
-                ]
-            )
+        geometry = in_range(row.geometry)
         yield row.code, row.name, geometry
 
 
@@ -446,11 +450,32 @@ def view_bounds(geometries):
     return [*near[:, :2].min(axis=0).tolist(), *near[:, 2:].max(axis=0).tolist()]
 
 
-def hedge_feature(code, path, codes, data, *, score_scale_km=WORLD_SCALE_KM, score_tolerance=0.75):
-    """The hedge of one country, or of several combined."""
-    loaded = [load_country(path, each) for each in codes]
-    name = " + ".join(country.name for country, _ in loaded)
-    coordinates, score, _ = best_hedge(data, score_scale_km, score_tolerance)
+_hedge_cache = {}
+
+
+def cached_hedge(samples, scale_km, tolerance):
+    """best_hedge, remembered for the same samples and weights."""
+    key = (hashlib.sha1(samples.tobytes()).digest(), scale_km, tolerance)
+    if key not in _hedge_cache:
+        _hedge_cache[key] = best_hedge(samples, scale_km, tolerance)
+    return _hedge_cache[key]
+
+
+def hedge_feature(
+    code, path, codes, data, *, regions=None, score_scale_km=WORLD_SCALE_KM, score_tolerance=0.75
+):
+    """The hedge of one country, or of several combined.
+
+    regions: {code: (names, geometry)} of the countries narrowed to some of their divisions.
+    """
+    names, geometries = [], []
+    for each in codes:
+        country, full = load_country(path, each)
+        divisions = (regions or {}).get(each)
+        names.append(f"{country.name} ({divisions[0]})" if divisions else country.name)
+        geometries.append(divisions[1] if divisions else full)
+    name = " + ".join(names)
+    coordinates, score, _ = cached_hedge(data, score_scale_km, score_tolerance)
     return {
         "type": "Feature",
         "geometry": {"type": "Point", "coordinates": list(coordinates)},
@@ -458,12 +483,67 @@ def hedge_feature(code, path, codes, data, *, score_scale_km=WORLD_SCALE_KM, sco
             "code": code,
             "name": name,
             "mean_score": round(score, 4),
-            "bounds": view_bounds([full for _, full in loaded]),
+            "bounds": view_bounds(geometries),
         },
     }
 
 
 TILE_DEGREES = 15
+
+
+def clue_hedges(data, clues, *, score_scale_km=WORLD_SCALE_KM, score_tolerance=0.75):
+    """One hedge per stain of every clue, plus one for when none of them is seen.
+
+    clues: [[(name, [(geometry, chance of seeing it inside)])]], a list of stains per clue.
+    """
+    lon, lat, weights = data[:, 4], data[:, 5], data[:, 2]
+    unseen = np.ones(len(data))
+    outcomes = []
+    for clue_index, stains in enumerate(clues):
+        seen = np.zeros(len(data))
+        for name, areas in stains:
+            chance = np.zeros(len(data))
+            shapes = []
+            for shade, (geometry, inside) in enumerate(areas):
+                geometry = in_range(shapely.make_valid(geometry))
+                shapely.prepare(geometry)
+                chance[shapely.intersects_xy(geometry, lon, lat)] = inside
+                shapes.append((shade, geometry))
+            seen = np.maximum(seen, chance)
+            outcomes.append((clue_index, name, chance, shapes))
+        unseen *= 1 - seen
+    outcomes.append((None, None, unseen, []))
+
+    features = []
+    for clue_index, name, chance, shapes in outcomes:
+        mass = weights * chance
+        if not mass.sum():
+            continue
+        coordinates, score, _ = cached_hedge(
+            np.column_stack((data[:, :2], mass))[mass > 0], score_scale_km, score_tolerance
+        )
+        properties = {
+            "clue": clue_index,
+            "name": name,
+            "mean_score": round(score, 1),
+            "hedge": len([f for f in features if f["geometry"]["type"] == "Point"]),
+        }
+        features.extend(
+            {
+                "type": "Feature",
+                "geometry": json.loads(shapely.to_geojson(shapely.simplify(geometry, 0.01))),
+                "properties": {**properties, "shade": shade},
+            }
+            for shade, geometry in shapes
+        )
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": list(coordinates)},
+                "properties": properties,
+            }
+        )
+    return {"type": "FeatureCollection", "features": features}
 
 
 def nearest_scores(vectors, centers, scale_km):

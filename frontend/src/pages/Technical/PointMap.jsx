@@ -17,9 +17,8 @@ const lowerBound = (xs, v) => {
   return lo;
 };
 
-/** describe(id) -> Promise<string>: the tooltip text of a point. fitKey: refit the view when it changes.
- *  bounds: { w, s, e, n } to fit instead of the points. */
-export default function PointMap({ points, fitKey, bounds, describe, ariaLabel }) {
+/** describe(id) -> Promise<string>: the tooltip text of a point. fitKey: refit the view when it changes. */
+export default function PointMap({ points, fitKey, describe, ariaLabel }) {
   const { t } = useI18n();
   const box = useRef(null);
   const tiles = useRef(null);
@@ -160,7 +159,7 @@ export default function PointMap({ points, fitKey, bounds, describe, ariaLabel }
   }, [points]);
 
   useEffect(() => {
-    const b = api.current && (bounds ?? api.current.st.bounds);
+    const b = api.current?.st.bounds;
     if (b) api.current.engine.fit(b, 30, 10, true);
   }, [fitKey]);
 
