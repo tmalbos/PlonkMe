@@ -35,3 +35,10 @@ previous: Anterior
 page: "Página {page} de {pages}"
 next: Siguiente
 perPage: Por página
+exportData: Exportar datos
+importData: Importar datos
+importing: Importando…
+importTitle: ¿Reemplazar tus datos?
+importBody: "Tus partidas, pistas, recursos y ajustes se reemplazarán por los de {file}. Los actuales se guardan en la carpeta before-import de tu carpeta de datos."
+importConfirm: Reemplazar
+cancel: Cancelar

@@ -5,6 +5,7 @@ import Flag from "../components/Flag.jsx";
 import RangeSlider from "../components/RangeSlider.jsx";
 import { SkeletonRows } from "../components/Skeleton.jsx";
 import SyncButton from "../components/SyncButton.jsx";
+import UserData from "./UserData.jsx";
 import { api, errorText } from "../lib/api.js";
 import { MAX_TOTAL, resetFilters, setFilters, useAppFilters } from "../lib/filters.js";
 import { useI18n, useNamespace } from "../lib/i18n.jsx";
@@ -202,7 +203,7 @@ export default function History({ seg = [] }) {
     return <ReplayReport key={`${reportGame.challenge_token}/${reportGame.game_id}`} g={reportGame} title={title} />;
   }
 
-  const head = <div className="hist-head"><h2>{t("history.title")}</h2><SyncButton /></div>;
+  const head = <div className="hist-head"><h2>{t("history.title")}</h2><UserData /><SyncButton /></div>;
   if (optError) return <>{head}<ErrorBox message={optError} onRetry={reloadOptions} /></>;
   if (!ready) return <>{head}<SkeletonRows n={6} /></>;
 

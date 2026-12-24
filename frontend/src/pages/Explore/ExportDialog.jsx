@@ -85,7 +85,10 @@ export default function ExportDialog({ clues, Map, onClose }) {
       <ClueFilterChips cat={cat} loc={loc} scope={scope} cats={cats} count={count} onCat={setCat} onLoc={setLoc} onScope={setScope}>
         {!!active && <button type="button" className="link-btn" onClick={clear}>{t("common.actions.clear")}</button>}
       </ClueFilterChips>
-      <p className="muted">{t("explore.transfer.pickCountries")}</p>
+      <p className="muted">{t("explore.transfer.pickCountries")}{" "}
+        <button type="button" className="link-btn" disabled={!chosen.length}
+          onClick={() => setExcluded(new Set(clues.map((c) => c.cc)))}>{t("explore.transfer.deselectAll")}</button>
+      </p>
       <div className="ct-map">
         <Map picked={included} withClues={withClues} onSelect={toggleCountry} note={(code) => clueCount(filtered.filter((c) => c.cc === code).length)} />
       </div>

@@ -11,7 +11,7 @@ Dates are stored as UTC ISO-8601 text, so they sort correctly as plain strings.
 import asyncio
 import re
 import sqlite3
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -79,6 +79,26 @@ class Pool:
     async def acquire(self):
         async with self._lock:
             yield Connection(self._db)
+
+    async def dump(self, path: Path) -> None:
+        """Write a consistent copy of the whole database to `path`."""
+
+        def run() -> None:
+            with closing(sqlite3.connect(path)) as out:
+                self._db.backup(out)
+
+        async with self._lock:
+            await asyncio.to_thread(run)
+
+    async def load(self, path: Path) -> None:
+        """Replace the whole database with the one at `path`."""
+
+        def run() -> None:
+            with closing(sqlite3.connect(path)) as src:
+                src.backup(self._db)
+
+        async with self._lock:
+            await asyncio.to_thread(run)
 
     async def close(self) -> None:
         async with self._lock:

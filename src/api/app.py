@@ -24,6 +24,7 @@ from src.api.routers import (
     study_scripts,
     sync,
     toponyms,
+    user_data,
 )
 from src.app_context import AppContext
 from src.explore import endpoints as explore
@@ -83,6 +84,7 @@ for router_module in (
     toponyms,
     stain,
     plonkit_import,
+    user_data,
 ):
     app.include_router(router_module.router, prefix="/api")
 
