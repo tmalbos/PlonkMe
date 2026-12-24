@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 
@@ -8,12 +9,12 @@ backend = subprocess.Popen(
         "uvicorn",
         "src.api.app:app",
         "--port",
-        "8000",
+        os.environ.get("PLONKME_DEV_API_PORT", "8000"),
     ]
 )
 
 frontend = subprocess.Popen(
-    ["npm", "run", "dev"],
+    ["npm", "run", "dev", *sys.argv[1:]],
     cwd="frontend",
     shell=sys.platform == "win32",
 )
