@@ -40,6 +40,6 @@ importData: Importar datos
 importing: Importando…
 exporting: Exportando…
 importTitle: ¿Reemplazar tus datos?
-importBody: "Tus partidas y tu User ID de GeoGuessr se reemplazarán por los de {file}. Los actuales se guardan en la carpeta before-import de tu carpeta de datos."
+importBody: "Tus partidas, pistas aprendidas y User ID de GeoGuessr se reemplazarán por los de {file}. Los datos actuales se guardan en la carpeta before-import de tu carpeta de datos."
 importConfirm: Reemplazar
 cancel: Cancelar

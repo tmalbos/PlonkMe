@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from src.api.deps import get_ctx
 from src.api.routers import replay_report
 from src.db.pool import SCHEMA_VERSION, Pool
+from src.explore.country_clues import learned
 from src.i18n.errors import LocalizedHTTPException
 from src.shared import prefs
 from src.shared.paths import DATA_DIR
@@ -40,12 +41,13 @@ async def _save_games(pool: Pool, folder: Path) -> None:
         finally:
             await conn.execute("DETACH DATABASE backup")
     (folder / SETTINGS).write_text(json.dumps({"user_id": user_id()}), encoding="utf-8")
+    (folder / learned.FILE_NAME).write_text(json.dumps(learned.load()), encoding="utf-8")
 
 
 def _write_zip(out: Path) -> None:
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json", json.dumps({"app": "PlonkMe", "format": FORMAT}))
-        for name in (DB_NAME, SETTINGS):
+        for name in (DB_NAME, SETTINGS, learned.FILE_NAME):
             z.write(out.parent / name, name)
 
 
@@ -67,7 +69,17 @@ async def export_user_data(request: Request):
     )
 
 
-def _unpack(upload: Path, staged: Path) -> str:
+def _read_learned(z: zipfile.ZipFile) -> dict | None:
+    """The learned marks of a backup, or None for one made before they were included."""
+    if learned.FILE_NAME not in z.namelist():
+        return None
+    data = json.loads(z.read(learned.FILE_NAME))
+    if not all(isinstance(ids, list) and all(isinstance(i, str) for i in ids) for ids in data.values()):
+        raise LocalizedHTTPException(422, "invalid_backup")
+    return data
+
+
+def _unpack(upload: Path, staged: Path) -> tuple[str, dict | None]:
     try:
         with zipfile.ZipFile(upload) as z:
             manifest = json.loads(z.read("manifest.json"))
@@ -76,6 +88,7 @@ def _unpack(upload: Path, staged: Path) -> str:
             imported_id = json.loads(z.read(SETTINGS)).get("user_id", "")
             if not isinstance(imported_id, str):
                 raise LocalizedHTTPException(422, "invalid_backup")
+            marks = _read_learned(z)
             with z.open(DB_NAME) as src, staged.open("wb") as dst:
                 shutil.copyfileobj(src, dst)
         with closing(sqlite3.connect(staged)) as db:
@@ -84,7 +97,7 @@ def _unpack(upload: Path, staged: Path) -> str:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         if version != SCHEMA_VERSION or check != "ok" or not tables.issuperset(GAME_TABLES):
             raise LocalizedHTTPException(422, "invalid_backup")
-        return imported_id.strip()
+        return imported_id.strip(), marks
     except (zipfile.BadZipFile, KeyError, ValueError, AttributeError, sqlite3.Error) as e:
         raise LocalizedHTTPException(422, "invalid_backup") from e
 
@@ -119,7 +132,7 @@ async def import_user_data(request: Request):
         with upload.open("wb") as f:
             async for chunk in request.stream():
                 f.write(chunk)
-        imported_id = await run_in_threadpool(_unpack, upload, staged)
+        imported_id, marks = await run_in_threadpool(_unpack, upload, staged)
 
         pool = get_ctx(request).db_pool
         PREVIOUS.mkdir(parents=True, exist_ok=True)
@@ -127,6 +140,8 @@ async def import_user_data(request: Request):
         await _save_games(pool, PREVIOUS)
         try:
             await _replace_games(pool, staged, imported_id)
+            if marks is not None:
+                learned.replace(marks)
         except sqlite3.Error as e:
             raise LocalizedHTTPException(422, "invalid_backup") from e
         except OSError as e:
