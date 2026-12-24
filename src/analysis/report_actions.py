@@ -20,7 +20,7 @@ Clues come from data/clues (through `src`, see src/api/clue_source.py):
                     guess pin:  clues whose polygon holds the real point but not the guess (fallback:
                                 holds the guess but not the real point).
                     replay:     clues holding the real point whose area is <= half of the area searched.
-No clues found = the sentence and the link are still returned, with an empty clue list.
+No clues found = the candidate is skipped and the next one takes its slot.
 """
 
 import csv
@@ -568,19 +568,20 @@ def build_actions(
         cands.append({"kind": "pinpoint"})
     cands += _error_candidates(rounds, duel, freq)
     cands += _replay_candidates(rounds, duel, freq)
-    chosen, seen = [], set()
+    out, seen = [], set()
     for c in cands:
         k = _key(c)
         if k in seen:
             continue
-        seen.add(k)
-        chosen.append(c)
-        if len(chosen) == MAX_ACTIONS:
-            break
-    out = []
-    for c in chosen:
         try:
-            out.append(_materialize(c, src))
+            action = _materialize(c, src)
         except Exception:
             logger.exception("Could not build a report action")
+            continue
+        if c["kind"] != "pinpoint" and not action["clues"]:
+            continue
+        seen.add(k)
+        out.append(action)
+        if len(out) == MAX_ACTIONS:
+            break
     return out
