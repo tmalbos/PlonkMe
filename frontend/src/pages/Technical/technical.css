@@ -32,6 +32,13 @@
 .tp-divider { margin: 14px 0; border: 0; border-top: 1px solid var(--line); }
 .tp-chk { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; font-size: 13px; cursor: pointer; }
 .tp-chk input { width: auto; padding: 0; }
+.tp-target input { flex: 1; min-width: 0; }
+.tp-target .btn { flex: none; white-space: nowrap; }
+.tp-multi { display: grid; max-width: 480px; }
+.tp-multi summary { display: flex; justify-content: space-between; gap: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); cursor: pointer; list-style: none; }
+.tp-multi summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-multi summary::after { content: "▾"; }
+.tp-multi input[type="search"], .tp-multi .tp-tags { margin-top: 6px; }
 .tp-main { min-width: 0; display: grid; gap: 10px; position: sticky; top: 16px; }
 .tp-map { position: relative; z-index: 0; height: calc(100vh - 130px); min-height: 420px; border: 1px solid var(--line); border-radius: 8px; background: var(--raise);
   overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }

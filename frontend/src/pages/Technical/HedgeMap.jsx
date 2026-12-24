@@ -61,7 +61,7 @@ export default function HedgeMap() {
           tag: t("technical.hedges.score", { name: f.properties.name, score: f.properties.mean_score.toLocaleString() }),
         },
       }));
-      setAreas({ features, done: true, controller });
+      setAreas({ features, done: true, controller, score: body.mean_score });
     } catch (e) {
       if (!controller.signal.aborted) {
         setError(e.message);
@@ -121,6 +121,13 @@ export default function HedgeMap() {
     lat: [shown[0].geometry.coordinates[1]],
   }, [shown]);
 
+  const bounds = useMemo(() => {
+    if (!shown) return null;
+    const [w, s, e, n] = shown[0].properties.bounds;
+    const [lon, lat] = shown[0].geometry.coordinates;
+    return { w: Math.min(w, lon), s: Math.min(s, lat), e: Math.max(e, lon), n: Math.max(n, lat) };
+  }, [shown]);
+
   const upload = async (file) => {
     if (!file || uploading.current) return;
     uploading.current = true;
@@ -167,12 +174,8 @@ export default function HedgeMap() {
         <p className="muted" role="status">{t("technical.hedges.calculating")}</p>}
       {points && <>
         <p className="muted" role="status">{describe(0)}</p>
-        <button type="button" className="btn ghost" disabled={loading}
-          onClick={() => download(new Blob([toGeoJSON({ type: "FeatureCollection", features: shown })], { type: "application/geo+json" }), "hedges.geojson")}>
-          {t("technical.export.points")}
-        </button>
         <h3>{t("technical.hedges.target")}</h3>
-        <div className="tp-row">
+        <div className="tp-row tp-target">
           <input type="number" min="1" max="4900" value={target} aria-label={t("technical.hedges.target")}
             onChange={(e) => setTarget(e.target.value)} />
           <button type="button" className="btn ghost" disabled={!(target > 0 && target <= 4900) || loading} onClick={divide}>
@@ -181,22 +184,36 @@ export default function HedgeMap() {
         </div>
         {areas && <>
           <p className="muted" role="status">
-            {areas.done ? t("technical.hedges.areas", { n: (areas.features.length / 2).toLocaleString() }) : t("technical.hedges.calculating")}
+            {areas.done
+              ? t("technical.hedges.areas", { n: (areas.features.length / 2).toLocaleString(), score: areas.score.toLocaleString() })
+              : t("technical.hedges.calculating")}
           </p>
           <button type="button" className="link-btn" onClick={closeAreas}>{t("technical.hedges.back")}</button>
         </>}
         <h3>{t("technical.hedges.combine")}</h3>
-        <input type="search" value={search} aria-label={t("technical.hedges.search")}
-          placeholder={t("technical.hedges.search")} onChange={(e) => setSearch(e.target.value)} />
-        {selected.length > 0 && <button type="button" className="link-btn" onClick={() => setSelected([])}>
-          {t("technical.hedges.clear")}
-        </button>}
-        <div className="tp-tags">
-          {countries.filter((p) => p.code !== country && p.name.toLowerCase().includes(search.trim().toLowerCase()))
-            .map((p) => <label className="tp-chk" key={p.code}>
-              <input type="checkbox" checked={selected.includes(p.code)} onChange={() => toggle(p.code)} />{p.name}
-            </label>)}
-        </div>
+        <details className="tp-multi">
+          <summary>
+            <span>{selected.length
+              ? countries.filter((c) => selected.includes(c.code)).map((c) => c.name).join(", ")
+              : t("technical.hedges.pick")}</span>
+          </summary>
+          <input type="search" value={search} aria-label={t("technical.hedges.search")}
+            placeholder={t("technical.hedges.search")} onChange={(e) => setSearch(e.target.value)} />
+          {selected.length > 0 && <button type="button" className="link-btn" onClick={() => setSelected([])}>
+            {t("technical.hedges.clear")}
+          </button>}
+          <div className="tp-tags">
+            {countries.filter((p) => p.code !== country && p.name.toLowerCase().includes(search.trim().toLowerCase()))
+              .map((p) => <label className="tp-chk" key={p.code}>
+                <input type="checkbox" checked={selected.includes(p.code)} onChange={() => toggle(p.code)} />
+                <Flag code={p.code} width={20} />{p.name}
+              </label>)}
+          </div>
+        </details>
+        <button type="button" className="btn ghost" disabled={loading}
+          onClick={() => download(new Blob([toGeoJSON({ type: "FeatureCollection", features: shown })], { type: "application/geo+json" }), "hedges.geojson")}>
+          {t("technical.export.points")}
+        </button>
       </>}
     </div>
     <div className="tp-main">
@@ -204,7 +221,7 @@ export default function HedgeMap() {
       {areas
         ? <PolyMap features={{ type: "FeatureCollection", features: areas.features }}
           fitKey={areas.done ? areas.controller : null} />
-        : <PointMap points={points} fitKey={shown} describe={describe} ariaLabel={t("technical.hedges.mapAria")} />}
+        : <PointMap points={points} fitKey={shown} bounds={bounds} describe={describe} ariaLabel={t("technical.hedges.mapAria")} />}
     </div>
   </div>;
 }

@@ -16,8 +16,7 @@ import shapely
 from PIL import Image
 from scipy.spatial import cKDTree
 from shapely.affinity import translate
-from shapely.geometry import Point, box
-from shapely.ops import nearest_points
+from shapely.geometry import box
 from shapely.strtree import STRtree
 
 EARTH_KM = 6371.0
@@ -369,19 +368,14 @@ class ExpectedScore:
         return score, float(min(triangle_bound, smooth_bound) + 1e-6)
 
 
-def best_hedge(country, samples, scale_km, tolerance):
+def best_hedge(samples, scale_km, tolerance):
+    """The point of the world, land or sea, with the best expected score."""
     objective = ExpectedScore(samples, scale_km)
-    geometry = country.geometry
     centroid = np.einsum("i,ij->j", objective.weights, objective.locations)
-    seed = Point(
+    best = (
         math.degrees(math.atan2(centroid[1], centroid[0])),
         math.degrees(math.atan2(centroid[2], math.hypot(*centroid[:2]))),
     )
-    if not geometry.covers(seed):
-        seed = nearest_points(geometry, seed)[0]
-        if not geometry.covers(seed):
-            seed = geometry.representative_point()
-    best = (seed.x, seed.y)
     score, _ = objective.evaluate(best)
 
     def consider(coordinates, candidate_score=None) -> None:
@@ -397,9 +391,6 @@ def best_hedge(country, samples, scale_km, tolerance):
     def check_cell(bounds) -> None:
         nonlocal pruned_bound
         west, south, east, north = bounds
-        cell = box(*bounds)
-        if not geometry.intersects(cell):
-            return
         center = ((west + east) / 2, (south + north) / 2)
         nearest_equator = max(south, -north, 0)
         radius = (
@@ -408,28 +399,16 @@ def best_hedge(country, samples, scale_km, tolerance):
             / 2
         )
         candidate_score, upper = objective.evaluate(center, radius)
-        if shapely.intersects_xy(geometry, *center):
-            consider(center, candidate_score)
-        elif upper > score + tolerance:
-            point = geometry.intersection(cell).representative_point()
-            if not point.is_empty:
-                consider((point.x, point.y))
+        consider(center, candidate_score)
         if upper > score + tolerance:
             heappush(queue, (-upper, bounds))
         else:
             pruned_bound = max(pruned_bound, upper)
 
     span = 12
-    starts = set()
-    for part in shapely.get_parts(geometry):
-        west, south, east, north = part.bounds
-        for x in range(math.floor(west / span), math.ceil(east / span)):
-            starts.update(
-                (x * span, max(-90, y * span), (x + 1) * span, min(90, (y + 1) * span))
-                for y in range(math.floor(south / span), math.ceil(north / span))
-            )
-    for bounds in sorted(starts):
-        check_cell(bounds)
+    for x in range(-180, 180, span):
+        for y in range(-90, 90, span):
+            check_cell((x, y, x + span, y + span))
 
     while queue and -queue[0][0] > score + tolerance:
         _, (west, south, east, north) = heappop(queue)
@@ -449,7 +428,7 @@ def best_hedge(country, samples, scale_km, tolerance):
             dx = dy / max(0.01, math.cos(math.radians(start[1])))
             for i, j in ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)):
                 candidate = ((start[0] + dx * i + 180) % 360 - 180, start[1] + dy * j)
-                if shapely.intersects_xy(geometry, *candidate):
+                if abs(candidate[1]) <= 90:
                     consider(candidate)
             if start == best:
                 break
@@ -458,29 +437,32 @@ def best_hedge(country, samples, scale_km, tolerance):
     return best, score, upper - score
 
 
+def view_bounds(geometries):
+    """[west, south, east, north] to show these countries, leaving out what lies across the antimeridian."""
+    parts = shapely.get_parts(geometries)
+    bounds = shapely.bounds(parts)
+    middles = (bounds[:, 0] + bounds[:, 2]) / 2
+    near = bounds[np.abs(middles - middles[np.argmax(shapely.area(parts))]) < 180]
+    return [*near[:, :2].min(axis=0).tolist(), *near[:, 2:].max(axis=0).tolist()]
+
+
 def hedge_feature(code, path, codes, data, *, score_scale_km=WORLD_SCALE_KM, score_tolerance=0.75):
     """The hedge of one country, or of several combined."""
     loaded = [load_country(path, each) for each in codes]
-    if len(loaded) == 1:
-        region = loaded[0][0]
-    else:
-        geometry = shapely.union_all([country.geometry for country, _ in loaded])
-        shapely.prepare(geometry)
-        region = Country(code, " + ".join(country.name for country, _ in loaded), geometry)
-    coordinates, score, _ = best_hedge(region, data, score_scale_km, score_tolerance)
-    if not any(shapely.intersects_xy(full, *coordinates) for _, full in loaded):
-        nearest = [nearest_points(full, Point(coordinates))[0] for _, full in loaded]
-        point = min(nearest, key=Point(coordinates).distance)
-        coordinates = (point.x, point.y)
-        score, _ = ExpectedScore(data, score_scale_km).evaluate(coordinates)
+    name = " + ".join(country.name for country, _ in loaded)
+    coordinates, score, _ = best_hedge(data, score_scale_km, score_tolerance)
     return {
         "type": "Feature",
         "geometry": {"type": "Point", "coordinates": list(coordinates)},
-        "properties": {"code": code, "name": region.name, "mean_score": round(score, 4)},
+        "properties": {
+            "code": code,
+            "name": name,
+            "mean_score": round(score, 4),
+            "bounds": view_bounds([full for _, full in loaded]),
+        },
     }
 
 
-NEIGHBOR_CENTERS = 12
 TILE_DEGREES = 15
 
 
@@ -501,7 +483,7 @@ def lon_lat(vectors):
     return np.degrees(np.arctan2(y, x)), np.degrees(np.arctan2(z, np.hypot(x, y)))
 
 
-def refine_centers(geometry, vectors, weights, centers, scale_km, iterations=20):
+def refine_centers(vectors, weights, centers, scale_km, iterations=20):
     centers = centers.copy()
     for _ in range(iterations):
         labels, scores = nearest_scores(vectors, centers, scale_km)
@@ -522,54 +504,38 @@ def refine_centers(geometry, vectors, weights, centers, scale_km, iterations=20)
             labels, scores, weights, len(centers)
         )
         better = np.nan_to_num(gain) > 0.5
-        better[better] = shapely.intersects_xy(geometry, *lon_lat(moved[better]))
         if not better.any():
             break
         centers[better] = moved[better]
     return centers
 
 
-def split_until(geometry, vectors, weights, centers, target, scale_km):
+def fewest_centers(vectors, weights, centers, target, scale_km):
+    """Add hedges where the most points are lost until the overall average reaches the target, then trim."""
     while True:
         labels, scores = nearest_scores(vectors, centers, scale_km)
-        failing = np.flatnonzero(cell_means(labels, scores, weights, len(centers)) < target)
-        if not len(failing):
-            return centers, labels
+        if np.average(scores, weights=weights) >= target:
+            break
         loss = weights * (5000 - scores)
+        totals = np.bincount(labels, weights=loss, minlength=len(centers))
+        cells = np.argsort(-totals)[: max(1, len(centers) // 8)]
+        cells = cells[totals[cells] > 0]
         order = np.lexsort((loss, labels))
-        worst = order[np.searchsorted(labels[order], failing, side="right") - 1]
+        worst = order[np.searchsorted(labels[order], cells, side="right") - 1]
         centers = np.concatenate((centers, vectors[worst]))
-        centers = refine_centers(geometry, vectors, weights, centers, scale_km)
-
-
-def remove_centers(geometry, vectors, weights, centers, labels, target, scale_km):
-    centers = centers.copy()
-    alive = np.ones(len(centers), dtype=bool)
-    order = np.argsort(labels, kind="stable")
-    members = np.split(order, np.searchsorted(labels[order], np.arange(1, len(centers))))
-    removed = True
-    while removed:
-        removed = False
-        for index in np.argsort([weights[m].sum() for m in members]):
-            if not alive[index] or alive.sum() == 1:
-                continue
-            others = np.flatnonzero(alive)
-            others = others[others != index]
-            near = others[np.argsort(-(centers[others] @ centers[index]))[:NEIGHBOR_CENTERS]]
-            local = np.concatenate([members[i] for i in (index, *near)])
-            trial = refine_centers(
-                geometry, vectors[local], weights[local], centers[near], scale_km, 8
-            )
-            owner, scores = nearest_scores(vectors[local], trial, scale_km)
-            if cell_means(owner, scores, weights[local], len(near)).min() < target:
-                continue
-            centers[near] = trial
-            for position, center in enumerate(near):
-                members[center] = local[owner == position]
-            members[index] = local[:0]
-            alive[index] = False
-            removed = True
-    return centers[alive]
+        centers = refine_centers(vectors, weights, centers, scale_km)
+    while len(centers) > 1:
+        labels, _ = nearest_scores(vectors, centers, scale_km)
+        smallest = np.argsort(np.bincount(labels, weights=weights, minlength=len(centers)))[:5]
+        for index in smallest:
+            trial = refine_centers(vectors, weights, np.delete(centers, index, axis=0), scale_km)
+            _, scores = nearest_scores(vectors, trial, scale_km)
+            if np.average(scores, weights=weights) >= target:
+                centers = trial
+                break
+        else:
+            break
+    return centers
 
 
 def clip_half_plane(polygon, a, b, c):
@@ -666,19 +632,15 @@ def voronoi_areas(geometry, centers):
 
 
 def target_areas(path, code, data, target, *, score_scale_km=WORLD_SCALE_KM):
-    """The fewest (heuristically) hedges such that every area averages at least `target` points."""
+    """The fewest (heuristically) hedges such that the country averages at least `target` points."""
     country = load_country(path, code)[0]
     geometry = country.geometry
     vectors = unit_vectors(data[:, 0], data[:, 1])
     weights = data[:, 2]
-    coordinates, score, _ = best_hedge(country, data, score_scale_km, 0.75)
+    coordinates, score, _ = best_hedge(data, score_scale_km, 0.75)
     centers = unit_vectors(*coordinates)[None, :]
     if score < target:
-        centers, labels = split_until(geometry, vectors, weights, centers, target, score_scale_km)
-        centers = remove_centers(
-            geometry, vectors, weights, centers, labels, target, score_scale_km
-        )
-        centers, _ = split_until(geometry, vectors, weights, centers, target, score_scale_km)
+        centers = fewest_centers(vectors, weights, centers, target, score_scale_km)
     labels, scores = nearest_scores(vectors, centers, score_scale_km)
     means = cell_means(labels, scores, weights, len(centers))
     used = np.flatnonzero(np.isfinite(means))
@@ -702,4 +664,5 @@ def target_areas(path, code, data, target, *, score_scale_km=WORLD_SCALE_KM):
                 {"type": "Point", "coordinates": [float(lon), float(lat)]},
             )
         )
-    return {"type": "FeatureCollection", "features": features}
+    average = round(float(np.average(scores, weights=weights)), 1)
+    return {"type": "FeatureCollection", "features": features, "mean_score": average}

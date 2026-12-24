@@ -46,9 +46,9 @@ hedges:
   search: Search countries
   clear: Clear selection
   calculating: Calculating…
-  target: Target score per area
+  target: Target average score
   divide: Show areas
-  areas: "{n} areas"
+  areas: "{n} areas · {score} average points"
   back: Back to points
 
 toponyms:
