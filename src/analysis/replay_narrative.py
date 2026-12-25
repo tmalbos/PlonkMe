@@ -636,6 +636,10 @@ _ERRORS = set(_SEVERITY)
 _GOOD_SCORE = 4500  # a guess worth praising for being sent without second-guessing
 _NO_VERIFY_MS = 5000
 _EFFICIENT = {"best", "excellent", "good"}
+_STARE_MS = 10_000  # staring at the map for this long is worth a line
+_CONTINUE_MS = 60_000  # time after the first pin that has to pay off
+_WORTH_POINTS = 100  # what that time has to add to have been worth it
+_BETTER_PIN_POINTS = 50  # smaller losses against an earlier pin are not worth a line
 _PINPOINT_AREA_KM = 10  # the area from which pinpointing starts
 _REGION_SCORE = 4000  # "the right region": roughly, what is looked at would score this
 _SEARCH_MS = 30_000  # map time before reaching the right region that is too much
@@ -644,7 +648,7 @@ _PINPOINT_MS = 30_000  # time from reaching the right region to the last pin tha
 
 def _around_real(p: dict, real: dict) -> bool:
     """A pin, or a zoomed-in view centered, roughly where it would score _REGION_SCORE."""
-    if p["kind"] == "pin":
+    if p["kind"] == "pin" and p.get("grade") not in _ERRORS:
         point = (p["lat"], p["lng"])
     elif p.get("level") in {"region", "city", "point"} and p.get("center"):
         point = p["center"]
@@ -665,9 +669,7 @@ def _in_pinpoint_area(p: dict, real: dict) -> bool:
 
 
 def _pin_text(p: dict, real: dict, locate) -> str:
-    d, prev = p["dist_km"], p.get("prev_dist_km")
-    if prev is not None and d > prev:
-        return f"You had a better pin before: moving it took you from {_dist(prev)} to {_dist(d)} away"
+    d = p["dist_km"]
     code = (locate(p["lat"], p["lng"]) or {}).get("country_code")
     if code and code != real["country_code"]:
         return f"You pinned the wrong country, {_dist(d)} away"
@@ -709,7 +711,7 @@ def _split_searches(items: list[dict], phases: list[dict]) -> tuple[list[dict], 
     closer = {
         p["t"]
         for p in phases
-        if p["kind"] == "pin" and (p.get("prev_dist_km") or 0) > p.get("dist_km", 0)
+        if p["kind"] == "pin" and p.get("prev_dist_km") is not None
     }
     zoom_outs = {p["t"] for p in phases if p["key"] == "zoom_out"}
     alone, searches = [], []
@@ -769,7 +771,7 @@ def marked_timeline(
     Things done well: first time on the right country and on the right region, a quick pinpoint,
     fast movement that never retraced a step, and confirming without second-guessing.
     """
-    bad = [e for e in timeline if e["grade"] in _ERRORS and e["kind"] not in {"map", "guess"}]
+    bad = [e for e in timeline if e["grade"] in _ERRORS and e["kind"] not in {"map", "guess", "stare"}]
     guess = next((p for p in phases if p["kind"] == "guess"), None)
     bad += [e for e in timeline if e["kind"] == "guess" and e["grade"] in _ERRORS]
     slow_zoom_texts = {_zoom_speed(p) for p in phases if p["key"] == "zoom_speed"}
@@ -871,7 +873,16 @@ def marked_timeline(
     quick = next(
         (p for p in phases if p["kind"] == "pin" and p["grade"] in {"brilliant", "great"}), None
     )
-    if quick:
+    slow = next((e for e in out if e["text"].startswith("You had the right area")), None)
+    if quick and slow:
+        took = _dur(last_pin["t"] - close["t"])
+        out.remove(slow)
+        add(
+            last_pin,
+            "inaccuracy",
+            f"You found the 5K area quickly, but better pinpointing would have saved you up to {took}",
+        )
+    elif quick:
         after = _dur(quick["t"] - events[0]["time"])
         add(quick, quick["grade"], f"Quick pinpoint: you were on the 5K area after {after}")
 
@@ -897,6 +908,37 @@ def marked_timeline(
     if guess and (guess.get("timed_out") or guess.get("ended")):
         out = [e for e in out if e["kind"] != "guess"]
         add(guess, guess["grade"] or "inaccuracy", f"Time ran out: {score} points")
+
+    for p in phases:
+        if p["key"] == "stare" and p["dur_ms"] >= _STARE_MS:
+            grade = "mistake" if p["dur_ms"] >= 2 * _STARE_MS else "inaccuracy"
+            add(p, grade, f"You stared at {p['place']} for {_dur(p['dur_ms'])}")
+
+    # What happened after the first pin, and against the best one.
+    placed = [
+        (e["time"], km_between(e["payload"]["lat"], e["payload"]["lng"], real["lat"], real["lng"]))
+        for e in events
+        if e["type"] == "PinPosition"
+    ]
+    if placed and pins:
+        (first_t, first_km), final_km = placed[0], placed[-1][1]
+        best_km = min(km for _, km in placed)
+        first, lost = dist_to_score(first_km), dist_to_score(best_km) - score
+        after = events[-1]["time"] - first_t
+        if after >= _CONTINUE_MS and score - first < _WORTH_POINTS and final_km > _PINPOINT_AREA_KM:
+            add(
+                pins[-1],
+                "mistake" if first - score >= _WORTH_POINTS else "inaccuracy",
+                f"Continuing wasn't worth it: your first pin, at {_dur(first_t - events[0]['time'])}, "
+                f"was worth {first} points, and {_dur(after)} later you finished with {score}",
+            )
+        if lost >= _BETTER_PIN_POINTS and best_km < first_km:
+            add(
+                pins[-1],
+                "miss",
+                f"You had a better pin before: {_dist(best_km)} away, "
+                f"and you finished {_dist(final_km)} away",
+            )
 
     # Sentences about a zoom that came right after a look at the panorama say so.
     seen = {p["t"]: p for p in phases if p["key"] == "zoom_in" and _prefixed(p)}
