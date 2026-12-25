@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import ErrorBox from "../components/ErrorBox.jsx";
+import CoverageCard from "../components/CoverageCard.jsx";
 import DecksCard from "../components/DecksCard.jsx";
 import MapSourceCard from "../components/MapSourceCard.jsx";
 import ProjectionsCard from "../components/ProjectionsCard.jsx";
@@ -160,6 +161,7 @@ export default function Settings() {
         </Section>
         <Section id="maps" title={t("settings.maps.heading")} desc={t("settings.maps.desc")}>
           <MapSourceCard />
+          <CoverageCard />
         </Section>
         {dirty && <div className="set-save" role="status">
           <span>{t("settings.unsaved")}</span>

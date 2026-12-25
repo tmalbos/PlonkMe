@@ -59,6 +59,8 @@ hedges:
   divisions: Divisions
   pickDivisions: Select divisions
   searchDivisions: Search divisions
+  missing: There is no Street View coverage yet.
+  openSettings: Download it in Settings
 
 toponyms:
   fileTitle: OSM file (.osm.pbf)

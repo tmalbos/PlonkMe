@@ -37,6 +37,18 @@ export default function HedgeMap() {
 
   useEffect(() => () => run.current?.abort(), []);
 
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    fetch("/api/technical/hedges/coverage")
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(response.statusText))))
+      .then((body) => {
+        if (body.snapshot === null) return setMissing(true);
+        setSnapshot((current) => current ?? { snapshot: body.snapshot });
+        setFileName((current) => current || body.snapshot);
+      })
+      .catch((e) => setError(e.message));
+  }, []);
+
   const closeAreas = () => {
     run.current?.abort();
     setAreas(null);
@@ -253,6 +265,9 @@ export default function HedgeMap() {
 
   return <div className="tp">
     <div className="tp-side">
+      {missing && !snapshot && <p role="status">
+        {t("technical.hedges.missing")} <a href="#/settings">{t("technical.hedges.openSettings")}</a>
+      </p>}
       <FileDropPanel title={t("technical.hedges.fileTitle")} accept=".pmtiles" loading={loading} upload={upload}
         value={fileName} placeholder="C:\maps\street-view-coverage.pmtiles" />
       <h3>{t("technical.shared.country")}</h3>

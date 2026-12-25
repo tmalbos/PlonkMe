@@ -89,6 +89,15 @@ maps:
   heading: Mapas
   desc: De dónde vienen las teselas del mapa y las fotos de Street View.
 
+coverage:
+  label: Cobertura de Street View
+  hint: La usa el Hedge map. Descarga la última captura de sv-map. Puede ser un archivo grande.
+  missing: Sin descargar
+  present: "Captura: {name}"
+  downloading: "Descargando: {done} de {total} MB"
+  failed: La descarga falló. Revisa la conexión y vuelve a intentarlo.
+  download: Descargar la última
+
 decks:
   title: Barajas de pistas
   desc: Cada pista pertenece a una baraja y su id empieza por las iniciales de la baraja. Las barajas son lo que eliges al exportar.

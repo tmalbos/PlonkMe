@@ -89,6 +89,15 @@ maps:
   heading: Maps
   desc: Where map tiles and Street View photos come from.
 
+coverage:
+  label: Street View coverage
+  hint: Used by the Hedge map. Downloads the latest snapshot from sv-map. It can be a large file.
+  missing: Not downloaded
+  present: "Snapshot: {name}"
+  downloading: "Downloading: {done} of {total} MB"
+  failed: The download failed. Check your connection and try again.
+  download: Download latest
+
 decks:
   title: Clue decks
   desc: Every clue belongs to a deck, and its id starts with the deck's initials. Decks are what you pick when exporting.

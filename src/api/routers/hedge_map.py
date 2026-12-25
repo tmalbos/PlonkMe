@@ -1,8 +1,9 @@
 import asyncio
 import gzip
+import logging
 from pathlib import Path
 from struct import error as StructError
-from tempfile import TemporaryDirectory, gettempdir
+from tempfile import TemporaryDirectory
 from typing import Annotated
 from zlib import error as ZlibError
 
@@ -18,6 +19,8 @@ from src.api.deps import get_ctx
 from src.explore.country_clues.clue_imports.clue_titles import classify_full
 from src.explore.country_clues.clues import CLUES_DIR, ClueSource, _cc, _load
 from src.explore.country_clues.edit_mode.uploads.csvs import level_columns
+from src.geo import coverage
+from src.geo.coverage import SNAPSHOT_FILE
 from src.geo.hedges import (
     clue_hedges,
     country_samples,
@@ -34,10 +37,9 @@ from src.shared.paths import DATA_DIR
 
 router = APIRouter(prefix="/technical/hedges")
 OUTLINES_FILE = DATA_DIR / "geo" / "high" / "countries.parquet"
-CACHE_DIR = Path(gettempdir()) / "plonkme-hedges"
-SNAPSHOT_FILE = CACHE_DIR / "coverage.pmtiles"
 _samples = {}  # country code -> covered blocks of the open snapshot
 _build_lock = asyncio.Lock()
+_download = {"task": None, "done": 0, "total": 0, "failed": False}
 
 
 def _require_outlines() -> None:
@@ -235,27 +237,75 @@ async def clue_points(picks: CluePicks, request: Request):
     return await _run(_clue_points, picks, get_ctx(request).local_geo)
 
 
+async def _install(path: Path, snapshot: str) -> None:
+    async with _build_lock:
+        coverage.store(path, snapshot)
+        _samples.clear()
+        # the outlines may have changed since the last snapshot
+        for cached in (load_country, load_neighbors, part_boxes):
+            cached.cache_clear()
+
+
+async def _download_latest() -> None:
+    part = DATA_DIR / "coverage.pmtiles.part"
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        snapshot, url = await run_in_threadpool(coverage.latest)
+        # One chunk per thread call, so closing the app can stop the download
+        response = await run_in_threadpool(coverage.open_url, url)
+        with response, part.open("wb") as file:
+            _download["total"] = int(response.headers.get("Content-Length") or 0)
+            while chunk := await run_in_threadpool(response.read, 1 << 20):
+                file.write(chunk)
+                _download["done"] += len(chunk)
+        if _download["done"] < _download["total"] or not coverage.is_snapshot(part):
+            msg = "The downloaded coverage is incomplete or not a snapshot"
+            raise ValueError(msg)
+        await _install(part, snapshot)
+    except Exception:  # noqa: BLE001 - reported to the page through /coverage
+        logging.getLogger(__name__).exception("Coverage download failed")
+        _download["failed"] = True
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def _coverage_status() -> dict:
+    task = _download["task"]
+    return {
+        "snapshot": coverage.current(),
+        "downloading": task is not None and not task.done(),
+        **{key: _download[key] for key in ("done", "total", "failed")},
+    }
+
+
+@router.get("/coverage")
+async def coverage_status():
+    return _coverage_status()
+
+
+@router.post("/coverage/download")
+async def coverage_download():
+    if not _coverage_status()["downloading"]:
+        _download.update(done=0, total=0, failed=False)
+        _download["task"] = asyncio.create_task(_download_latest())
+    return _coverage_status()
+
+
 @router.post("/upload")
 async def upload_hedges(request: Request, filename: str = "coverage.pmtiles"):
     if not filename.lower().endswith(".pmtiles"):
         raise LocalizedHTTPException(422, "invalid_hedge_snapshot")
     _require_outlines()
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix="upload-", dir=CACHE_DIR) as folder:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="upload-", dir=DATA_DIR) as folder:
         path = Path(folder) / "coverage.pmtiles"
         with path.open("wb") as file:
             async for chunk in request.stream():
                 file.write(chunk)
         if not path.stat().st_size:
             raise LocalizedHTTPException(422, "empty_file")
-        with path.open("rb") as file:
-            header = file.read(127)
-        if len(header) != 127 or header[:8] != b"PMTiles\x03" or header[99] != 2:
+        if not coverage.is_snapshot(path):
             raise LocalizedHTTPException(422, "invalid_hedge_snapshot")
-        async with _build_lock:
-            path.replace(SNAPSHOT_FILE)
-            _samples.clear()
-            # the outlines may have changed since the last snapshot
-            for cached in (load_country, load_neighbors, part_boxes):
-                cached.cache_clear()
-    return {"snapshot": Path(filename).stem.removeprefix("street-view-")}
+        snapshot = Path(filename).stem.removeprefix("street-view-")
+        await _install(path, snapshot)
+    return {"snapshot": snapshot}
