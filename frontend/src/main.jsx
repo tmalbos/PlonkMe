@@ -22,7 +22,7 @@ const loadLang = async () => {
 function Boot({ message, onRetry }) {
   return <div style={{ maxWidth: 560, margin: "15vh auto", padding: "0 20px" }}>
     <div className="card">
-      <b>GeoGuessr Trainer</b>
+      <b>{bootText("common.app.name", "PlonkMe")}</b>
       <p className="muted">{message}</p>
       {onRetry && <button type="button" className="btn ghost" onClick={onRetry}>{bootText("common.boot.retry", "Retry")}</button>}
     </div>

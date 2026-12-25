@@ -1,6 +1,6 @@
-# GeoGuessr Trainer
+# PlonkMe
 
-GeoGuessr Trainer is a personal study companion for GeoGuessr. It keeps the games you play, the clues you collect and the mistakes you make in one place, and turns each of them into something you can learn from. Your games and clues stay on your own computer.
+PlonkMe is a personal study companion for GeoGuessr. It keeps the games you play, the clues you collect and the mistakes you make in one place, and turns each of them into something you can learn from. Your games and clues stay on your own computer.
 
 ![Country clue sheet](docs/images/clue-database.webp)
 

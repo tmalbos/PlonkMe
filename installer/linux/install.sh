@@ -87,7 +87,7 @@ cat > "$HOME/.local/share/applications/plonkme.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=PlonkMe
-Comment=GeoGuessr trainer
+Comment=Study companion for GeoGuessr
 Exec=$APP/plonkme
 Terminal=false
 Categories=Game;Education;
