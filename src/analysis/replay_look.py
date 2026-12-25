@@ -173,6 +173,10 @@ def _segment_looks(seg: dict, t_end: float) -> list[dict]:
             h, p, z = _cover_view(g)
             if z + 1e-6 >= ZOOM_IN_MIN:  # otherwise the spread is too wide to be one zoomed look
                 zooms.append(make(g[0][0], "look_zoom", g[-1][1] - g[0][0], **view(h, p, z)))
+            else:  # zooming in and out spread it too wide, but one view may have been held long
+                t0, t1, h, p, z = max(g, key=lambda iv: iv[1] - iv[0])
+                if t1 - t0 >= LOOK_MIN_MS:
+                    zooms.append(make(t0, "look_zoom", t1 - t0, **view(h, p, z)))
             continue
         # Not zoomed: split into runs where the camera stays (roughly) in place.
         runs: list[dict] = []

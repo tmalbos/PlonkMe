@@ -8,6 +8,7 @@ Look events carry a `view`; the UI shows it as a Street View photo when the even
 """
 
 from src.analysis.replay_behavior import km_between
+from src.analysis.replay_look import ZOOM_IN_MIN, view_of
 from src.analysis.scoring import dist_to_score
 from src.geo.admin_terms import UNKNOWN_PLACE
 
@@ -636,6 +637,10 @@ _ERRORS = set(_SEVERITY)
 _GOOD_SCORE = 4500  # a guess worth praising for being sent without second-guessing
 _NO_VERIFY_MS = 5000
 _EFFICIENT = {"best", "excellent", "good"}
+_SLOW_IDLE_SHARE = 0.55  # share of street view time with nothing moving that makes a slow round
+_STILL_MS = 700  # a gap longer than this between inputs counts as standing still
+_SAW_MS = 3_000  # zoomed on something this close to opening the map = what triggered it
+_SAME_STARE_MS = 2_000  # looks this close together are the same stare
 _STARE_MS = 3_000  # staring at the panorama for this long is worth a line
 _CONTINUE_MS = 60_000  # time after the first pin that has to pay off
 _WORTH_POINTS = 100  # what that time has to add to have been worth it
@@ -702,6 +707,46 @@ def _movement(group: list[dict], phases: list[dict]) -> str:
         return "went back over places you had already seen"
     way = next((p["direction"] for p in mine if p.get("direction")), "")
     return f"moved {way} very slowly" if way else "moved around very slowly"
+
+
+def _idle_share(events: list[dict]) -> float:
+    """Share of the street view time (map closed) in which nothing moved."""
+    idle = total = 0.0
+    map_open, prev = False, None
+    for e in events:
+        if prev is not None and not map_open:
+            gap = e["time"] - prev
+            total += gap
+            idle += gap if gap > _STILL_MS else 0
+        if e["type"] == "MapDisplay":
+            map_open = bool(e["payload"].get("isActive"))
+        prev = e["time"]
+    return idle / total if total else 0.0
+
+
+def _seen_before_map(events: list[dict], until: float) -> dict | None:
+    """The zoomed view the player was on when they opened the map for the line at `until`."""
+    pano = pov = zoomed_at = seen = None
+    zoom = 0.0
+    for e in events:
+        if e["time"] > until:
+            break
+        k, p = e["type"], e.get("payload") or {}
+        if k == "PanoPosition":
+            pano = (p["lat"], p["lng"])
+        elif k == "PanoPov":
+            pov = (p["heading"], p["pitch"])
+        elif k == "PanoZoom":
+            zoom = p["zoom"]
+            zoomed_at = e["time"] if zoom >= ZOOM_IN_MIN else zoomed_at
+        elif k == "MapDisplay" and p.get("isActive"):
+            fresh = zoomed_at is not None and e["time"] - zoomed_at <= _SAW_MS
+            seen = (
+                view_of(pano, *pov, zoom)
+                if fresh and pano and pov and until - e["time"] <= 4 * _SAW_MS
+                else None
+            )
+    return seen
 
 
 def _split_searches(items: list[dict], phases: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -922,14 +967,19 @@ def marked_timeline(
         out = [e for e in out if e["kind"] != "guess"]
         add(guess, guess["grade"] or "inaccuracy", f"Time ran out: {score} points.")
 
+    stares: list[list] = []  # [first phase, end]: one long look, even if it moved on a step
     for p in phases:
-        if p["key"] == "look_stare" and p["dur_ms"] >= _STARE_MS:
-            opens = any(
-                e["type"] == "MapDisplay" and 0 <= e["time"] - (p["t"] + p["dur_ms"]) <= 2000
-                for e in events
-            )
-            start = "Before opening the map, you" if opens else "You"
-            add(p, "inaccuracy", f"{start} stared at this for {_dur(p['dur_ms'])}.")
+        looked = p["key"] in {"look_stare", "look_zoom"} and not p.get("around")
+        if looked and p["dur_ms"] >= _STARE_MS:
+            end = p["t"] + p["dur_ms"]
+            if stares and p["t"] - stares[-1][1] <= _SAME_STARE_MS:
+                stares[-1][1] = end
+            else:
+                stares.append([p, end])
+    for p, end in stares:
+        opens = any(e["type"] == "MapDisplay" and 0 <= e["time"] - end <= 2000 for e in events)
+        start = "Before opening the map, you" if opens else "You"
+        add(p, "inaccuracy", f"{start} stared at this for {_dur(end - p['t'])}.")
 
     # What happened after the first pin, and against the best one.
     placed = [
@@ -954,7 +1004,8 @@ def marked_timeline(
             good = {**pins[-1], "t": best_t}
             # the line about this pin's distance replaces the one calling it wrong
             out = [e for e in out if not (e["kind"] == "pin" and abs(e["t_ms"] - best_t) <= 1000)]
-            add(good, "good" if dist_to_score(best_km) >= _GOOD_SCORE else "inaccuracy", f"Your pin was {_dist(best_km)} from the spot.")
+            was = min(pins, key=lambda p: abs(p["t"] - best_t))
+            add(good, was["grade"], f"You placed a pin {_dist(best_km)} from the spot.")
             out[-1].pop("lat", None)
             out[-1].pop("lng", None)
             add(
@@ -965,7 +1016,19 @@ def marked_timeline(
             )
             out[-1]["t_ms"] = events[-1]["time"] - 1
 
+    if _idle_share(events) >= _SLOW_IDLE_SHARE:
+        add(
+            phases[0],
+            "inaccuracy",
+            "You played this one slowly: most of your time on street view went by with nothing moving.",
+        )
+
     out = _weave(out, real)
+    for e in out:
+        if e["text"].startswith(("You narrowed", "You went straight", "You finally found")):
+            if view := _seen_before_map(events, e["t_ms"]):
+                e["text"] = "As soon as you saw this, y" + e["text"][1:]
+                e["view"] = view
 
     # Sentences about a zoom that came right after a look at the panorama say so.
     seen = {p["t"]: p for p in phases if p["key"] == "zoom_in" and _prefixed(p)}

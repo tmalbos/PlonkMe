@@ -641,7 +641,14 @@ def analyze_round(
             )
     if guess:
         limit = result.get("time_limit_ms")
-        timed_out = bool(limit and guess[0] >= limit - TIMEOUT_GRACE_MS)
+        # The replay clock starts a bit after the round's: a full recorded round time means it ran out.
+        timed_out = bool(
+            limit
+            and (
+                guess[0] >= limit - TIMEOUT_GRACE_MS
+                or (result.get("time_sec") or 0) * 1000 >= limit
+            )
+        )
         add(
             guess[0],
             "guess",
