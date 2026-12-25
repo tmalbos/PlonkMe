@@ -57,6 +57,15 @@ zone:
   mixupsBy: "Mix-ups by {level}"
   clues: "Clues for {zone}"
 
+coach:
+  open: What to learn next
+  calculating: Calculating… The first time can take a while.
+  goal: "Goal: {goal} average (10% closer). You average {average} over your last {n} rounds."
+  step: "+{gain} points → about {average} average"
+  none: No regional clue left would add points here.
+  short: The available clues don't reach the goal.
+  estimate: These are estimates, based on how often each clue should help you.
+
 trend:
   improving: Improving
   slipping: Slipping

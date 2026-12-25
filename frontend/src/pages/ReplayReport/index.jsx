@@ -59,7 +59,7 @@ const errorIndex = (events) => {
 };
 
 /** A clue like the Explore page shows it: the photo (with its region on top), or the region map for map-only clues. */
-function ClueItem({ c, onLearned }) {
+export function ClueItem({ c, onLearned }) {
   const { t } = useI18n();
   const { idOf } = useCountries();
   const [pick, setPick] = useState(null); // the area of a map-only clue that was clicked

@@ -91,7 +91,7 @@ export default function Analysis({ seg, query }) {
              {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>{t(label)}</option>)}</select>
            <button type="button" className="btn ghost" onClick={() => setOpen(allOpen ? new Set() : new Set(shown.map((z) => z.name)))}>{allOpen ? t("analysis.zones.collapseAll") : t("analysis.zones.expandAll")}</button>
          </div>}
-         {shown.length ? shown.map((z) => <Zone key={z.name} z={z} tiers={tiers} open={open.has(z.name)} onToggle={() => toggle(z.name)} />)
+         {shown.length ? shown.map((z) => <Zone key={z.name} z={z} tiers={tiers} open={open.has(z.name)} qs={qs} onToggle={() => toggle(z.name)} />)
            : <p className="muted">{t("analysis.zones.noMatch", { q: search })}</p>}
        </>}
      </>}

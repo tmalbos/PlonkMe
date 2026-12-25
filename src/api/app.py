@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from src.api.routers import (
     analysis,
+    coach,
     coast_tagger,
     hedge_map,
     history,
@@ -65,6 +66,7 @@ for router_module in (
     i18n,
     learned_clues,
     analysis,
+    coach,
     anki_export,
     history,
     settings,

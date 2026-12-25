@@ -156,3 +156,5 @@ invalid_hedge_snapshot: "Open a Street View coverage snapshot in PMTiles format.
 hedge_outlines_missing: "The full-resolution country outlines are missing: {path}"
 hedge_no_coverage: "{name} has no Street View coverage in this snapshot."
 hedge_samples_missing: "Open the coverage file again."
+coverage_missing: "Download the Street View coverage in Settings."
+coach_no_rounds: "You have no rounds in this country with these filters."

@@ -57,6 +57,15 @@ zone:
   mixupsBy: "Confusiones por {level}"
   clues: "Pistas de {zone}"
 
+coach:
+  open: Qué aprender ahora
+  calculating: Calculando… La primera vez puede tardar.
+  goal: "Objetivo: promedio de {goal} (10% más cerca). Promedias {average} en tus últimas {n} rondas."
+  step: "+{gain} puntos → promedio de unos {average}"
+  none: Ninguna pista regional restante sumaría puntos aquí.
+  short: Las pistas disponibles no alcanzan el objetivo.
+  estimate: Son estimaciones, según cuánto debería ayudarte cada pista.
+
 trend:
   improving: Mejorando
   slipping: Empeorando
