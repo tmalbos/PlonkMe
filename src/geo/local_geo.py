@@ -270,7 +270,11 @@ class LocalGeo:
         if layer is not None and "state" in layer.columns:
             sub = layer[layer["state"] == state]
             if not sub.empty:
-                west, south, east, north = (float(v) for v in sub.total_bounds)
+                # Remote islets would drag the box away from the region's body (and its "eastern").
+                parts = sub.geometry.explode(index_parts=False)
+                sizes = [g.area for g in parts]
+                body = parts[[a >= max(sizes) * 0.01 for a in sizes]]
+                west, south, east, north = (float(v) for v in body.total_bounds)
                 result = (west, south, east, north)
         self._bounds[key] = result
         return result

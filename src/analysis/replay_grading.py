@@ -205,6 +205,7 @@ def _grade_map(phases: list[dict], panos: list, t0: float, real: dict, locate) -
                 grade = "excellent"
             else:
                 grade = "good"
+            p["earned"] = grade  # before repeated marks are silenced
             if grade in {"brilliant", "great"}:
                 last_mark = (grade, PIN_RANK)
             else:

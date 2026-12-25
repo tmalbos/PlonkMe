@@ -81,7 +81,7 @@ export function ClueItem({ c, onLearned }) {
 /** The (at most two) things worth working on after this game. Computed by the backend (report_actions.py). */
 /** The line, with the "this" of "saw this" / "seeing this" linking to what was seen in Street View. */
 function Text({ e }) {
-  const m = e.view && e.text.match(/^(.*?(?:saw|seeing) )this(.*)$/);
+  const m = e.view && e.text.match(/^(.*?(?:saw|seeing|stared at) )this(.*)$/);
   if (!m) return e.text;
   const { lat, lng, heading, pitch, fov } = e.view;
   const url = `https://www.google.com/maps/@?${new URLSearchParams({

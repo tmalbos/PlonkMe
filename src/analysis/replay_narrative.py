@@ -701,19 +701,6 @@ def _map_time(events: list[dict], until: float) -> float:
     return total + (until - opened if opened is not None else 0.0)
 
 
-def _movement(group: list[dict], phases: list[dict]) -> str:
-    """What the movements graded in `group` amount to."""
-    times = {e["t_ms"] for e in group}
-    mine = [p for p in phases if p["kind"] == "move" and p["t"] in times]
-    returns = max((p["visit"] - 1 for p in mine if p["key"] == "return_start"), default=0)
-    if returns:
-        return "went back to spawn" + (f" for the {_ordinal(returns)} time" if returns > 1 else "")
-    if any(p["key"] in {"erratic", "move_revisit"} for p in mine):
-        return "went back over places you had already seen"
-    way = next((p["direction"] for p in mine if p.get("direction")), "")
-    return f"moved {way} very slowly" if way else "moved around very slowly"
-
-
 def _revisit_time(events: list[dict]) -> float:
     """Time spent stepping onto spots already visited (each step counts from the one before it)."""
     seen: set = set()
@@ -831,13 +818,7 @@ def _weave(items: list[dict], real: dict) -> list[dict]:
     drift = None  # the one line about leaving the right area's surroundings
     repeats = []
     for e in sorted(items, key=lambda x: x["t_ms"]):
-        if not area_known:
-            lead = "Still without the region" if country_known else "Still unsure of the country"
-        else:
-            lead = "With the region found"
-        if "moved" in e:
-            e["text"] = f"{lead}, you {e.pop('moved')}."
-        elif "searched" in e:
+        if "searched" in e:
             where = e.pop("searched")
             if where == "past":
                 e["text"] = "You zoomed in right next to the spot and left it off screen."
@@ -850,7 +831,7 @@ def _weave(items: list[dict], real: dict) -> list[dict]:
             elif area_known:
                 e["text"] = "Even with the region found, you drifted to other regions of the country."
             else:
-                e["text"] = "With the country settled, you went looking in the wrong regions of it."
+                e["text"] = f"Then you searched the wrong regions of {real['country']}."
             if not where:
                 if drift:
                     drift["grade"] = min(drift["grade"], e["grade"], key=_SEVERITY.index)
@@ -889,19 +870,22 @@ def marked_timeline(
     ]
     steps = len(spots) - 1
     repeated = len(spots) - len(set(spots))
-    cost = _revisit_time(events)
-    for grade in _SEVERITY:
-        if group := [e for e in moves if e["grade"] == grade]:
-            what = _movement(group, phases)
-            if cost and what.startswith("went back"):
-                what += (
-                    f" for {_dur(cost)}"
-                    if what.startswith("went back over")
-                    else f", spending {_dur(cost)} on ground you had already seen"
-                )
-                grade = grade if cost >= _REVISIT_MS else ""
-                cost = 0
-            out.append({**group[0], "grade": grade, "count": 1, "moved": what})
+    slow = {p["t"] for p in phases if p["key"] in {"run", "speed_move"}}
+    if back := [e for e in moves if e["t_ms"] not in slow]:
+        cost = _revisit_time(events)
+        worst = min(back, key=lambda e: _SEVERITY.index(e["grade"]))["grade"]
+        out.append({
+            **back[0],
+            "grade": worst if cost >= _REVISIT_MS else "",
+            "count": 1,
+            "text": f"You moved around inefficiently, wasting {_dur(cost)} and {repeated} steps.",
+        })
+    lazy = [e for e in moves if e["t_ms"] in slow]
+    if lazy and (lost_ms := sum(e["saved_ms"] for e in lazy)) >= 1000:
+        worst = min(lazy, key=lambda e: _SEVERITY.index(e["grade"]))["grade"]
+        text = f"You moved around slowly, wasting {_dur(lost_ms)}."
+        worst = worst if lost_ms >= _REVISIT_MS else ""
+        out.append({**lazy[0], "grade": worst, "count": 1, "text": text})
 
     pin_phases = {p["t"]: p for p in phases if p["kind"] == "pin"}
     out = [
@@ -1026,59 +1010,83 @@ def marked_timeline(
         )
         add(p, grade, f"{start} stared at this for {_dur(held)}.")
 
-    # What happened after the first pin, and against the best one.
+    # The pins: where they were, what searching after the first one brought, and how it ended.
     placed = [
-        (e["time"], km_between(e["payload"]["lat"], e["payload"]["lng"], real["lat"], real["lng"]))
+        (
+            e["time"],
+            km_between(e["payload"]["lat"], e["payload"]["lng"], real["lat"], real["lng"]),
+            [e["payload"]["lat"], e["payload"]["lng"]],
+        )
         for e in events
         if e["type"] == "PinPosition"
     ]
     if placed and pins:
-        (first_t, first_km), final_km = placed[0], placed[-1][1]
-        best_t, best_km = min(placed, key=lambda x: x[1])
+        first_t, first_km, _ = placed[0]
+        final_t, final_km, final_at = placed[-1]
+        best_t, best_km, _ = min(placed, key=lambda x: x[1])
         lost = dist_to_score(best_km) - dist_to_score(final_km)
         first = dist_to_score(first_km)
-        after = events[-1]["time"] - first_t
-        if after >= _CONTINUE_MS and score - first < _WORTH_POINTS and final_km > _PINPOINT_AREA_KM:
-            add(
-                pins[-1],
-                "mistake" if first - score >= _WORTH_POINTS else "inaccuracy",
-                f"Continuing wasn't worth it: your first pin, at {_dur(first_t - events[0]['time'])}, "
-                f"was worth {first} points, and {_dur(after)} later you finished with {score}.",
-            )
-        if lost > 0:
-            good = {**pins[-1], "t": best_t}
-            # the line about this pin's distance replaces the one calling it wrong
-            out = [e for e in out if not (e["kind"] == "pin" and abs(e["t_ms"] - best_t) <= 1000)]
-            was = min(pins, key=lambda p: abs(p["t"] - best_t))
-            add(good, was["grade"], f"You placed a pin {_dist(best_km)} from the spot.")
+        end = events[-1]["time"]
+        continuing = (
+            end - first_t >= _CONTINUE_MS
+            and score - first < _WORTH_POINTS
+            and final_km > _PINPOINT_AREA_KM
+        )
+        searched = _map_time(events, end) - _map_time(events, first_t)
+        searching = not continuing and final_km > _PINPOINT_AREA_KM and searched >= _SEARCH_MS
+        near = next((x for x in placed if x[1] <= _PINPOINT_AREA_KM), None)
+        unexact = bool(near) and score < _EXACT_SCORE and end - near[0] >= _PINPOINT_MS
+
+        def at_pin(t: float, spot: list, grade: str, text: str) -> None:
+            phase = min(pins, key=lambda p: abs(p["t"] - t))
+            add({**phase, "t": t, "focus": {"points": [spot]}}, grade, text)
             out[-1].pop("lat", None)
             out[-1].pop("lng", None)
-            add(
-                pins[-1],
+
+        told = {first_t} if searching else set()
+        told |= {best_t} if lost > 0 else set()
+        told |= {near[0]} if unexact else set()
+        for t, km, spot in placed:
+            if t not in told:
+                continue
+            # this line replaces the one calling the same pin wrong
+            out = [e for e in out if not (e["kind"] == "pin" and abs(e["t_ms"] - t) <= 1000)]
+            how = "You placed your first pin" if t == first_t else "You moved your pin to"
+            phase = min(pins, key=lambda p: abs(p["t"] - t))
+            at_pin(t, spot, phase["earned"], f"{how} {_dist(km)} from the spot.")
+        if searching:
+            at_pin(
+                first_t + 1,
+                placed[0][2],
+                "mistake" if searched >= 2 * _SEARCH_MS else "inaccuracy",
+                f"After that you searched the map for another {_dur(searched)}, "
+                "but still couldn't find the right place.",
+            )
+        if unexact:
+            spent = end - near[0]
+            out = [e for e in out if not e["text"].startswith("With the region found, it took")]
+            at_pin(
+                end,
+                final_at,
+                "mistake" if spent >= 2 * _PINPOINT_MS else "inaccuracy",
+                f"You couldn't pinpoint the exact location, even after another {_dur(spent)}.",
+            )
+        if continuing:
+            at_pin(
+                end,
+                final_at,
+                "mistake" if first - score >= _WORTH_POINTS else "inaccuracy",
+                f"Continuing wasn't worth it: your first pin, at {_dur(first_t - events[0]['time'])}, "
+                f"was worth {first} points, and {_dur(end - first_t)} later you finished with {score}.",
+            )
+        if lost > 0:
+            at_pin(
+                final_t,
+                final_at,
                 "miss",
                 f"Then you moved it and plonked {_dist(final_km)} away, "
                 f"losing {lost} point{'s' if lost != 1 else ''}.",
             )
-            out[-1]["t_ms"] = events[-1]["time"] - 1
-
-    near_pin = next((x for x in placed if x[1] <= _PINPOINT_AREA_KM), None)
-    if near_pin and pins and score < _EXACT_SCORE:
-        at, km = near_pin
-        spent = events[-1]["time"] - at
-        if spent >= _PINPOINT_MS:
-            out = [
-                e
-                for e in out
-                if not e["text"].startswith(("You placed a pin", "With the region found, it took"))
-            ]
-            add(
-                {**pins[-1], "t": at},
-                "mistake" if spent >= 2 * _PINPOINT_MS else "inaccuracy",
-                f"You placed a pin {_dist(km)} from the spot, but couldn't pinpoint the exact "
-                f"location, even after another {_dur(spent)}.",
-            )
-            out[-1].pop("lat", None)
-            out[-1].pop("lng", None)
 
     if _idle_share(events) >= _SLOW_IDLE_SHARE:
         add(
