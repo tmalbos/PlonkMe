@@ -118,9 +118,9 @@ function PlaceLine({ kind, p }) {
 function Detail({ g, onReport }) {
   const { t, lang } = useI18n();
   return <div className="rounds">
-    <div style={{ padding: "12px 0 4px" }}>
+    {g.move_type === "moving" && <div style={{ padding: "12px 0 4px" }}>
       <a className="btn ghost" href={reportHref(g)} onClick={() => onReport(g)}>{t("history.replay")}</a>
-    </div>
+    </div>}
     {g.rounds.map((r) => <div className="rd" key={r.round_number}>
       <span className="rd-n">{r.round_number}</span>
       <div className="rd-places">

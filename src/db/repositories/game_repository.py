@@ -413,7 +413,7 @@ class GameRepository:
         challenge_token: str | None = None,
         game_id: str | None = None,
     ) -> list[dict]:
-        """Rounds of non-challenge games (played since `since`, if given; of one game, if given)
+        """Rounds of moving non-challenge games (played since `since`, if given; of one game, if given)
         that have no stored replay yet. Newest games first.
         """
         async with self._pool.acquire() as conn:
@@ -424,6 +424,7 @@ class GameRepository:
                 FROM round r
                 JOIN game g ON g.challenge_token = r.challenge_token AND g.game_id = r.game_id
                 WHERE g.match_type != 'challenge'
+                  AND g.move_type = 'moving'
                   AND ($1 IS NULL OR g.played_at >= $1)
                   AND ($2 IS NULL OR (g.challenge_token = $2 AND g.game_id = $3))
                   AND NOT EXISTS (
