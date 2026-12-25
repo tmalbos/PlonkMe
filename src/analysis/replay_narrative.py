@@ -870,22 +870,20 @@ def marked_timeline(
     ]
     steps = len(spots) - 1
     repeated = len(spots) - len(set(spots))
-    slow = {p["t"] for p in phases if p["key"] in {"run", "speed_move"}}
-    if back := [e for e in moves if e["t_ms"] not in slow]:
-        cost = _revisit_time(events)
-        worst = min(back, key=lambda e: _SEVERITY.index(e["grade"]))["grade"]
-        out.append({
-            **back[0],
-            "grade": worst if cost >= _REVISIT_MS else "",
-            "count": 1,
-            "text": f"You moved around inefficiently, wasting {_dur(cost)} and {repeated} steps.",
-        })
-    lazy = [e for e in moves if e["t_ms"] in slow]
-    if lazy and (lost_ms := sum(e["saved_ms"] for e in lazy)) >= 1000:
-        worst = min(lazy, key=lambda e: _SEVERITY.index(e["grade"]))["grade"]
-        text = f"You moved around slowly, wasting {_dur(lost_ms)}."
-        worst = worst if lost_ms >= _REVISIT_MS else ""
-        out.append({**lazy[0], "grade": worst, "count": 1, "text": text})
+    if moves:  # one line for all the wasted movement, slow or over the same ground
+        slow = {p["t"] for p in phases if p["key"] in {"run", "speed_move"}}
+        wasted = sum(e["saved_ms"] for e in moves if e["t_ms"] in slow)
+        back = any(e["t_ms"] not in slow for e in moves)
+        wasted += _revisit_time(events) if back else 0.0
+        steps_text = f" and {repeated} steps" if back and repeated else ""
+        worst = min(moves, key=lambda e: _SEVERITY.index(e["grade"]))["grade"]
+        if wasted >= 1000 or steps_text:
+            out.append({
+                **moves[0],
+                "grade": worst if wasted >= _REVISIT_MS else "",
+                "count": 1,
+                "text": f"You moved around inefficiently, wasting {_dur(wasted)}{steps_text}.",
+            })
 
     pin_phases = {p["t"]: p for p in phases if p["kind"] == "pin"}
     out = [
@@ -1043,7 +1041,7 @@ def marked_timeline(
             out[-1].pop("lat", None)
             out[-1].pop("lng", None)
 
-        told = {first_t} if searching else set()
+        told = {first_t} if searching or continuing else set()
         told |= {best_t} if lost > 0 else set()
         told |= {near[0]} if unexact else set()
         for t, km, spot in placed:
@@ -1066,15 +1064,15 @@ def marked_timeline(
             spent = end - near[0]
             out = [e for e in out if not e["text"].startswith("With the region found, it took")]
             at_pin(
-                end,
-                final_at,
+                near[0] + 1,
+                near[2],
                 "mistake" if spent >= 2 * _PINPOINT_MS else "inaccuracy",
                 f"You couldn't pinpoint the exact location, even after another {_dur(spent)}.",
             )
         if continuing:
             at_pin(
-                end,
-                final_at,
+                first_t + 1,
+                placed[0][2],
                 "mistake" if first - score >= _WORTH_POINTS else "inaccuracy",
                 f"Continuing wasn't worth it: your first pin, at {_dur(first_t - events[0]['time'])}, "
                 f"was worth {first} points, and {_dur(end - first_t)} later you finished with {score}.",
