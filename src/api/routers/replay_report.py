@@ -153,10 +153,15 @@ async def _build(ctx, request: Request, local, challenge_token: str, game_id: st
         raise LocalizedHTTPException(404, "game_missing")
 
     def locate(lat, lng):
+        # A point just off the coast belongs to the closest land, not to an unknown country.
         try:
-            return local.admin_at(lat, lng)
+            for d in (0.0, 0.05, 0.15, 0.3):
+                for dy, dx in ((0, 0), (d, 0), (-d, 0), (0, d), (0, -d)):
+                    if admin := local.admin_at(lat + dy, lng + dx):
+                        return admin
         except Exception:  # noqa: BLE001
-            return None
+            pass
+        return None
 
     def countries_in(west, south, east, north):
         try:

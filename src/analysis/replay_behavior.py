@@ -59,6 +59,8 @@ HESITATE_MERGE_MS = (
 )
 # The country "in focus" is the one that fills most of the map window, not the one under its center.
 DOMINANT_MIN_ZOOM = 4  # below this the window spans too much of the world to name one country
+REAL_MIN_SHARE = 0.02
+REAL_WINDOW_SHARE = 0.12
 DOMINANT_CENTER_BIAS = (
     0.6  # the country under the center still wins if it fills this share of the biggest one
 )
@@ -303,7 +305,19 @@ def _view_level(bbox, zoom, extent) -> str:
     return "point"
 
 
-def _dominant_country(lat, lng, zoom, where, countries_in) -> dict | None:
+def _mostly_in_view(entry: tuple, win_area: float, land_area: float) -> bool:
+    """`entry` = (area of the country inside the window, its outline)."""
+    area, geom = entry
+    if area < REAL_MIN_SHARE * win_area:
+        return False  # a speck in a wide view
+    return (
+        area >= REAL_WINDOW_SHARE * win_area
+        or area >= 0.5 * land_area  # coasts: most of the land on screen
+        or area >= geom.area / 3  # a good part of the country is on screen
+    )
+
+
+def _dominant_country(lat, lng, zoom, where, countries_in, real_code="") -> dict | None:
     """The country that fills most of the map window centered on (lat, lng), not the one under its center.
 
     Returns {code, name, lat, lng} where (lat, lng) is a point inside that country (the center when
@@ -323,12 +337,18 @@ def _dominant_country(lat, lng, zoom, where, countries_in) -> dict | None:
     if not areas or win_area <= 0:
         return None
     best = max(areas, key=lambda c: areas[c][0])
-    if areas[best][0] < DOMINANT_MIN_SHARE * win_area:
+    # The real country wins as long as it is mostly in view, even next to a bigger neighbor or the sea.
+    seen_real = real_code in areas and _mostly_in_view(
+        areas[real_code], win_area, sum(a for a, _ in areas.values())
+    )
+    if seen_real:
+        best = real_code
+    elif areas[best][0] < DOMINANT_MIN_SHARE * win_area:
         return None
     here = where(lat, lng)
     here_code = here.get("country_code") if here else None
     # The country under the center keeps the focus unless another one clearly fills more of the window.
-    if here_code in areas and areas[here_code][0] >= DOMINANT_CENTER_BIAS * areas[best][0]:
+    if not seen_real and here_code in areas and areas[here_code][0] >= DOMINANT_CENTER_BIAS * areas[best][0]:
         return {"code": here_code, "name": here.get("country") or here_code, "lat": lat, "lng": lng}
     try:
         pt = shapely.clip_by_rect(areas[best][1], *win).representative_point()
@@ -344,7 +364,7 @@ def _dominant_country(lat, lng, zoom, where, countries_in) -> dict | None:
     }
 
 
-def _make_dominant(where, countries_in):
+def _make_dominant(where, countries_in, real_code=""):
     """dominant(lat, lng, zoom) -> {code, name, lat, lng} | None, cached for the round."""
     cache: dict = {}
 
@@ -353,7 +373,7 @@ def _make_dominant(where, countries_in):
             return None
         key = (round(lat, 3), round(lng, 3), zoom)
         if key not in cache:
-            cache[key] = _dominant_country(lat, lng, zoom, where, countries_in)
+            cache[key] = _dominant_country(lat, lng, zoom, where, countries_in, real_code)
         return cache[key]
 
     return dominant
@@ -487,7 +507,7 @@ def analyze_round(
         "hesitations": 0,
         "zoomed": set(),
         "zid": 0,
-        "dom": _make_dominant(where, countries_in),
+        "dom": _make_dominant(where, countries_in, real["country_code"]),
     }
 
     # Pins closer together than PIN_MERGE_MS are one
@@ -821,6 +841,7 @@ def _focus_segments(sess, where, end, dominant) -> list[dict]:
         if raw and raw[-1]["key"] == key:
             continue
         raw.append({"key": key, "t0": t, "lat": lat, "lng": lng})
+    raw = [sg for sg in raw if sg["key"][0]]
     for i, sg in enumerate(raw):
         sg["t1"] = raw[i + 1]["t0"] if i + 1 < len(raw) else end + 1
     kept = [

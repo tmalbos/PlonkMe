@@ -636,6 +636,63 @@ _NO_VERIFY_MS = 5000
 _EFFICIENT = {"best", "excellent", "good"}
 
 
+def _split_searches(items: list[dict], phases: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(mistakes told one by one, looking-in-the-wrong-place mistakes to be summed up)."""
+    closer = {
+        p["t"]
+        for p in phases
+        if p["kind"] == "pin" and (p.get("prev_dist_km") or 0) > p.get("dist_km", 0)
+    }
+    zoom_outs = {p["t"] for p in phases if p["key"] == "zoom_out"}
+    alone, searches = [], []
+    for e in items:
+        if e["kind"] in {"zoom", "scan", "hesitate"}:
+            # Zooming out is not a mistake just because the real spot left the screen.
+            if not (e["grade"] == "miss" and e["t_ms"] in zoom_outs):
+                searches.append(e)
+        elif not (e["kind"] == "pin" and e["t_ms"] in closer):  # a pin that improved isn't one
+            alone.append(e)
+    return alone, searches
+
+
+def _search_lines(items: list[dict], phases: list[dict], real: dict, locate) -> list[dict]:
+    """One line per wrong country searched, one for wrong regions of the right country."""
+    # Searches already known to be in the real country (it was mostly in view).
+    in_real = {
+        (p["t"], p["kind"]) for p in phases if p.get("in_real_country") or p.get("to_real")
+    }
+    groups: dict[str, list[dict]] = {}
+    for e in items:
+        bbox = (e.get("focus") or {}).get("bbox")
+        if "lat" in e:
+            a = locate(e["lat"], e["lng"])
+        elif bbox:
+            a = locate((bbox[1] + bbox[3]) / 2, (bbox[0] + bbox[2]) / 2)
+        else:
+            a = None
+        if (e["t_ms"], e["kind"]) in in_real:
+            a = {"country_code": real["country_code"]}
+        if not a:
+            continue  # open sea: no country was being looked at
+        code = a.get("country_code")
+        if e["grade"] == "miss" and code == real["country_code"]:
+            key = "past"
+        else:
+            key = "" if code == real["country_code"] else a.get("country") or code
+        groups.setdefault(key, []).append(e)
+    lines = []
+    for key, group in groups.items():
+        worst = min(group, key=lambda e: _SEVERITY.index(e["grade"]))["grade"]
+        if key == "past":
+            grade, text = "miss", "You zoomed in next to the real spot and left it out of view"
+        elif key:
+            grade, text = worst, f"You searched {key}, but the real spot was in {real['country']}"
+        else:
+            grade, text = "inaccuracy", f"You searched the wrong areas of {real['country']}"
+        lines.append({**group[0], "grade": grade, "text": text, "count": 1})
+    return lines
+
+
 def marked_timeline(
     timeline: list[dict], phases: list[dict], events: list[dict], real: dict, locate, score: int
 ) -> list[dict]:
@@ -648,7 +705,9 @@ def marked_timeline(
     slow_zoom_texts = {_zoom_speed(p) for p in phases if p["key"] == "zoom_speed"}
     moves = [e for e in bad if e["kind"] == "move"]
     zooms = [e for e in bad if e["text"] in slow_zoom_texts]
-    out = [e for e in bad if e not in moves and e not in zooms]
+    rest = [e for e in bad if e not in moves and e not in zooms]
+    out, searches = _split_searches(rest, phases)
+    out += _search_lines(searches, phases, real, locate)
     spots = [
         (e["payload"]["lat"], e["payload"]["lng"]) for e in events if e["type"] == "PanoPosition"
     ]
@@ -694,9 +753,9 @@ def marked_timeline(
             in_country = a.get("country_code") == real["country_code"]
             in_region = in_country and bool(real["state"]) and a.get("state") == real["state"]
             how = "Your pin landed in"
-        elif p["key"] == "zoom_in" and p.get("hit") and p.get("level") not in {"world", "wide"}:
+        elif p["key"] == "zoom_in" and p.get("level") not in {"world", "wide"}:
             in_country = bool(p.get("in_real_country"))
-            in_region = in_country and bool(p.get("in_real_region"))
+            in_region = in_country and bool(p.get("hit") and p.get("in_real_region"))
             how = "You zoomed into"
         elif p["key"] == "scan_country":
             in_country = True
