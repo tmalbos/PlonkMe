@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api.js";
 import { num, time, tone } from "../../lib/format.js";
 import { useI18n, useNamespace } from "../../lib/i18n.jsx";
@@ -47,6 +47,17 @@ const savedTitle = (t, parts) => [...Object.entries(PART_LABELS)
   }))].join("\n");
 const hasSaved = (x) => x.time_saved_ms > 0 || x.steps_saved > 0;
 
+const ERRORS = ["blunder", "mistake", "miss", "inaccuracy"]; // worst first
+const isError = (e) => ERRORS.includes(e.grade);
+/** Where a round went wrong: its worst mistake, preferring one made before the final guess. */
+const errorIndex = (events) => {
+  const bad = events.map((e, i) => [e, i]).filter(([e]) => isError(e));
+  const before = bad.filter(([e]) => e.kind !== "guess");
+  const list = before.length ? before : bad;
+  list.sort(([a], [b]) => ERRORS.indexOf(a.grade) - ERRORS.indexOf(b.grade));
+  return list.length ? list[0][1] : null;
+};
+
 /** A clue like the Explore page shows it: the photo (with its region on top), or the region map for map-only clues. */
 function ClueItem({ c, onLearned }) {
   const { t } = useI18n();
@@ -68,13 +79,14 @@ function ClueItem({ c, onLearned }) {
 }
 
 /** The (at most two) things worth working on after this game. Computed by the backend (report_actions.py). */
-function Actions({ list, onLearned }) {
+function Actions({ list, onLearned, onShow }) {
   const { t } = useI18n();
   if (!list?.length) return null;
   return <section className="card rr-actions" aria-label={t("replay.whatToWorkOn")}>
     <h3>{t("replay.whatToWorkOn")}</h3>
     {list.map((a, i) => <div className="rr-act" key={i}>
-      <p className="rr-act-text">{a.round != null && <span className="muted">{t("replay.roundShort", { n: a.round })}</span>}{a.text}</p>
+      <p className="rr-act-text">{a.round != null && <button type="button" className="btn ghost" title={t("replay.showMoment")} onClick={() => onShow(a.round)}>
+        {t("replay.round", { n: a.round })} ↓</button>} {a.text}</p>
       {a.clues.length > 0 && <ul className="rr-act-clues">{a.clues.map((c) => <ClueItem key={c.id} c={c} onLearned={onLearned} />)}</ul>}
       {a.link && <a className="btn ghost" href={a.link}>{a.link_label}</a>}
     </div>)}
@@ -94,27 +106,39 @@ function Summary({ s }) {
   </section>;
 }
 
-function Round({ r }) {
+function Round({ r, show }) {
   const { t, lang } = useI18n();
-  const [open, setOpen] = useState(false);
-  const [sel, setSel] = useState(null); // index of the selected event in r.timeline
+  const [sel, setSel] = useState(null); // index of the selected event in `events`
   const st = r.has_replay ? r.stages : null;
-  const picked = sel != null ? r.timeline[sel] : null;
-  const choose = (i) => { if (r.timeline[i]?.focus) setSel((s) => (s === i ? null : i)); };
-  return <section className="card rr">
+  const events = r.timeline; // only marked moments: mistakes and things done well
+  const clean = !!st && !events.some(isError);
+  const [open, setOpen] = useState(!clean);
+  const picked = sel != null ? events[sel] : null;
+  const choose = (i) => { if (events[i]?.focus) setSel((s) => (s === i ? null : i)); };
+  const box = useRef(null);
+  useEffect(() => { // "What to work on" asked for this round
+    if (!show) return;
+    setOpen(true);
+    setSel(errorIndex(events));
+    box.current?.scrollIntoView({ behavior: "smooth" });
+  }, [show]);
+  return <section className="card rr" ref={box}>
     <div className="rr-head">
       <b>{t("replay.round", { n: r.round_number })}</b>
       <span className="rr-score" style={{ color: tone(r.score) }}>{t("replay.pts", { n: num(r.score, lang) })}</span>
       <span className="muted">{dist(r.distance_km, lang)} · {time(r.time_sec)} · {stepsText(t, r.steps)}</span>
       {st && hasSaved(r) && <span className="rr-save" style={SAVE_STYLE} title={savedTitle(t, r.saved_parts)}>⏱ {savedText(t, r.time_saved_ms, r.steps_saved)} {t("replay.savedSuffix")}</span>}
+      {clean && <>
+        {events.map((e, i) => <GradeIcon key={i} id={e.grade} size={18} />)}
+        <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? t("replay.hideDetails") : t("replay.moreDetails")}</button>
+      </>}
     </div>
-    <div className="rr-body">
+    {open && <div className="rr-body">
       <div className="rr-main">
         {st ? <>
           <StageBars steps={st.steps} timeMs={st.time_ms} />
-          <button type="button" className="btn ghost rr-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            {open ? t("replay.hideDetails") : t("replay.moreDetails")}</button>
-          {open && <ol className="rr-list">{r.timeline.map((e, i) => {
+          <ol className="rr-list">{events.map((e, i) => {
             const can = !!e.focus;
             return <li key={i} className={`rr-ev ${can ? "can" : ""} ${sel === i ? "sel" : ""}`} title={e.note || undefined}
               role={can ? "button" : undefined} tabIndex={can ? 0 : undefined} aria-pressed={can ? sel === i : undefined}
@@ -124,19 +148,19 @@ function Round({ r }) {
               <span className="rr-g"><GradeIcon id={e.grade} size={22} /></span>
               <span>{e.text}{e.count > 1 && <span className="muted"> ×{e.count}</span>}</span>
             </li>;
-          })}</ol>}
+          })}</ol>
         </> : <p className="muted">{t("replay.noReplay")}</p>}
       </div>
       <div className="rr-right">
         <div className="rr-sticky">
           <RoundMap real={r.real} guess={r.guess} path={r.path} searched={r.searched} focus={picked?.focus ?? null} />
           {st && <>
-            <Timeline segments={st.segments} events={r.timeline} duration={st.duration_ms} selected={sel} onSelect={choose} />
+            <Timeline segments={st.segments} events={events} duration={st.duration_ms} selected={sel} onSelect={choose} />
             {picked?.view && <StreetPhoto view={picked.view} />}
           </>}
         </div>
       </div>
-    </div>
+    </div>}
   </section>;
 }
 
@@ -145,6 +169,7 @@ export default function ReplayReport({ g, title }) {
   useNamespace("replay");
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
+  const [show, setShow] = useState(null); // { n, at }: the round to open at its mistake
 
   const url = `/replay-report/${encodeURIComponent(g.challenge_token)}/${encodeURIComponent(g.game_id)}`;
   // A clue was marked as learned: the next one takes its place, without blanking the report.
@@ -166,8 +191,8 @@ export default function ReplayReport({ g, title }) {
     <p className="muted">{title}</p>
     {err && <p className="err">{err}</p>}
     {!data && !err && <p className="muted">{t("replay.analyzing")}</p>}
-    {data && <Actions list={data.actions} onLearned={refresh} />}
+    {data && <Actions list={data.actions} onLearned={refresh} onShow={(n) => setShow({ n, at: Date.now() })} />}
     {data && <Summary s={data.summary} />}
-    {data?.rounds.map((r) => <Round key={r.round_number} r={r} />)}
+    {data?.rounds.map((r) => <Round key={r.round_number} r={r} show={show?.n === r.round_number ? show : null} />)}
   </>;
 }

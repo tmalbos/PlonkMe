@@ -626,3 +626,115 @@ def narrate(phases: list[dict]) -> list[dict]:
             idents.add(p["place"])
         push(p, _text(p, ctx), p.get("grade") or "", saved_ms(p), _note(p), view)
     return out
+
+
+# ── Marks ───────────────────────────────────────────────────────────────────
+_SEVERITY = ("blunder", "mistake", "miss", "inaccuracy")  # worst first
+_ERRORS = set(_SEVERITY)
+_GOOD_SCORE = 4500  # a guess worth praising for being sent without second-guessing
+_NO_VERIFY_MS = 5000
+_EFFICIENT = {"best", "excellent", "good"}
+
+
+def marked_timeline(
+    timeline: list[dict], phases: list[dict], events: list[dict], real: dict, locate, score: int
+) -> list[dict]:
+    """The events worth showing: every mistake, plus one sentence per thing done well.
+
+    Things done well: first time on the right country and on the right region, a quick pinpoint,
+    fast movement that never retraced a step, and confirming without second-guessing.
+    """
+    bad = [e for e in timeline if e["grade"] in _ERRORS]
+    slow_zoom_texts = {_zoom_speed(p) for p in phases if p["key"] == "zoom_speed"}
+    moves = [e for e in bad if e["kind"] == "move"]
+    zooms = [e for e in bad if e["text"] in slow_zoom_texts]
+    out = [e for e in bad if e not in moves and e not in zooms]
+    spots = [
+        (e["payload"]["lat"], e["payload"]["lng"]) for e in events if e["type"] == "PanoPosition"
+    ]
+    steps = len(spots) - 1
+    repeated = len(spots) - len(set(spots))
+
+    def collapse(group: list[dict], text: str) -> None:
+        worst = min(group, key=lambda e: _SEVERITY.index(e["grade"]))
+        out.append({**group[0], "grade": worst["grade"], "text": text, "count": 1})
+
+    if moves:
+        collapse(
+            moves,
+            f"{repeated} of your {steps} steps went over positions you had already visited"
+            if repeated
+            else f"You moved slowly during your {steps} steps",
+        )
+    if zooms:
+        collapse(zooms, "You zoomed the map slowly")
+
+    def add(p: dict, grade: str, text: str) -> None:
+        item = {
+            "t_ms": p["t"],
+            "kind": p["kind"],
+            "grade": grade,
+            "text": text,
+            "note": "",
+            "count": 1,
+            "saved_ms": 0.0,
+            "focus": p.get("focus"),
+            "view": p.get("view"),
+        }
+        if "lat" in p:
+            item["lat"], item["lng"] = p["lat"], p["lng"]
+        out.append(item)
+
+    country_done = region_done = False
+    for p in phases:
+        in_country = in_region = False
+        how = ""
+        if p["kind"] == "pin":
+            a = locate(p["lat"], p["lng"]) or {}
+            in_country = a.get("country_code") == real["country_code"]
+            in_region = in_country and bool(real["state"]) and a.get("state") == real["state"]
+            how = "Your pin landed in"
+        elif p["key"] == "zoom_in" and p.get("hit") and p.get("level") not in {"world", "wide"}:
+            in_country = bool(p.get("in_real_country"))
+            in_region = in_country and bool(p.get("in_real_region"))
+            how = "You zoomed into"
+        elif p["key"] == "scan_country":
+            in_country = True
+            how = "You started searching in"
+        if in_region and not region_done:
+            what = "country and region" if not country_done else "region"
+            name = f"{real['state']}, {real['country']}" if not country_done else real["state"]
+            add(p, "best", f"{how} the right {what}: {name}")
+            country_done = region_done = True
+        elif in_country and not country_done:
+            add(p, "best", f"{how} the right country: {real['country']}")
+            country_done = True
+
+    quick = next(
+        (p for p in phases if p["kind"] == "pin" and p["grade"] in {"brilliant", "great"}), None
+    )
+    if quick:
+        after = _dur(quick["t"] - events[0]["time"])
+        add(quick, quick["grade"], f"Quick pinpoint: you were on the 5K area after {after}")
+
+    runs = [p for p in phases if p["key"] in {"run", "speed_move"}]
+    if (
+        runs
+        and not repeated
+        and all(p.get("speed_grade") in _EFFICIENT for p in runs)
+    ):
+        add(runs[0], "excellent", f"You moved {steps} steps quickly without retracing any")
+
+    pins = [p for p in phases if p["kind"] == "pin"]
+    guess = next((p for p in phases if p["key"] == "guess"), None)
+    if (
+        pins
+        and guess
+        and not guess.get("timed_out")
+        and not guess.get("ended")
+        and score >= _GOOD_SCORE
+        and guess["t"] - pins[-1]["t"] <= _NO_VERIFY_MS
+    ):
+        add(guess, "excellent", "You confirmed right after your last pin, without second-guessing")
+
+    return sorted(out, key=lambda e: e["t_ms"])

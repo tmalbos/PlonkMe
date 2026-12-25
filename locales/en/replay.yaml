@@ -15,6 +15,7 @@ savedSuffix: could have been saved
 coverage: "Steps and time cover {withReplay} of {total} rounds (the rest have no replay)."
 hideDetails: Hide details
 moreDetails: More details
+showMoment: Show the moment
 noReplay: No replay stored for this round.
 note: "NOTE:"
 mapAria: Map with the actual location, your guess and your path

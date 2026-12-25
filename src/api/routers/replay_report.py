@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from src.analysis.replay_behavior import analyze_round, build_path, km_between, searched_polygons
 from src.analysis.replay_grading import grade_phases, summarize_grades
 from src.analysis.replay_look import add_looks
-from src.analysis.replay_narrative import narrate
+from src.analysis.replay_narrative import marked_timeline, narrate
 from src.analysis.replay_savings import merge_parts, round_savings
 from src.analysis.replay_stages import stage_breakdown, summarize_stages
 from src.analysis.report_actions import build_actions, replay_signals
@@ -113,6 +113,8 @@ def _round_payload(row: dict, locate, countries_in, region_bounds) -> dict:
             "city": row["guess_city"] or "",
         }
     timeline = narrate(phases)
+    if events:
+        timeline = marked_timeline(timeline, phases, events, real, locate, row["score"])
     stages = stage_breakdown(events, real)
     savings = round_savings(events, stages, phases)
     # The stored distance is rounded to 0.1 km; with a guess, use the exact one (the UI shows meters under 1 km).

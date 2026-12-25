@@ -15,6 +15,7 @@ savedSuffix: se podría haber ahorrado
 coverage: "Los pasos y el tiempo cubren {withReplay} de {total} rondas (el resto no tiene repetición)."
 hideDetails: Ocultar detalles
 moreDetails: Más detalles
+showMoment: Ver el momento
 noReplay: No hay repetición guardada para esta ronda.
 note: "NOTA:"
 mapAria: Mapa con la ubicación real, tu conjetura y tu recorrido
