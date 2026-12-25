@@ -79,6 +79,18 @@ export function ClueItem({ c, onLearned }) {
 }
 
 /** The (at most two) things worth working on after this game. Computed by the backend (report_actions.py). */
+/** The line, with the "this" of "saw this" / "seeing this" linking to what was seen in Street View. */
+function Text({ e }) {
+  const m = e.view && e.text.match(/^(.*?(?:saw|seeing) )this(.*)$/);
+  if (!m) return e.text;
+  const { lat, lng, heading, pitch, fov } = e.view;
+  const url = `https://www.google.com/maps/@?${new URLSearchParams({
+    api: 1, map_action: "pano", viewpoint: `${lat},${lng}`, heading, pitch, fov,
+  })}`;
+  const stop = (ev) => ev.stopPropagation();
+  return <>{m[1]}<a href={url} target="_blank" rel="noreferrer" onClick={stop} onKeyDown={stop}>this</a>{m[2]}</>;
+}
+
 function Actions({ list, onLearned, onShow }) {
   const { t } = useI18n();
   if (!list?.length) return null;
@@ -146,7 +158,7 @@ function Round({ r, show }) {
               onKeyDown={(ev) => { if (can && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); choose(i); } }}>
               <span className="rr-t">{clock(e.t_ms)}</span>
               <span className="rr-g"><GradeIcon id={e.grade} size={22} /></span>
-              <span>{e.text}{e.count > 1 && <span className="muted"> ×{e.count}</span>}</span>
+              <span><Text e={e} />{e.count > 1 && <span className="muted"> ×{e.count}</span>}</span>
             </li>;
           })}</ol>
         </> : <p className="muted">{t("replay.noReplay")}</p>}
