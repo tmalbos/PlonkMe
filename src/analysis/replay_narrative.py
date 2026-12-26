@@ -642,6 +642,7 @@ _SLOW_IDLE_SHARE = 0.55  # share of street view time with nothing moving that ma
 _REVISIT_MS = 5_000  # less than this on already seen ground is not a mistake
 _REVISIT_STEP_CAP_MS = 3_000
 _VERIFY_MS = 3_000  # verifying a 5K pin for this long is worth a line
+_LATE_MS = 60_000  # from here on, something found is no longer found "straight away"
 _STILL_MS = 700  # a gap longer than this between inputs counts as standing still
 _SAW_MS = 3_000  # zoomed on something this close to opening the map = what triggered it
 _SAME_STARE_MS = 2_000  # looks this close together are the same stare
@@ -897,15 +898,16 @@ def _search_lines(items: list[dict], phases: list[dict], real: dict, locate) -> 
 
 def _weave(items: list[dict], real: dict) -> list[dict]:
     """Write each line from what had happened before it, so the lines read as one story."""
-    country_known = area_known = slipped = False
+    country_known = area_known = False
     drift = None  # the one line about leaving the right area's surroundings
+    guessed = False  # a guess at the place (search or pin) has been told already
     repeats = []
     for e in sorted(items, key=lambda x: x["t_ms"]):
         if "searched" in e:
             where = e.pop("searched")
             region = e.pop("region", "")
             if where:
-                start = "Then you" if country_known or slipped else "You"
+                start = "Then you" if country_known or guessed else "You"
                 named = f"{region}, {where}" if region else where
                 e["text"] = f"{start} regionguessed {named}."
             elif area_known:
@@ -922,13 +924,13 @@ def _weave(items: list[dict], real: dict) -> list[dict]:
                     repeats.append(e)
                 else:
                     drift = e
-        if area_known and e["text"].startswith("You pinned the wrong region"):
+        guessed = guessed or "regionguessed" in e["text"] or " pin " in e["text"]
+        if area_known and "in the wrong region, " in e["text"]:
             e["text"] = f"Although you ended up pinning {e['text'].rsplit(', ', 1)[1]}"
         country_known = country_known or e.pop("names_country", False)
         area_known = area_known or e.pop("names_area", False)
-        if e.pop("arrives", False) and slipped:
-            e["text"] = e["text"].replace("You went straight to", "You finally found")
-        slipped = slipped or e["grade"] in _ERRORS
+        if e.pop("arrives", False) and guessed:
+            e["text"] = e["text"].replace("You went straight to", "You found")
     lines = sorted((x for x in items if x not in repeats), key=lambda x: x["t_ms"])
     told = [x for x in lines if not x["text"].startswith("You played this one slowly")]
     if told and told[0]["text"].startswith("You moved around inefficiently"):
@@ -1069,7 +1071,9 @@ def marked_timeline(
     quick = next(
         (p for p in phases if p["kind"] == "pin" and p["grade"] in {"brilliant", "great"}), None
     )
-    after = f" after just {_dur(quick['t'] - events[0]['time'])}" if quick else ""
+    took_ms = quick["t"] - events[0]["time"] if quick else 0
+    just = "just " if took_ms < _LATE_MS else ""
+    after = f" after {just}{_dur(took_ms)}" if quick else ""
     if got_5k and last_pin:
         on_it = {**last_pin, "t": on_5k[0]}
         short = "" if last_pin["key"] == "pin_exact" else ", although not exactly on the spot"
@@ -1156,7 +1160,8 @@ def marked_timeline(
         near = next((x for x in placed if x[1] <= _PINPOINT_AREA_KM), None)
         unexact = bool(near) and score < _EXACT_SCORE and end - near[0] >= _PINPOINT_MS
 
-        said = [e["t_ms"] for e in out if e["kind"] == "pin"]  # pins already talked about
+        # The pin lines below say what was wrong themselves: no second line for the same thing.
+        out = [e for e in out if not e["text"].startswith(("You pinned the wrong", "Your pin missed"))]
 
         def at_pin(t: float, spot: list, grade: str, text: str, **flags) -> None:
             phase = min(pins, key=lambda p: abs(p["t"] - t))
@@ -1165,7 +1170,7 @@ def marked_timeline(
             out[-1].pop("lng", None)
 
         told = set()
-        if not is_5k(first_km) and not any(abs(t - first_t) <= 1000 for t in said):
+        if not is_5k(first_km):
             told.add(first_t)
         told |= {best_t} if lost > 0 and not is_5k(best_km) else set()
         told |= {near[0]} if unexact else set()
@@ -1180,8 +1185,18 @@ def marked_timeline(
             if t != first_t and first_t in told and _dist(km) == _dist(first_km):
                 continue  # it would repeat the first pin's line word for word
             phase = min(pins, key=lambda p: abs(p["t"] - t))
+            line = f"{how} {_dist(km)} from the spot."
+            code = (locate(*spot) or {}).get("country_code")
+            wrong = (
+                "country"
+                if code and code != real["country_code"]
+                else "region" if dist_to_score(km) < _REGION_SCORE else ""
+            )
+            if wrong and t == first_t:
+                whose = "your first pin" if more else "your pin"
+                line = f"You placed {whose} in the wrong {wrong}, {_dist(km)} away."
             at_pin(
-                t, spot, phase["earned"], f"{how} {_dist(km)} from the spot.",
+                t, spot, phase["earned"], line,
                 names_area=dist_to_score(km) >= _REGION_SCORE,
                 names_country=(locate(*spot) or {}).get("country_code") == real["country_code"],
             )
@@ -1230,10 +1245,19 @@ def marked_timeline(
 
     out = _weave(out, real)
     for e in out:
-        if e["text"].startswith(("You narrowed", "You went straight", "You finally found")):
+        if e["text"].startswith(("You narrowed", "You went straight", "You found")):
             if seen_at := _seen_before_map(events, e["t_ms"]):
                 e["text"] = "As soon as you saw this, y" + e["text"][1:]
                 e["view"], e["t_ms"] = seen_at
+
+    # "Straight to" and "finally" depend on how far into the round it was.
+    for e in out:
+        late = e["t_ms"] - events[0]["time"] >= _LATE_MS
+        if late:
+            e["text"] = e["text"].replace("you found ", "you finally found ")
+            e["text"] = e["text"].replace("You found ", "You finally found ")
+            e["text"] = e["text"].replace("You went straight to", "You found")
+            e["text"] = e["text"].replace("you went straight to", "you found")
 
     # Sentences about a zoom that came right after a look at the panorama say so.
     seen = {p["t"]: p for p in phases if p["key"] == "zoom_in" and _prefixed(p)}

@@ -79,11 +79,9 @@ export function ClueItem({ c, onLearned }) {
 }
 
 /** The (at most two) things worth working on after this game. Computed by the backend (report_actions.py). */
-/** A perfect score is shown as GeoGuessr's 5K mark instead of "5000 points". */
-const fiveK = (text) => {
-  const [before, after] = text.split("5000 points");
-  return after === undefined ? text : <>{before}<b className="rr-5k" aria-label="5000 points">5K</b>{after}</>;
-};
+const Mark5K = () => <img className="rr-5k" src="/pins/5k.png" alt="5K" />;
+/** Every mention of a perfect score shows GeoGuessr's 5K mark. */
+const fiveK = (text) => text.split(/5000 points|5K/).flatMap((part, i) => (i ? [<Mark5K key={i} />, part] : [part]));
 
 /** The line, with the "this" of "saw this" / "seeing this" linking to what was seen in Street View. */
 function Text({ e }) {
@@ -104,7 +102,7 @@ function Actions({ list, onLearned, onShow }) {
     <h3>{t("replay.whatToWorkOn")}</h3>
     {list.map((a, i) => <div className="rr-act" key={i}>
       <p className="rr-act-text">{a.round != null && <button type="button" className="btn ghost" title={t("replay.showMoment")} onClick={() => onShow(a.round)}>
-        {t("replay.round", { n: a.round })} ↓</button>} {a.text}</p>
+        {t("replay.round", { n: a.round })} ↓</button>} {fiveK(a.text)}</p>
       {a.clues.length > 0 && <ul className="rr-act-clues">{a.clues.map((c) => <ClueItem key={c.id} c={c} onLearned={onLearned} />)}</ul>}
       {a.link && <a className="btn ghost" href={a.link}>{a.link_label}</a>}
     </div>)}
@@ -143,7 +141,7 @@ function Round({ r, show }) {
   return <section className="card rr" ref={box}>
     <div className="rr-head">
       <b>{t("replay.round", { n: r.round_number })}</b>
-      <span className="rr-score" style={{ color: tone(r.score) }}>{t("replay.pts", { n: num(r.score, lang) })}</span>
+      <span className="rr-score" style={{ color: tone(r.score) }}>{r.score >= 5000 ? <Mark5K /> : t("replay.pts", { n: num(r.score, lang) })}</span>
       <span className="muted">{dist(r.distance_km, lang)} · {time(r.time_sec)} · {stepsText(t, r.steps)}</span>
       {st && hasSaved(r) && <span className="rr-save" style={SAVE_STYLE} title={savedTitle(t, r.saved_parts)}>⏱ {savedText(t, r.time_saved_ms, r.steps_saved)} {t("replay.savedSuffix")}</span>}
       {clean && <>
