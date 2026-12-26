@@ -90,3 +90,4 @@
 
 /* "Could have been saved" lines: same help cursor as the stage bars */
 .rr-save { cursor: help; }
+.rr-5k { font-style: italic; font-weight: 900; font-size: 1.15em; color: #ffcc33; text-shadow: 0 1px 0 #a15c00, 0 0 6px rgba(255, 180, 0, .45); }

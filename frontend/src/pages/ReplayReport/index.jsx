@@ -79,10 +79,16 @@ export function ClueItem({ c, onLearned }) {
 }
 
 /** The (at most two) things worth working on after this game. Computed by the backend (report_actions.py). */
+/** A perfect score is shown as GeoGuessr's 5K mark instead of "5000 points". */
+const fiveK = (text) => {
+  const [before, after] = text.split("5000 points");
+  return after === undefined ? text : <>{before}<b className="rr-5k" aria-label="5000 points">5K</b>{after}</>;
+};
+
 /** The line, with the "this" of "saw this" / "seeing this" linking to what was seen in Street View. */
 function Text({ e }) {
   const m = e.view && e.text.match(/^(.*?(?:saw|seeing|stared at) )this(.*)$/);
-  if (!m) return e.text;
+  if (!m) return fiveK(e.text);
   const { lat, lng, heading, pitch, fov } = e.view;
   const url = `https://www.google.com/maps/@?${new URLSearchParams({
     api: 1, map_action: "pano", viewpoint: `${lat},${lng}`, heading, pitch, fov,
