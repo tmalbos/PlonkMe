@@ -106,6 +106,12 @@ clue:
   delete: Delete clue
   markLearned: Mark as learned
   unmarkLearned: Learned (click to unmark)
+  partlyLearned: Partly learned (click to change)
+  partsTitle: Which areas do you know?
+  partsAll: All
+  partsNone: None
+  partsCancel: Cancel
+  partsSave: Save
   note: "NOTE:"
   overlays: Overlays
   loading: Loading…

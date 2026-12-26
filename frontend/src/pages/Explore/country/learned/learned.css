@@ -8,3 +8,9 @@
 .rr-act-clues li > .learned-btn { top: 0; }
 .rr-act-clues li:has(> .learned-btn) .rr-act-info { padding-right: 44px; }
 .rr-act-clues li:has(> .anki-btn):has(> .learned-btn) .rr-act-info { padding-right: 82px; }
+.learned-btn.some { border-color: var(--sea); color: var(--sea-hi); }
+.parts-dialog { width: min(420px, 92vw); padding: 16px; background: var(--raise); color: inherit; border: 1px solid var(--line); border-radius: 8px; }
+.parts-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+.parts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 50vh; overflow: auto; margin: 8px 0; }
+.parts-tools { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.parts-tools .btn { white-space: nowrap; }

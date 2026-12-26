@@ -30,12 +30,15 @@ def replace(data: dict[str, list[str]]) -> None:
         _write(data)
 
 
-def mark(cc: str, clue_id: str, learned: bool, parts: list[str] | None = None) -> None:
+def mark(cc: str, clue_id: str, learned: bool, parts: list[str] | None = None, replace: bool = False) -> None:
     """Mark a whole clue, or only some areas of a map-only one (kept as "id#area")."""
     with _LOCK:
         data = load()
         ids = set(data.get(cc, []))
         keys = [f"{clue_id}#{part}" for part in parts] if parts else [clue_id]
+        if replace:  # these areas are now the only ones known
+            ids -= {i for i in ids if i == clue_id or i.startswith(f"{clue_id}#")}
+            keys = [f"{clue_id}#{part}" for part in parts or []]
         if learned:
             ids.update(keys)
         else:  # unmarking the whole clue forgets its areas too
