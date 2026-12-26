@@ -48,3 +48,6 @@
 .cs .ladder.compact { width: 100%; }
 .cs:hover { border-color: var(--sea-hi); }
 .cs-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+
+.coach-partly { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.coach-partly > .learned-btn { position: static; flex: none; }

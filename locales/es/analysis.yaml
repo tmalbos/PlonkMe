@@ -60,7 +60,9 @@ zone:
 coach:
   open: Qué aprender ahora
   calculating: Calculando… La primera vez puede tardar.
-  goal: "Objetivo: promedio de {goal} (10% más cerca). Promedias {average} en tus últimas {n} rondas."
+  goal: "Objetivo: {goal} (10% más cerca). Tu promedio en las últimas {n} rondas es {average}; unas pocas rondas malas pueden dejarlo muy por debajo de tu ronda típica."
+  only: "Aprende solo: {parts}"
+  partly: Partes que ya aprendiste
   step: "+{gain} puntos → promedio de unos {average}"
   none: Ninguna pista regional restante sumaría puntos aquí.
   short: Las pistas disponibles no alcanzan el objetivo.

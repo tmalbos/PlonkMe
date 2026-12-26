@@ -2,9 +2,11 @@
 
 The model: a learned clue is seen with a chance that depends on its ratings. The player uses the most
 precise stain he sees (its hedge point), and the country's hedge point when he sees none.
+A lesson is one part of a clue: a map-only clue has one per named area, any other clue has just one.
 """
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import shapely
@@ -13,7 +15,7 @@ from src.analysis.scoring import dist_to_score
 from src.geo.hedges import EARTH_KM, WORLD_SCALE_KM, cached_hedge, in_range, unit_vectors
 
 MAX_SAMPLES = 20_000
-MAX_STEPS = 15
+MAX_STEPS = 20
 MIN_GAIN = 1  # points
 CLOSER = 0.9  # the goal: the typical error, 10% smaller
 
@@ -23,9 +25,25 @@ def goal_score(average: float) -> int:
     return dist_to_score(km * CLOSER)
 
 
-def chance(clue: dict) -> float:
-    """How often a learned clue helps inside its area: it is there, you spot it and it is right."""
-    return math.prod((clue.get(key) or 5) / 10 for key in ("frequency", "ease", "reliability"))
+@dataclass
+class Clue:
+    ratings: dict  # the clue's frequency, ease and reliability
+    parts: list  # [(name, stain or None when knowing it does not help)]
+
+    def ease(self, known: int) -> float:
+        """Ease of knowing only `known` parts: one point easier each time there are half as many."""
+        whole = self.ratings.get("ease") or 5
+        return min(10, whole + math.log2(len(self.parts) / max(known, 1)))
+
+    def chance(self, known: int) -> float:
+        """How often a learned part helps inside its area: it is there, you spot it and it is right."""
+        there, right = ((self.ratings.get(key) or 5) / 10 for key in ("frequency", "reliability"))
+        return there * self.ease(known) / 10 * right
+
+    def stains(self, known: set) -> list:
+        """[(stain, chance)] of someone who knows these parts (indexes) of the clue."""
+        rating = self.chance(len(known))
+        return [(self.parts[i][1], rating) for i in known if self.parts[i][1]]
 
 
 def thin(data):
@@ -54,10 +72,11 @@ class Coverage:
         self.weights = self.samples[:, 2] / self.samples[:, 2].sum()
         self.base = _scores(cached_hedge(self.samples, WORLD_SCALE_KM, 2)[0], self.vectors)
 
-    def stains(self, clue_stains, rating: float) -> list:
-        """[(precision, rows, chance, score)] of one clue, from the (name, areas) of hedge_map._stains."""
+    def parts(self, clue_stains) -> list:
+        """[(name, (precision, rows, share, score) or None)] from the (name, areas) of hedge_map._stains."""
         result = []
-        for _, areas in clue_stains:
+        for name, areas in clue_stains:
+            result.append((name, None))
             inside = np.zeros(len(self.samples))
             for geometry, share in areas:
                 shape = in_range(shapely.make_valid(geometry))
@@ -71,33 +90,54 @@ class Coverage:
             score = _scores(point, self.vectors[rows])
             if np.average(score, weights=mass) > np.average(self.base[rows], weights=mass):
                 precision = float(np.average(score, weights=mass))
-                result.append((precision, rows, inside[rows] * rating, score))
+                result[-1] = (name, (precision, rows, inside[rows], score))
         return result
 
     def average(self, stains: list) -> float:
-        """Expected score of someone who knows these stains."""
+        """Expected score of someone who knows these [(stain, chance)]."""
         total = np.zeros(len(self.samples))
         unseen = np.ones(len(self.samples))
-        for _, rows, seen, score in sorted(stains, key=lambda s: -s[0]):
+        for (_, rows, share, score), rating in sorted(stains, key=lambda s: -s[0][0]):
+            seen = share * rating
             total[rows] += unseen[rows] * seen * score
             unseen[rows] *= 1 - seen
         return float(self.weights @ (total + unseen * self.base))
 
 
-def plan(coverage: Coverage, stains: dict, known: set, needed: float) -> list[tuple]:
-    """[(clue id, points it adds)]: the best clue each time, until `needed` points are added."""
-    have = [s for clue_id in known for s in stains.get(clue_id, [])]
-    left = {clue_id: s for clue_id, s in stains.items() if clue_id not in known and s}
-    current = coverage.average(have)
-    steps, gained = [], 0.0
-    while left and gained < needed and len(steps) < MAX_STEPS:
-        results = {clue_id: coverage.average(have + s) for clue_id, s in left.items()}
-        best = max(results, key=results.get)
-        gain = results[best] - current
-        if gain < MIN_GAIN:
+def plan(coverage: Coverage, clues: dict, known: dict, average: float, goal: float) -> list[tuple]:
+    """[(clue id, part index, points it adds)]: the best lesson each time, until the goal is reached.
+
+    The model starts from someone who knows only `known` ({clue id: part indexes}), who scores far less
+    than the user. So its gains are shrunk to the share of the points the user is still missing.
+    """
+    have = {clue_id: set(known.get(clue_id, ())) for clue_id in clues}
+
+    def stains_without(skip):
+        return [s for clue_id, clue in clues.items() if clue_id != skip for s in clue.stains(have[clue_id])]
+
+    current = coverage.average(stains_without(None))
+    scale = (5000 - average) / max(5000 - current, 1)
+    steps, reached = [], average
+    while reached < goal and len(steps) < MAX_STEPS:
+        best = None
+        for clue_id, clue in clues.items():
+            others = None
+            for part, (_, stain) in enumerate(clue.parts):
+                if not stain or part in have[clue_id]:
+                    continue
+                if others is None:
+                    others = stains_without(clue_id)
+                chosen = have[clue_id] | {part}
+                total = coverage.average(others + clue.stains(chosen))
+                gain = total - current
+                # Easy lessons first: two easy ones beat a single hard one
+                worth = gain * clue.ease(len(chosen)) / 10
+                if gain >= MIN_GAIN and (best is None or worth > best[0]):
+                    best = (worth, clue_id, part, gain, total)
+        if best is None:
             break
-        have += left.pop(best)
-        current = results[best]
-        gained += gain
-        steps.append((best, gain))
+        _, clue_id, part, gain, current = best
+        have[clue_id].add(part)
+        reached += gain * scale
+        steps.append((clue_id, part, gain * scale))
     return steps

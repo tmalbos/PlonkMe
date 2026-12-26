@@ -28,25 +28,28 @@ function useLearnedIds(cc) {
   return ids;
 }
 
-/** Marks a clue as learned (or not). `onChange` runs once the change is saved. */
-export default function LearnedButton({ cc: code, clue, onChange }) {
+/** Marks a clue (or only its `parts`) as learned or not. `onChange` runs once the change is saved. */
+export default function LearnedButton({ cc: code, clue, parts, onChange }) {
   const cc = code.toUpperCase();
   const toast = useToast();
   const { t } = useI18n();
   useNamespace("country");
   const ids = useLearnedIds(cc);
   const [busy, setBusy] = useState(false);
-  const on = !!ids?.has(clue.id);
+  const keys = parts ? parts.map((part) => `${clue.id}#${part}`) : [clue.id];
+  const on = !!ids && (ids.has(clue.id) || keys.every((key) => ids.has(key)));
   const label = t(on ? "country.clue.unmarkLearned" : "country.clue.markLearned");
 
   const toggle = async () => {
     setBusy(true);
     try {
-      await api(`/learned/${cc}/${encodeURIComponent(clue.id)}`, { method: "PUT", body: { learned: !on } });
+      await api(`/learned/${cc}/${encodeURIComponent(clue.id)}`, { method: "PUT", body: { learned: !on, parts: on && ids.has(clue.id) ? null : parts } });
       const entry = countries.get(cc);
       if (entry?.ids) {
         entry.ids = new Set(entry.ids);
-        if (on) entry.ids.delete(clue.id); else entry.ids.add(clue.id);
+        if (!on) keys.forEach((key) => entry.ids.add(key));
+        else if (parts && !entry.ids.has(clue.id)) keys.forEach((key) => entry.ids.delete(key));
+        else [...entry.ids].filter((key) => key === clue.id || key.startsWith(`${clue.id}#`)).forEach((key) => entry.ids.delete(key));
         publish(entry);
       }
       onChange?.();

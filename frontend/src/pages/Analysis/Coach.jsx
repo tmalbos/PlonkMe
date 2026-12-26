@@ -3,6 +3,7 @@ import ErrorBox from "../../components/ErrorBox.jsx";
 import { SkeletonRows } from "../../components/Skeleton.jsx";
 import { api, errorText } from "../../lib/api.js";
 import { useI18n, useNamespace } from "../../lib/i18n.jsx";
+import LearnedButton from "../Explore/country/learned/LearnedButton.jsx";
 import { ClueItem } from "../ReplayReport/index.jsx";
 
 /** The clues to learn next in one country, best first. */
@@ -30,9 +31,17 @@ export default function Coach({ code, qs }) {
     <p>{t("analysis.coach.goal", { goal: data.goal, average: data.average, n: data.rounds })}</p>
     {data.steps.length > 0 ? <ul className="rr-act-clues">
       {data.steps.map((s) => <ClueItem key={s.clue.id} onLearned={again}
-        c={{ ...s.clue, note: t("analysis.coach.step", { gain: s.gain, average: s.average }) }} />)}
+        c={{ ...s.clue, note: [t("analysis.coach.step", { gain: s.gain, average: s.average }),
+          s.clue.parts && t("analysis.coach.only", { parts: s.clue.parts.join(", ") })].filter(Boolean).join(" · ") }} />)}
     </ul> : <p className="muted">{t("analysis.coach.none")}</p>}
     {data.steps.length > 0 && !data.reached && <p className="muted">{t("analysis.coach.short")}</p>}
     {data.steps.length > 0 && <p className="muted">{t("analysis.coach.estimate")}</p>}
+    {data.partly.length > 0 && <>
+      <p className="muted conf-title">{t("analysis.coach.partly")}</p>
+      {data.partly.map((p) => <div className="coach-partly" key={p.id}>
+        <span>{p.title}: {p.parts.join(", ")}</span>
+        <LearnedButton cc={code} clue={p} parts={p.parts} onChange={again} />
+      </div>)}
+    </>}
   </div>;
 }

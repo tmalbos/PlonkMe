@@ -9,6 +9,7 @@ from src.analysis.scoring import dist_to_score
 from src.api.deps import get_ctx
 from src.api.routers.analysis import _parse_time_limit
 from src.api.routers.hedge_map import _data, _regional, _run, _stains
+from src.explore.country_clues.clue_imports.clue_titles import classify_full
 from src.explore.country_clues import learned
 from src.explore.country_clues.clues import ClueSource, _cc
 from src.geo.coverage import SNAPSHOT_FILE
@@ -19,17 +20,44 @@ ROUNDS = 100
 router = APIRouter()
 
 
-def _plan(code: str, average: float, local) -> dict:
+def _known(clue_id: str, parts: list, marks: set) -> set:
+    """Indexes of the parts marked as learned, on their own or with the whole clue."""
+    return {i for i, (name, _) in enumerate(parts) if clue_id in marks or f"{clue_id}#{name}" in marks}
+
+
+def _plan(code: str, country: str, average: float, local) -> dict:
     coverage = coach.Coverage(_data(code))
     source = ClueSource(local)
-    clues = {c["id"]: c for c in _regional(code)}
-    stains = {i: coverage.stains(_stains(source, code, c, None), coach.chance(c)) for i, c in clues.items()}
+    raw = {c["id"]: c for c in _regional(code)}
+    clues = {i: coach.Clue(c, coverage.parts(_stains(source, code, c, None))) for i, c in raw.items()}
+    marks = set(learned.load().get(code, []))
+    known = {i: _known(i, clue.parts, marks) for i, clue in clues.items()}
     goal = coach.goal_score(average)
+
+    lessons, gains = {}, {}  # by clue, in the order each one is first needed
+    for clue_id, part, gain in coach.plan(coverage, clues, known, average, goal):
+        lessons.setdefault(clue_id, []).append(part)
+        gains[clue_id] = gains.get(clue_id, 0) + gain
+
     steps, reached = [], average
-    for clue_id, gain in coach.plan(coverage, stains, set(learned.load().get(code, [])), goal - average):
-        reached += gain
-        steps.append({"clue": _clue_out(code, clues[clue_id]), "gain": round(gain), "average": round(reached)})
-    return {"goal": goal, "reached": reached >= goal, "steps": steps}
+    for clue_id, parts in lessons.items():
+        reached += gains[clue_id]
+        out = _clue_out(code, raw[clue_id])
+        # Only some areas of a map-only clue: name them, so only those get learned
+        if len(parts) < len(clues[clue_id].parts):
+            out["parts"] = [clues[clue_id].parts[i][0] for i in parts]
+        steps.append({"clue": out, "gain": round(gains[clue_id]), "average": round(reached)})
+
+    partly = [
+        {
+            "id": i,
+            "title": classify_full(c.get("info") or "", (c.get("tags") or [""])[-1], country)[1],
+            "parts": [clues[i].parts[k][0] for k in sorted(known[i])],
+        }
+        for i, c in raw.items()
+        if known[i] and i not in marks
+    ]
+    return {"goal": goal, "reached": reached >= goal - 0.5, "steps": steps, "partly": partly}
 
 
 @router.get("/analysis/coach/{code}")
@@ -54,5 +82,5 @@ async def country_coach(
     if not SNAPSHOT_FILE.is_file():
         raise LocalizedHTTPException(409, "coverage_missing")
     average = sum(scores) / len(scores)
-    result = await _run(_plan, code, average, ctx.local_geo)
+    result = await _run(_plan, code, row["name"], average, ctx.local_geo)
     return result | {"average": round(average), "rounds": len(scores)}

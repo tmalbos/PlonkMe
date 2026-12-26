@@ -11,6 +11,7 @@ router = APIRouter()
 
 class LearnedBody(BaseModel):
     learned: bool
+    parts: list[str] | None = None
 
 
 @router.get("/learned/{cc}")
@@ -20,5 +21,5 @@ def learned_list(cc: str):
 
 @router.put("/learned/{cc}/{clue_id}")
 def learned_mark(cc: str, clue_id: str, body: LearnedBody):
-    learned.mark(_cc(cc), clue_id, body.learned)
+    learned.mark(_cc(cc), clue_id, body.learned, body.parts)
     return {"ok": True}
