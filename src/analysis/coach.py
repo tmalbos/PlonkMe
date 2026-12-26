@@ -5,8 +5,8 @@ the stain). Seeing one, the player guesses its hedge point; seeing several, the 
 they overlap; seeing none, the country's. A lesson is one part of a clue: a map-only clue has one per
 named area, any other clue has just one.
 
-The goal has to show up soon, not only in the long run, so a lesson counts towards it as much as it is
-likely to be seen in the next few rounds. Rare ones count for less, and so more lessons are needed.
+Lessons come in order of how often they show up and how easy they are, not of what they add: each one
+that adds something is taken until the goal is reached.
 """
 
 import math
@@ -20,12 +20,10 @@ from src.analysis.scoring import dist_to_score
 from src.geo.hedges import EARTH_KM, WORLD_SCALE_KM, cached_hedge, in_range, unit_vectors
 
 MAX_SAMPLES = 20_000
-MAX_STEPS = 40
-MIN_GAIN = 1  # points
-SOON_ROUNDS = 5  # rounds of the country in which the goal should show up
-TRIED_PARTS = 5  # of each clue, per step: the most promising ones
+MAX_STEPS = 60
+MIN_GAIN = 1  # points a lesson has to add
 PAIR_GAIN = 50  # points an overlap needs over its best clue to be worth its own hedge point
-CLOSER = 0.9  # the goal: the typical error, 10% smaller
+CLOSER = 0.8  # the goal: the typical error, 20% smaller
 
 
 def goal_score(average: float) -> int:
@@ -115,16 +113,6 @@ class Coverage:
                 result[-1] = (name, Stain(precision, rows, inside[rows], score, point, geometry))
         return result
 
-    def average(self, stains: list) -> float:
-        """Expected score of someone who knows these [(stain, chance)]."""
-        total = np.zeros(len(self.samples))
-        unseen = np.ones(len(self.samples))
-        for stain, chance in sorted(stains, key=lambda s: -s[0].precision):
-            rows, seen = stain.rows, stain.share * chance
-            total[rows] += unseen[rows] * seen * stain.score
-            unseen[rows] *= 1 - seen
-        return float(self.weights @ (total + unseen * self.base))
-
     def pair(self, a: Stain, b: Stain) -> tuple:
         """(rows, score, hedge point or None) of seeing both; `a` is the more precise one."""
         if (a, b) not in self._pairs:
@@ -141,7 +129,7 @@ class Coverage:
         return self._pairs[a, b]
 
     def exact(self, stains: list) -> float:
-        """Like `average`, but two clues seen together use the hedge point of their overlap."""
+        """Expected score of someone who knows these [(stain, chance)]; two seen together use their overlap's point."""
         stains = sorted(stains, key=lambda s: -s[0].precision)
         total = np.zeros(len(self.samples))
         unseen = np.ones(len(self.samples))
@@ -160,57 +148,40 @@ class Coverage:
         return float(self.weights @ (total + unseen * self.base))
 
 
-def _promising(coverage: Coverage, clue: Clue, have: set) -> list[tuple]:
-    """[(part index, how often it comes up)] of the new parts of a clue worth trying."""
-    frequency = clue.frequency()
-    left = [
-        (i, coverage.rate(stain, frequency), stain.precision)
-        for i, (_, stain) in enumerate(clue.parts)
-        if stain and i not in have
-    ]
-    left.sort(key=lambda p: -p[1] * p[2])
-    return [(i, rate) for i, rate, _ in left[:TRIED_PARTS]]
-
-
-def _soon(rate: float) -> float:
-    """Chance of seeing it at least once in the next rounds."""
-    return 1 - (1 - min(rate, 1)) ** SOON_ROUNDS
-
-
 def plan(coverage: Coverage, clues: dict, known: dict, average: float, goal: float) -> list[tuple]:
-    """[(clue id, part index, points it adds soon, rate)]: the best lesson each time, until the goal is reached.
+    """[(clue id, part index, points it adds, rate)]: the next lessons, until the goal is reached.
 
     The model starts from someone who knows only `known` ({clue id: part indexes}), who scores far less
     than the user. So its gains are shrunk to the share of the points the user is still missing.
-    Lessons are picked ignoring overlaps (much faster), and then counted with them.
     """
     have = {clue_id: set(known.get(clue_id, ())) for clue_id in clues}
+    left = {
+        (clue_id, part): coverage.rate(stain, clue.frequency())  # area x frequency
+        for clue_id, clue in clues.items()
+        for part, (_, stain) in enumerate(clue.parts)
+        if stain and part not in have[clue_id]
+    }
 
-    def stains_without(skip=None):
-        return [s for clue_id, clue in clues.items() if clue_id != skip for s in clue.stains(have[clue_id])]
+    def stains():
+        return [s for clue_id, clue in clues.items() for s in clue.stains(have[clue_id])]
 
-    current = coverage.exact(stains_without())
+    def priority(lesson):
+        clue_id, _ = lesson
+        return left[lesson] * clues[clue_id].ease(len(have[clue_id]) + 1)
+
+    current = coverage.exact(stains())
     scale = (5000 - average) / max(5000 - current, 1)
     steps, reached = [], average
-    while reached < goal and len(steps) < MAX_STEPS:
-        best, single = None, coverage.average(stains_without())
-        for clue_id, clue in clues.items():
-            others = None
-            for part, rate in _promising(coverage, clue, have[clue_id]):
-                if others is None:
-                    others = stains_without(clue_id)
-                chosen = have[clue_id] | {part}
-                gain = coverage.average(others + clue.stains(chosen)) - single
-                # What shows up soon, easy lessons first: two easy ones beat a single hard one
-                worth = gain * _soon(rate) * clue.ease(len(chosen)) / 10
-                if gain >= MIN_GAIN and (best is None or worth > best[0]):
-                    best = (worth, clue_id, part, rate)
-        if best is None:
-            break
-        _, clue_id, part, rate = best
+    while left and reached < goal and len(steps) < MAX_STEPS:
+        clue_id, part = lesson = max(left, key=priority)
+        rate = left.pop(lesson)
         have[clue_id].add(part)
-        total = coverage.exact(stains_without())
-        gain, current = (total - current) * scale * _soon(rate), total
+        total = coverage.exact(stains())
+        gain = (total - current) * scale
+        if gain < MIN_GAIN:
+            have[clue_id].remove(part)
+            continue
+        current = total
         reached += gain
         steps.append((clue_id, part, gain, rate))
     return steps

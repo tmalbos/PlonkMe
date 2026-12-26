@@ -60,13 +60,13 @@ zone:
 coach:
   open: What to learn next
   calculating: Calculating… The first time can take a while.
-  goal: "Goal: {goal} (10% closer). Your average over your last {n} rounds is {average}; a few bad rounds can pull it well below your typical one."
+  goal: "Goal: {goal} (20% closer). Your average over your last {n} rounds is {average}; a few bad rounds can pull it well below your typical one."
   only: "Learn only: {parts}"
   partly: Parts you already learned
   step: "+{gain} points → about {average} average"
   none: No clue left would add points here.
   short: The available clues don't reach the goal.
-  estimate: These are estimates of what you should notice within your next 5 rounds here. In the long run it should be more.
+  estimate: These are estimates of your average on new rounds here once you know these clues. The easiest and most common come first.
   every: "comes up about 1 in {n} rounds"
   mapTitle: Where to guess
   otherwise: If you see none of these

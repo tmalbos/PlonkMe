@@ -60,13 +60,13 @@ zone:
 coach:
   open: Qué aprender ahora
   calculating: Calculando… La primera vez puede tardar.
-  goal: "Objetivo: {goal} (10% más cerca). Tu promedio en las últimas {n} rondas es {average}; unas pocas rondas malas pueden dejarlo muy por debajo de tu ronda típica."
+  goal: "Objetivo: {goal} (20% más cerca). Tu promedio en las últimas {n} rondas es {average}; unas pocas rondas malas pueden dejarlo muy por debajo de tu ronda típica."
   only: "Aprende solo: {parts}"
   partly: Partes que ya aprendiste
   step: "+{gain} puntos → promedio de unos {average}"
   none: Ninguna pista restante sumaría puntos aquí.
   short: Las pistas disponibles no alcanzan el objetivo.
-  estimate: Son estimaciones de lo que deberías notar en tus próximas 5 rondas aquí. A largo plazo debería ser más.
+  estimate: Son estimaciones de tu promedio en rondas nuevas aquí cuando sepas estas pistas. Primero van las más fáciles y comunes.
   every: "aparece aprox. 1 de cada {n} rondas"
   mapTitle: Dónde marcar
   otherwise: Si no ves ninguna
