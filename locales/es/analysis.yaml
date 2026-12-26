@@ -64,9 +64,9 @@ coach:
   only: "Aprende solo: {parts}"
   partly: Partes que ya aprendiste
   step: "+{gain} puntos → promedio de unos {average}"
-  none: Ninguna pista que aparezca lo bastante seguido sumaría puntos aquí.
+  none: Ninguna pista restante sumaría puntos aquí.
   short: Las pistas disponibles no alcanzan el objetivo.
-  estimate: Son estimaciones, según cuánto aparece cada pista.
+  estimate: Son estimaciones de lo que deberías notar en tus próximas 5 rondas aquí. A largo plazo debería ser más.
   every: "aparece aprox. 1 de cada {n} rondas"
   mapTitle: Dónde marcar
   otherwise: Si no ves ninguna

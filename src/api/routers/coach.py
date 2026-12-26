@@ -37,8 +37,8 @@ def _plan(code: str, country: str, average: float, local, default_label: str) ->
 
     titles = {i: classify_full(c.get("info") or "", (c.get("tags") or [""])[-1], country)[1] for i, c in raw.items()}
     lessons, gains, rates = {}, {}, {}  # by clue, in the order each one is first needed
-    for clue_id, parts, gain, rate in coach.plan(coverage, clues, known, average, goal):
-        lessons.setdefault(clue_id, []).extend(parts)
+    for clue_id, part, gain, rate in coach.plan(coverage, clues, known, average, goal):
+        lessons.setdefault(clue_id, []).append(part)
         gains[clue_id] = gains.get(clue_id, 0) + gain
         rates[clue_id] = rates.get(clue_id, 0) + rate
 

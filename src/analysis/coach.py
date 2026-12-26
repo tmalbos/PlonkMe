@@ -2,8 +2,11 @@
 
 The model: inside its area, a learned clue is seen as often as its frequency says (times the shade of
 the stain). Seeing one, the player guesses its hedge point; seeing several, the hedge point of where
-they overlap; seeing none, the country's. A lesson is one part of a clue (a map-only clue has one per
-named area), or a few of them when one alone comes up too rarely.
+they overlap; seeing none, the country's. A lesson is one part of a clue: a map-only clue has one per
+named area, any other clue has just one.
+
+The goal has to show up soon, not only in the long run, so a lesson counts towards it as much as it is
+likely to be seen in the next few rounds. Rare ones count for less, and so more lessons are needed.
 """
 
 import math
@@ -17,9 +20,10 @@ from src.analysis.scoring import dist_to_score
 from src.geo.hedges import EARTH_KM, WORLD_SCALE_KM, cached_hedge, in_range, unit_vectors
 
 MAX_SAMPLES = 20_000
-MAX_STEPS = 20
+MAX_STEPS = 40
 MIN_GAIN = 1  # points
-MIN_RATE = 0.2  # a lesson must come up at least once every 10 rounds of the country
+SOON_ROUNDS = 5  # rounds of the country in which the goal should show up
+TRIED_PARTS = 5  # of each clue, per step: the most promising ones
 PAIR_GAIN = 50  # points an overlap needs over its best clue to be worth its own hedge point
 CLOSER = 0.9  # the goal: the typical error, 10% smaller
 
@@ -156,25 +160,25 @@ class Coverage:
         return float(self.weights @ (total + unseen * self.base))
 
 
-def _lesson(coverage: Coverage, clue: Clue, have: set) -> tuple[list, float]:
-    """The fewest new parts of a clue that come up often enough, and how often; ([], 0) when none do."""
+def _promising(coverage: Coverage, clue: Clue, have: set) -> list[tuple]:
+    """[(part index, how often it comes up)] of the new parts of a clue worth trying."""
     frequency = clue.frequency()
     left = [
-        (coverage.rate(stain, frequency), stain.precision, i)
+        (i, coverage.rate(stain, frequency), stain.precision)
         for i, (_, stain) in enumerate(clue.parts)
         if stain and i not in have
     ]
-    parts, rate = [], 0.0
-    for part_rate, _, i in sorted(left, key=lambda p: -p[0] * p[1]):
-        parts.append(i)
-        rate += part_rate
-        if rate >= MIN_RATE:
-            return parts, rate
-    return [], 0.0
+    left.sort(key=lambda p: -p[1] * p[2])
+    return [(i, rate) for i, rate, _ in left[:TRIED_PARTS]]
+
+
+def _soon(rate: float) -> float:
+    """Chance of seeing it at least once in the next rounds."""
+    return 1 - (1 - min(rate, 1)) ** SOON_ROUNDS
 
 
 def plan(coverage: Coverage, clues: dict, known: dict, average: float, goal: float) -> list[tuple]:
-    """[(clue id, part indexes, points they add, rate)]: the best lesson each time, until the goal is reached.
+    """[(clue id, part index, points it adds soon, rate)]: the best lesson each time, until the goal is reached.
 
     The model starts from someone who knows only `known` ({clue id: part indexes}), who scores far less
     than the user. So its gains are shrunk to the share of the points the user is still missing.
@@ -191,23 +195,24 @@ def plan(coverage: Coverage, clues: dict, known: dict, average: float, goal: flo
     while reached < goal and len(steps) < MAX_STEPS:
         best, single = None, coverage.average(stains_without())
         for clue_id, clue in clues.items():
-            parts, rate = _lesson(coverage, clue, have[clue_id])
-            if not parts:
-                continue
-            chosen = have[clue_id] | set(parts)
-            gain = coverage.average(stains_without(clue_id) + clue.stains(chosen)) - single
-            # Easy lessons first: two easy ones beat a single hard one
-            worth = gain * clue.ease(len(chosen)) / 10
-            if gain >= MIN_GAIN and (best is None or worth > best[0]):
-                best = (worth, clue_id, parts, rate)
+            others = None
+            for part, rate in _promising(coverage, clue, have[clue_id]):
+                if others is None:
+                    others = stains_without(clue_id)
+                chosen = have[clue_id] | {part}
+                gain = coverage.average(others + clue.stains(chosen)) - single
+                # What shows up soon, easy lessons first: two easy ones beat a single hard one
+                worth = gain * _soon(rate) * clue.ease(len(chosen)) / 10
+                if gain >= MIN_GAIN and (best is None or worth > best[0]):
+                    best = (worth, clue_id, part, rate)
         if best is None:
             break
-        _, clue_id, parts, rate = best
-        have[clue_id].update(parts)
+        _, clue_id, part, rate = best
+        have[clue_id].add(part)
         total = coverage.exact(stains_without())
-        gain, current = (total - current) * scale, total
+        gain, current = (total - current) * scale * _soon(rate), total
         reached += gain
-        steps.append((clue_id, parts, gain, rate))
+        steps.append((clue_id, part, gain, rate))
     return steps
 
 
