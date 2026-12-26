@@ -59,3 +59,13 @@
 .coach-hedges button[aria-pressed="true"] { border-color: var(--sea-hi); }
 .coach-hedges a { flex: none; font-size: 12px; }
 .coach-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+
+.diag { max-width: 760px; margin: 8px 0 16px; }
+.diag h4 { margin: 18px 0 6px; font-size: 14px; }
+.diag-row { display: grid; grid-template-columns: minmax(110px, 170px) minmax(60px, 1fr) 40px minmax(150px, 230px); align-items: center; gap: 12px; padding: 4px 0; }
+.diag-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diag-row b { text-align: right; font-variant-numeric: tabular-nums; }
+.diag-bar { height: 8px; background: var(--raise); border-radius: 4px; overflow: hidden; }
+.diag-bar i { display: block; height: 100%; background: var(--coral); }
+.diag-row.good .diag-bar i { background: var(--ok); }
+@media (max-width: 720px) { .diag-row { grid-template-columns: 1fr 40px; } .diag-row .diag-bar, .diag-row .muted { grid-column: 1 / -1; } }

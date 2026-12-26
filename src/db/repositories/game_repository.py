@@ -78,6 +78,10 @@ class GameRepository:
 
                     real_c.continent     AS real_continent,
                     real_c.name          AS real_country,
+                    r.real_latitude,
+                    r.real_longitude,
+                    r.guess_latitude,
+                    r.guess_longitude,
                     r.real_state,
                     r.real_subregion,
                     r.real_city,
@@ -120,6 +124,10 @@ class GameRepository:
                 "game_id": row["game_id"],
                 "round_number": row["round_number"],
                 "score": row["score"],
+                "real_point": (row["real_longitude"], row["real_latitude"]),
+                "guess_point": (
+                    None if row["guess_latitude"] is None else (row["guess_longitude"], row["guess_latitude"])
+                ),
                 "distance_km": (
                     float(row["distance_km"]) if row["distance_km"] is not None else None
                 ),

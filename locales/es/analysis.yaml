@@ -72,6 +72,27 @@ coach:
   otherwise: Si no ves ninguna
   known: ya la sabes
 
+diag:
+  open: "¿Dónde pierdo puntos?"
+  intro: "Tus últimas {n} rondas aquí, con promedio {average}. Los porcentajes son sobre todos los puntos que perdiste."
+  detail: "promedio {average} en {n} rondas"
+  abroad: "Marcaste otro país ({share} de los puntos perdidos)"
+  areas: "Urbano y rural"
+  urban: "Urbano"
+  rural: "Rural"
+  regions: "País correcto, regiones más caras"
+  learned: "Pistas que ya sabes"
+  applied: "Aplicaban en {n} rondas. Promediaste {average}; marcando su punto sugerido serían {suggested}."
+  outside: "Marcaste fuera"
+  outsideWhy: "no apareció, no la viste o no la reconociste"
+  loose: "Marcaste impreciso"
+  looseWhy: "zona correcta, lejos del mejor punto"
+  good: "Bien usada"
+  goodWhy: "cerca del mejor punto o mejor"
+  never: "Ninguna cubría estas rondas."
+  no_marks: "Marca las pistas que sabes para ver qué tan bien las usas."
+  no_coverage: "Descarga la cobertura de Street View en Ajustes para ver esto."
+
 trend:
   improving: Mejorando
   slipping: Empeorando

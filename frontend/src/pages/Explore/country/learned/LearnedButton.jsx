@@ -39,7 +39,7 @@ export default function LearnedButton({ cc: code, clue, parts, onChange }) {
   const [busy, setBusy] = useState(false);
   const keys = parts ? parts.map((part) => `${clue.id}#${part}`) : [clue.id];
   const on = !!ids && (ids.has(clue.id) || keys.every((key) => ids.has(key)));
-  const [choices, setChoices] = useState(null); // the areas of a map-only clue, while its menu is open
+  const [choices, setChoices] = useState(null); // the areas of a map-only clue per depth, while its menu is open
   const button = useRef(null);
   const changed = useRef(false);
   const prefix = `${clue.id}#`;
@@ -84,15 +84,17 @@ export default function LearnedButton({ cc: code, clue, parts, onChange }) {
     setBusy(true);
     try {
       const list = await api(`${url}/parts`);
-      if (list.length > 1) setChoices(list);
+      if (list.length > 1 || list[0]?.parts.length > 1) setChoices(list);
       else await toggle();
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
-  const pick = async (chosen) => {
-    const saved = chosen.length === choices.length
+  const every = () => choices.flatMap((l) => l.parts.map((p) => p.name));
+  const pick = async (marked) => {
+    // All the finest areas known = the whole clue.
+    const saved = choices[choices.length - 1].parts.every((p) => marked.has(p.name))
       ? await save({ learned: true }, ofClue, [clue.id])
-      : await save({ learned: true, parts: chosen, replace: true }, ofClue, chosen.map((part) => prefix + part));
+      : await save({ learned: true, parts: [...marked], replace: true }, ofClue, [...marked].map((part) => prefix + part));
     changed.current ||= saved;
   };
 
@@ -102,7 +104,7 @@ export default function LearnedButton({ cc: code, clue, parts, onChange }) {
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
     </button>
-    {choices && <PartsMenu anchor={button.current} parts={choices} onChange={pick} onClose={close}
-      chosen={new Set(ids.has(clue.id) ? choices : choices.filter((part) => ids.has(prefix + part)))} />}
+    {choices && <PartsMenu anchor={button.current} levels={choices} onChange={pick} onClose={close}
+      marked={new Set(ids.has(clue.id) ? every() : every().filter((part) => ids.has(prefix + part)))} />}
   </>;
 }

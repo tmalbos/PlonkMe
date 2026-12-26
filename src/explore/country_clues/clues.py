@@ -304,15 +304,27 @@ class ClueSource:
         self._local = local_geo
         self._skip = skip or {}  # country code -> clue ids to leave out
 
-    def known_here(self, cc: str, clue: dict, point) -> bool:
-        """Whether the area of a map-only clue that holds `point` is marked as learned."""
+    def part_levels(self, cc: str, clue: dict) -> list[tuple]:
+        """[(depth, [(area name, geometry)])] of a map-only clue, coarsest first (depth None = no depths)."""
+        if clue.get("image"):
+            return []
+        levels = self.levels(cc, clue) or [(None, self.named(cc, clue))]
+        return [(depth, areas) for depth, areas in levels if areas]
+
+    def known_depth(self, cc: str, clue: dict, point) -> int:
+        """The deepest level at which the area of a map-only clue holding `point` is learned (0 = none)."""
         prefix = f"{clue.get('id')}#"
         known = {k.removeprefix(prefix) for k in self._skip.get(cc.strip().upper(), []) if k.startswith(prefix)}
-        if not known or clue.get("image"):
-            return False
-        levels = {int(d): file for d, file in (clue.get("levels") or {}).items()}
-        areas = self.named(cc, clue, levels[min(levels)] if levels else None)
-        return any(name in known and geometry.intersects(point) for name, geometry in areas)
+        if not known:
+            return 0
+        return max(
+            (
+                depth or 1
+                for depth, areas in self.part_levels(cc, clue)
+                if any(name in known and geometry.intersects(point) for name, geometry in areas)
+            ),
+            default=0,
+        )
 
     def clues(self, cc: str) -> list[dict]:
         cc = (cc or "").strip().upper()

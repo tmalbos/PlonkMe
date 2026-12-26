@@ -108,6 +108,8 @@ clue:
   unmarkLearned: Aprendida (clic para desmarcar)
   partlyLearned: Aprendida en parte (clic para cambiar)
   partsTitle: Categorías que sabes
+  partsDigit: "{n} dígito"
+  partsDigits: "{n} dígitos"
   partsCount: "Sabes {n} de {total}"
   partsAll: Todas
   partsNone: Ninguna

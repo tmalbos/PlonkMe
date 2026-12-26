@@ -4,6 +4,7 @@ import { num, tone } from "../../lib/format.js";
 import { useI18n } from "../../lib/i18n.jsx";
 import { kmToScore } from "../../lib/tiers.js";
 import Coach from "./Coach.jsx";
+import Diagnosis from "./Diagnosis.jsx";
 import { ConfusionRow, TierChip, TrendBadge } from "./parts.jsx";
 import TierLadder from "./TierLadder.jsx";
 
@@ -27,6 +28,7 @@ function Spark({ data }) {
 export default function Zone({ z, tiers, open, onToggle, qs }) {
   const { t, lang } = useI18n();
   const [coach, setCoach] = useState(false);
+  const [diag, setDiag] = useState(false);
   const title = z.name === "_global_" ? t("analysis.global") : z.name;
   return <div className={`card zone ${open ? "open" : ""}`}>
     <button type="button" className="zone-head" aria-expanded={open} onClick={onToggle}>
@@ -58,6 +60,8 @@ export default function Zone({ z, tiers, open, onToggle, qs }) {
         <span className="muted conf-title">{t("analysis.zone.mixupsBy", { level: t(`analysis.levels.${z.child_level}`) })}</span>
         {z.child_confusions.map((c, i) => <ConfusionRow key={i} c={c} />)}</div>}
       {z.code && <a className="zone-link" href={`#/explore/${z.code}`}><BookIcon />{t("analysis.zone.clues", { zone: title })}</a>}
+      {z.code && <button type="button" className="btn ghost" aria-expanded={diag} onClick={() => setDiag((d) => !d)}>{t("analysis.diag.open")}</button>}
+      {z.code && diag && <Diagnosis code={z.code} qs={qs} />}
       {z.code && <button type="button" className="btn ghost" aria-expanded={coach} onClick={() => setCoach((c) => !c)}>{t("analysis.coach.open")}</button>}
       {z.code && coach && <Coach code={z.code} qs={qs} />}
     </div>}

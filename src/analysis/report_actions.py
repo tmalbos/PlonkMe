@@ -153,7 +153,10 @@ def _area_notes(src, cc: str, ranked: list[dict], real_pt, guess_pt) -> dict[str
         except Exception:
             logger.exception("Could not name the areas of clue %s/%s", cc, c.get("id"))
             continue
+        known = src.known_depth(cc, c, real_pt)
         for depth, named in levels:
+            if known and (depth or 1) <= known:
+                continue
             real_name = next((n for n, g in named if g.intersects(real_pt)), None)
             if not real_name:
                 continue
@@ -262,9 +265,14 @@ def regional_clues(src, cc: str, area_type: str, real_pt, guess_pt) -> list[dict
     """Regional clues that tell the real region from the guessed one (fallback: the reverse)."""
     good, fallback = [], []
     for c in src.clues(cc):
-        if c.get("scope") != "reg" or not _loc_ok(c, area_type) or src.known_here(cc, c, real_pt):
+        if c.get("scope") != "reg" or not _loc_ok(c, area_type):
             continue
+        known = src.known_depth(cc, c, real_pt)
         levels = src.depth_pieces(cc, c)
+        if known:  # only what goes deeper than what is already learned there
+            levels = [level for level in levels if level[0] > known]
+            if not levels:
+                continue
         if levels:
             hit = _prefix_hit(levels, c, real_pt, guess_pt)
             if hit:
@@ -294,9 +302,14 @@ def regional_clues_within(src, cc: str, area_type: str, real_pt, max_area: float
     """Regional clues holding the real point whose polygon is no bigger than `max_area` (km²)."""
     pool = []
     for c in src.clues(cc):
-        if c.get("scope") != "reg" or not _loc_ok(c, area_type) or src.known_here(cc, c, real_pt):
+        if c.get("scope") != "reg" or not _loc_ok(c, area_type):
             continue
+        known = src.known_depth(cc, c, real_pt)
         levels = src.depth_pieces(cc, c)
+        if known:
+            levels = [level for level in levels if level[0] > known]
+            if not levels:
+                continue
         if levels:
             pool.extend(_prefix_within(levels, c, real_pt, max_area))
             continue

@@ -36,11 +36,15 @@ def goal_score(average: float) -> int:
 class Clue:
     ratings: dict  # the clue's frequency, ease and reliability
     parts: list  # [(name, Stain or None when knowing it does not help)]
+    size: int = 0  # how many of them can be taught: any beyond are finer areas already known
+
+    def __post_init__(self) -> None:
+        self.size = self.size or len(self.parts)
 
     def ease(self, known: int) -> float:
         """Ease of knowing only `known` parts: one point easier each time there are half as many."""
         whole = self.ratings.get("ease") or 5
-        return min(10, whole + math.log2(len(self.parts) / max(known, 1)))
+        return min(10, whole + math.log2(self.size / max(known, 1)))
 
     def frequency(self) -> float:
         return (self.ratings.get("frequency") or 5) / 10

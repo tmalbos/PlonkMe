@@ -4,9 +4,9 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from src.api.deps import get_ctx
-from src.api.routers.hedge_map import _stains
 from src.explore.country_clues import learned
 from src.explore.country_clues.clues import ClueSource, _cc, _load
+from src.explore.country_clues.prefix_groups import outline
 
 router = APIRouter()
 
@@ -30,10 +30,10 @@ def learned_mark(cc: str, clue_id: str, body: LearnedBody):
 
 @router.get("/learned/{cc}/{clue_id}/parts")
 def learned_parts(cc: str, clue_id: str, request: Request):
-    """The areas of a map-only clue that can be learned one by one ([] for any other clue)."""
+    """The areas of a map-only clue that can be learned one by one, per depth ([] for any other clue)."""
     code = _cc(cc)
     clue = next((c for c in _load(code) if str(c.get("id")) == clue_id), None)
     if not clue or clue.get("image"):
         return []
-    stains = _stains(ClueSource(get_ctx(request).local_geo), code, clue, None)
-    return [name for name, _ in stains if name]
+    levels = ClueSource(get_ctx(request).local_geo).part_levels(code, clue)
+    return outline([(depth, [name for name, _ in areas if name]) for depth, areas in levels])

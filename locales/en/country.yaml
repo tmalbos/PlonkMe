@@ -108,6 +108,8 @@ clue:
   unmarkLearned: Learned (click to unmark)
   partlyLearned: Partly learned (click to change)
   partsTitle: Areas you know
+  partsDigit: "{n} digit"
+  partsDigits: "{n} digits"
   partsCount: "{n} of {total} known"
   partsAll: All
   partsNone: None

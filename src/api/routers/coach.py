@@ -1,8 +1,9 @@
 """coach.py — What to learn next to improve in one country."""
 
+import numpy as np
 from fastapi import APIRouter, Request
 
-from src.analysis import coach
+from src.analysis import coach, diagnosis
 from src.analysis.report import load_rounds
 from src.analysis.report_actions import _clue_out
 from src.analysis.scoring import dist_to_score
@@ -13,7 +14,7 @@ from src.explore.country_clues.clue_imports.clue_titles import classify_full
 from src.explore.country_clues import learned
 from src.explore.country_clues.clues import ClueSource, _cc
 from src.geo.coverage import SNAPSHOT_FILE
-from src.geo.hedges import load_country
+from src.geo.hedges import EARTH_KM, load_country, unit_vectors
 from src.i18n.errors import LocalizedHTTPException
 
 ROUNDS = 100
@@ -26,18 +27,25 @@ def _known(clue_id: str, parts: list, marks: set) -> set:
     return {i for i, (name, _) in enumerate(parts) if clue_id in marks or f"{clue_id}#{name}" in marks}
 
 
+def _clue(coverage, source, code: str, clue: dict, marks: set) -> coach.Clue:
+    """The clue as the coach teaches it (its coarsest areas), plus the finer areas already learned."""
+    location = next((t for t in clue.get("tags") or [] if t in {"Urban", "Rural"}), None)
+    parts = coverage.parts(_stains(source, code, clue, None), location)
+    finer = [
+        (name, [(geometry, 1)])
+        for _, areas in source.part_levels(code, clue)[1:] if clue.get("levels")
+        for name, geometry in areas
+        if f"{clue['id']}#{name}" in marks and name not in {n for n, _ in parts}
+    ]
+    return coach.Clue(clue, parts + coverage.parts(finer, location), len(parts))
+
+
 def _plan(code: str, country: str, average: float, local, default_label: str) -> dict:
     coverage = coach.Coverage(_data(code), local.urban if local else None)
     source = ClueSource(local)
     raw = {c["id"]: c for c in _regional(code)}
-    clues = {
-        i: coach.Clue(c, coverage.parts(
-            _stains(source, code, c, None),
-            next((t for t in c.get("tags") or [] if t in {"Urban", "Rural"}), None),
-        ))
-        for i, c in raw.items()
-    }
     marks = set(learned.load().get(code, []))
+    clues = {i: _clue(coverage, source, code, c, marks) for i, c in raw.items()}
     known = {i: _known(i, clue.parts, marks) for i, clue in clues.items()}
     goal = coach.goal_score(average)
 
@@ -53,7 +61,7 @@ def _plan(code: str, country: str, average: float, local, default_label: str) ->
         reached += gains[clue_id]
         out = _clue_out(code, raw[clue_id])
         # Only some areas of a map-only clue: name them, so only those get learned
-        if len(parts) < len(clues[clue_id].parts):
+        if len(parts) < clues[clue_id].size:
             out["parts"] = [clues[clue_id].parts[i][0] for i in parts]
         steps.append({
             "clue": out,
@@ -109,3 +117,62 @@ async def country_coach(
     average = sum(scores) / len(scores)
     result = await _run(_plan, code, row["name"], average, ctx.local_geo, default_label)
     return result | {"average": round(average), "rounds": len(scores)}
+
+
+def _learned_rounds(code: str, rounds: list, local) -> list[tuple]:
+    """Input of diagnosis.learned_use: the rounds whose real spot a learned clue covers."""
+    coverage = coach.Coverage(_data(code), local.urban if local else None)
+    source = ClueSource(local)
+    marks = set(learned.load().get(code, []))
+    stains = []  # (stain, the area type it is limited to)
+    for clue in _regional(code):
+        if not any(m == clue["id"] or m.startswith(f"{clue['id']}#") for m in marks):
+            continue
+        built = _clue(coverage, source, code, clue, marks)
+        only = next((t.lower() for t in clue.get("tags") or [] if t in {"Urban", "Rural"}), None)
+        stains += [(stain, only) for stain, _ in built.stains(_known(clue["id"], built.parts, marks))]
+
+    out = []
+    for r in rounds:
+        real = source.point(code, *r["real_point"])
+        here = [
+            stain for stain, only in stains
+            if only in (None, r["real_geo"].get("area_type")) and stain.geometry.intersects(real)
+        ]
+        if not here:
+            continue
+        stain = max(here, key=lambda s: s.precision)
+        cos = np.dot(unit_vectors(*stain.point), unit_vectors(*r["real_point"]))
+        best = dist_to_score(float(EARTH_KM * np.arccos(np.clip(cos, -1, 1))))
+        guess = r["guess_point"]
+        inside = bool(guess) and stain.geometry.intersects(source.point(code, *guess))
+        out.append((dist_to_score(r["distance_km"]), best, inside))
+    return out
+
+
+@router.get("/analysis/diagnosis/{code}")
+async def country_diagnosis(
+    code: str,
+    request: Request,
+    match_type: str = "daily",
+    move_type: str = "moving",
+    time_limit: str = "180",
+):
+    code = _cc(code)
+    ctx = get_ctx(request)
+    row = await ctx.db_adapter.fetch_one("SELECT name FROM country WHERE code = $1", code)
+    rounds = await load_rounds(ctx.db_adapter, match_type, move_type, _parse_time_limit(time_limit))
+    rounds = [r for r in rounds if row and (r.get("real_geo") or {}).get("country") == row["name"]][-ROUNDS:]
+    if not rounds:
+        raise LocalizedHTTPException(422, "coach_no_rounds")
+
+    result = diagnosis.diagnose(rounds, row["name"])
+    result["learned"], result["why_not"] = None, None
+    if not learned.load().get(code):
+        result["why_not"] = "marks"
+    elif not SNAPSHOT_FILE.is_file():
+        result["why_not"] = "coverage"
+    else:
+        result["learned"] = diagnosis.learned_use(await _run(_learned_rounds, code, rounds, ctx.local_geo))
+    return result
+

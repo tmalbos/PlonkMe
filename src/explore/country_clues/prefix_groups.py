@@ -33,6 +33,27 @@ def _prefixes(name: str, depth: int) -> set[str]:
     return {p[:depth] for p in _parts(name)}
 
 
+def outline(levels: list[tuple[int | None, list[str]]]) -> list[dict]:
+    """[{depth, parts: [{name, up, group}]}] of [(depth, names)], lowest first: `up` is the area of the
+    level above that holds it and `group` the title it goes under ("10s")."""
+    out, above = [], None
+    for depth, names in levels:
+        parts = []
+        for name in names:
+            up = group = None
+            if above:
+                upper_depth, by_key = above
+                key = _key(name, upper_depth)
+                up = by_key.get(key)
+                zeros = max(len(_key(name, depth)) - len(key), 0)
+                group = f"{key}{'0' * zeros}s" if key.isdigit() else f"{key}…"
+            parts.append({"name": name, "up": up, "group": group})
+        out.append({"depth": depth, "parts": parts})
+        if depth:
+            above = depth, {_key(n, depth): n for n in names}
+    return out
+
+
 def depth_options(names: list[str]) -> list[int]:
     """The depths worth offering, lowest first (empty when the names can't be told apart by their start)."""
     longest = max((len(p) for n in names for p in _parts(n)), default=0)

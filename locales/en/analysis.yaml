@@ -72,6 +72,27 @@ coach:
   otherwise: If you see none of these
   known: you know it
 
+diag:
+  open: "Where am I losing points?"
+  intro: "Your last {n} rounds here, averaging {average}. Percentages are shares of all the points you lost."
+  detail: "averaging {average} over {n} rounds"
+  abroad: "Guessed another country ({share} of lost points)"
+  areas: "Urban and rural"
+  urban: "Urban"
+  rural: "Rural"
+  regions: "Right country, costliest regions"
+  learned: "Clues you already know"
+  applied: "They applied in {n} rounds. You averaged {average}; pinning their suggested point would give {suggested}."
+  outside: "Pinned outside"
+  outsideWhy: "not there, missed or not recognised"
+  loose: "Pinned loosely"
+  looseWhy: "right area, far from the best point"
+  good: "Used well"
+  goodWhy: "close to the best point or better"
+  never: "None of them covered any of these rounds."
+  no_marks: "Mark the clues you know to see how well you use them."
+  no_coverage: "Download the Street View coverage in Settings to see this."
+
 trend:
   improving: Improving
   slipping: Slipping

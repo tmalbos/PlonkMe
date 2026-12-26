@@ -11,13 +11,24 @@
 .learned-btn.some { border-color: var(--sea); color: var(--sea-hi); }
 
 .parts-menu { position: absolute; z-index: 60; width: 260px; max-width: calc(100vw - 16px); background: var(--card);
-  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.55); overflow: hidden; }
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.55); }
+.parts-menu::before { content: ""; position: absolute; left: var(--arrow); top: -6px; width: 10px; height: 10px; margin-left: -5px;
+  background: var(--card); border: solid var(--line); border-width: 1px 0 0 1px; transform: rotate(45deg); }
+.parts-menu.above::before { top: auto; bottom: -6px; border-width: 0 1px 1px 0; }
+.parts-levels { display: flex; gap: 4px; padding: 6px 6px 0; }
+.parts-levels button { flex: 1; padding: 6px 4px; background: none; border: 0; border-radius: 6px; color: var(--mute); font-size: 13px; white-space: nowrap; cursor: pointer; }
+.parts-levels button[aria-pressed="true"] { background: var(--raise); color: var(--ink); font-weight: 600; }
 .parts-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line); color: var(--mute); font-size: 13px; }
 .parts-head button { padding: 4px 8px; background: none; border: 0; border-radius: 6px; color: var(--sea-hi); font-weight: 600; white-space: nowrap; cursor: pointer; }
-.parts-list { display: grid; grid-template-columns: 1fr; gap: 2px; max-height: 280px; overflow-y: auto; padding: 6px; }
+.parts-scroll { max-height: 280px; overflow-y: auto; padding: 6px; }
+.parts-list { display: grid; grid-template-columns: 1fr; gap: 2px; }
 .parts-menu.short .parts-list { grid-template-columns: repeat(3, 1fr); }
-.parts-list button { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 8px; background: none; border: 0; border-radius: 6px; text-align: left; cursor: pointer; }
-.parts-head button:hover, .parts-list button:hover, .parts-list button:focus-visible { background: var(--raise); }
+.parts-scroll button { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 8px; background: none; border: 0; border-radius: 6px; text-align: left; cursor: pointer; }
+.parts-head button:hover, .parts-scroll button:hover, .parts-scroll button:focus-visible { background: var(--raise); }
 .parts-tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--mute); border-radius: 4px; }
 [aria-checked="true"] > .parts-tick { background: var(--sea); border-color: var(--sea); }
 [aria-checked="true"] > .parts-tick::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.parts-scroll .parts-group { width: 100%; font-weight: 600; }
+.parts-group + .parts-list { padding-left: 18px; }
+[aria-checked="mixed"] > .parts-tick { border-color: var(--sea-hi); }
+[aria-checked="mixed"] > .parts-tick::after { content: ""; width: 8px; height: 2px; background: var(--sea-hi); }
