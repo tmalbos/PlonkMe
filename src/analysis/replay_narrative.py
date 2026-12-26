@@ -1013,6 +1013,11 @@ def marked_timeline(
         if p["kind"] == "pin":
             found = found or (p if in_region else None)
             continue  # pins get their own "You placed a pin" lines
+        elif p.get("misread") and not country_done:
+            if not any(e.get("searched") == p["misread"] for e in out):
+                region = _named(p["misread_region"], p["misread"])
+                add(p, "mistake", "", searched=p["misread"], region=region)
+            continue
         elif p["key"] == "zoom_in" and p.get("level") not in {"world", "wide"}:
             in_country = bool(p.get("in_real_country"))
             how = "zoom"

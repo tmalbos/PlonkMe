@@ -688,6 +688,9 @@ def _confirm_countries(phases: list[dict], pins: list, where, real: dict) -> Non
         west, south, east, north = p["focus"]["bbox"]
         admin = where(lat, lng) if west <= lng <= east and south <= lat <= north else None
         if admin:
+            if p["in_real_country"] and admin["country_code"] != real["country_code"]:
+                p["misread"] = admin["country"]  # looked like the real country, but wasn't the aim
+                p["misread_region"] = admin.get("state", "")
             p["country"] = admin["country"]
             p["in_real_country"] = admin["country_code"] == real["country_code"]
             p["in_real_region"] = p["in_real_region"] and p["in_real_country"]
