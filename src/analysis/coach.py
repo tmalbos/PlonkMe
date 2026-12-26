@@ -1,8 +1,9 @@
 """coach.py — Which regional clues of a country to learn next, and what each one adds.
 
-The model: a learned clue is seen with a chance that depends on its ratings. The player uses the most
-precise stain he sees (its hedge point), and the country's hedge point when he sees none.
-A lesson is one part of a clue: a map-only clue has one per named area, any other clue has just one.
+The model: inside its area, a learned clue is seen as often as its frequency says (times the shade of
+the stain). Seeing one, the player guesses its hedge point; seeing several, the hedge point of where
+they overlap; seeing none, the country's. A lesson is one part of a clue (a map-only clue has one per
+named area), or a few of them when one alone comes up too rarely.
 """
 
 import math
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+import shapely.geometry
 
 from src.analysis.scoring import dist_to_score
 from src.geo.hedges import EARTH_KM, WORLD_SCALE_KM, cached_hedge, in_range, unit_vectors
@@ -17,6 +19,8 @@ from src.geo.hedges import EARTH_KM, WORLD_SCALE_KM, cached_hedge, in_range, uni
 MAX_SAMPLES = 20_000
 MAX_STEPS = 20
 MIN_GAIN = 1  # points
+MIN_RATE = 0.2  # a lesson must come up at least once every 10 rounds of the country
+PAIR_GAIN = 50  # points an overlap needs over its best clue to be worth its own hedge point
 CLOSER = 0.9  # the goal: the typical error, 10% smaller
 
 
@@ -28,22 +32,29 @@ def goal_score(average: float) -> int:
 @dataclass
 class Clue:
     ratings: dict  # the clue's frequency, ease and reliability
-    parts: list  # [(name, stain or None when knowing it does not help)]
+    parts: list  # [(name, Stain or None when knowing it does not help)]
 
     def ease(self, known: int) -> float:
         """Ease of knowing only `known` parts: one point easier each time there are half as many."""
         whole = self.ratings.get("ease") or 5
         return min(10, whole + math.log2(len(self.parts) / max(known, 1)))
 
-    def chance(self, known: int) -> float:
-        """How often a learned part helps inside its area: it is there, you spot it and it is right."""
-        there, right = ((self.ratings.get(key) or 5) / 10 for key in ("frequency", "reliability"))
-        return there * self.ease(known) / 10 * right
+    def frequency(self) -> float:
+        return (self.ratings.get("frequency") or 5) / 10
 
-    def stains(self, known: set) -> list:
+    def stains(self, known) -> list:
         """[(stain, chance)] of someone who knows these parts (indexes) of the clue."""
-        rating = self.chance(len(known))
-        return [(self.parts[i][1], rating) for i in known if self.parts[i][1]]
+        return [(self.parts[i][1], self.frequency()) for i in known if self.parts[i][1]]
+
+
+@dataclass(eq=False)
+class Stain:
+    precision: float  # mean score of its hedge point inside it
+    rows: np.ndarray  # the samples inside it
+    share: np.ndarray  # how much of each one it covers (its shade)
+    score: np.ndarray  # what its hedge point scores on each one
+    point: tuple  # (lon, lat)
+    geometry: object
 
 
 def thin(data):
@@ -70,10 +81,16 @@ class Coverage:
         self.samples = thin(data)
         self.vectors = unit_vectors(self.samples[:, 0], self.samples[:, 1])
         self.weights = self.samples[:, 2] / self.samples[:, 2].sum()
-        self.base = _scores(cached_hedge(self.samples, WORLD_SCALE_KM, 2)[0], self.vectors)
+        self.default = cached_hedge(self.samples, WORLD_SCALE_KM, 2)[0]
+        self.base = _scores(self.default, self.vectors)
+        self._pairs = {}
+
+    def rate(self, stain: Stain, chance: float) -> float:
+        """Share of the country's rounds in which the stain is seen."""
+        return float(self.weights[stain.rows] @ stain.share) * chance
 
     def parts(self, clue_stains) -> list:
-        """[(name, (precision, rows, share, score) or None)] from the (name, areas) of hedge_map._stains."""
+        """[(name, Stain or None)] from the (name, areas) of hedge_map._stains."""
         result = []
         for name, areas in clue_stains:
             result.append((name, None))
@@ -90,54 +107,133 @@ class Coverage:
             score = _scores(point, self.vectors[rows])
             if np.average(score, weights=mass) > np.average(self.base[rows], weights=mass):
                 precision = float(np.average(score, weights=mass))
-                result[-1] = (name, (precision, rows, inside[rows], score))
+                geometry = shapely.union_all([shapely.make_valid(g) for g, _ in areas])
+                result[-1] = (name, Stain(precision, rows, inside[rows], score, point, geometry))
         return result
 
     def average(self, stains: list) -> float:
         """Expected score of someone who knows these [(stain, chance)]."""
         total = np.zeros(len(self.samples))
         unseen = np.ones(len(self.samples))
-        for (_, rows, share, score), rating in sorted(stains, key=lambda s: -s[0][0]):
-            seen = share * rating
-            total[rows] += unseen[rows] * seen * score
+        for stain, chance in sorted(stains, key=lambda s: -s[0].precision):
+            rows, seen = stain.rows, stain.share * chance
+            total[rows] += unseen[rows] * seen * stain.score
             unseen[rows] *= 1 - seen
         return float(self.weights @ (total + unseen * self.base))
 
+    def pair(self, a: Stain, b: Stain) -> tuple:
+        """(rows, score, hedge point or None) of seeing both; `a` is the more precise one."""
+        if (a, b) not in self._pairs:
+            rows, i, j = np.intersect1d(a.rows, b.rows, assume_unique=True, return_indices=True)
+            score, point = a.score[i], None
+            mass = self.samples[rows, 2] * a.share[i] * b.share[j]
+            if len(rows):
+                hedge = cached_hedge(np.column_stack((self.samples[rows, :2], mass)), WORLD_SCALE_KM, 2)[0]
+                both = _scores(hedge, self.vectors[rows])
+                alone = max(np.average(score, weights=mass), np.average(b.score[j], weights=mass))
+                if np.average(both, weights=mass) > alone + PAIR_GAIN:
+                    score, point = both, hedge
+            self._pairs[a, b] = rows, score, point
+        return self._pairs[a, b]
+
+    def exact(self, stains: list) -> float:
+        """Like `average`, but two clues seen together use the hedge point of their overlap."""
+        stains = sorted(stains, key=lambda s: -s[0].precision)
+        total = np.zeros(len(self.samples))
+        unseen = np.ones(len(self.samples))
+        only = []  # per earlier stain: the chance that it is the only one seen so far
+        for stain, chance in stains:
+            seen = np.zeros(len(self.samples))
+            seen[stain.rows] = stain.share * chance
+            for earlier, alone in only:
+                rows, score, _ = self.pair(earlier, stain)
+                total[rows] += alone[rows] * seen[rows] * score
+                alone[rows] *= 1 - seen[rows]
+            only.append((stain, unseen * seen))
+            unseen *= 1 - seen
+        for stain, alone in only:
+            total[stain.rows] += alone[stain.rows] * stain.score
+        return float(self.weights @ (total + unseen * self.base))
+
+
+def _lesson(coverage: Coverage, clue: Clue, have: set) -> tuple[list, float]:
+    """The fewest new parts of a clue that come up often enough, and how often; ([], 0) when none do."""
+    frequency = clue.frequency()
+    left = [
+        (coverage.rate(stain, frequency), stain.precision, i)
+        for i, (_, stain) in enumerate(clue.parts)
+        if stain and i not in have
+    ]
+    parts, rate = [], 0.0
+    for part_rate, _, i in sorted(left, key=lambda p: -p[0] * p[1]):
+        parts.append(i)
+        rate += part_rate
+        if rate >= MIN_RATE:
+            return parts, rate
+    return [], 0.0
+
 
 def plan(coverage: Coverage, clues: dict, known: dict, average: float, goal: float) -> list[tuple]:
-    """[(clue id, part index, points it adds)]: the best lesson each time, until the goal is reached.
+    """[(clue id, part indexes, points they add, rate)]: the best lesson each time, until the goal is reached.
 
     The model starts from someone who knows only `known` ({clue id: part indexes}), who scores far less
     than the user. So its gains are shrunk to the share of the points the user is still missing.
+    Lessons are picked ignoring overlaps (much faster), and then counted with them.
     """
     have = {clue_id: set(known.get(clue_id, ())) for clue_id in clues}
 
-    def stains_without(skip):
+    def stains_without(skip=None):
         return [s for clue_id, clue in clues.items() if clue_id != skip for s in clue.stains(have[clue_id])]
 
-    current = coverage.average(stains_without(None))
+    current = coverage.exact(stains_without())
     scale = (5000 - average) / max(5000 - current, 1)
     steps, reached = [], average
     while reached < goal and len(steps) < MAX_STEPS:
-        best = None
+        best, single = None, coverage.average(stains_without())
         for clue_id, clue in clues.items():
-            others = None
-            for part, (_, stain) in enumerate(clue.parts):
-                if not stain or part in have[clue_id]:
-                    continue
-                if others is None:
-                    others = stains_without(clue_id)
-                chosen = have[clue_id] | {part}
-                total = coverage.average(others + clue.stains(chosen))
-                gain = total - current
-                # Easy lessons first: two easy ones beat a single hard one
-                worth = gain * clue.ease(len(chosen)) / 10
-                if gain >= MIN_GAIN and (best is None or worth > best[0]):
-                    best = (worth, clue_id, part, gain, total)
+            parts, rate = _lesson(coverage, clue, have[clue_id])
+            if not parts:
+                continue
+            chosen = have[clue_id] | set(parts)
+            gain = coverage.average(stains_without(clue_id) + clue.stains(chosen)) - single
+            # Easy lessons first: two easy ones beat a single hard one
+            worth = gain * clue.ease(len(chosen)) / 10
+            if gain >= MIN_GAIN and (best is None or worth > best[0]):
+                best = (worth, clue_id, parts, rate)
         if best is None:
             break
-        _, clue_id, part, gain, current = best
-        have[clue_id].add(part)
-        reached += gain * scale
-        steps.append((clue_id, part, gain * scale))
+        _, clue_id, parts, rate = best
+        have[clue_id].update(parts)
+        total = coverage.exact(stains_without())
+        gain, current = (total - current) * scale, total
+        reached += gain
+        steps.append((clue_id, parts, gain, rate))
     return steps
+
+
+def hedge_map(coverage: Coverage, outline, entries: list, default_label: str) -> dict:
+    """What to guess: entries are (label, known, Stain, chance); their overlaps get their own points."""
+    entries = sorted(entries, key=lambda e: -e[2].precision)
+    spots = [(label, known, stain.point, stain.geometry) for label, known, stain, _ in entries]
+    for i, (label_a, known_a, a, _) in enumerate(entries):
+        for label_b, known_b, b, _ in entries[i + 1 :]:
+            point = coverage.pair(a, b)[2]
+            if point is not None:
+                area = shapely.intersection(a.geometry, b.geometry)
+                spots.append((f"{label_a} + {label_b}", known_a and known_b, point, area))
+    spots.append((default_label, False, coverage.default, None))
+
+    def feature(geometry, tag, color):
+        return {"type": "Feature", "geometry": shapely.geometry.mapping(geometry), "properties": {"tag": tag, "color": color}}
+
+    hedges, areas, points = [], [], []
+    for n, (label, known, point, area) in enumerate(spots, 1):
+        tag = f"{n}. {label}"
+        color = "#9aa5b1" if area is None else f"hsl({round(n * 137.5) % 360}, 65%, 55%)"
+        lon, lat = float(point[0]), float(point[1])
+        hedges.append({"tag": tag, "color": color, "known": known, "lat": lat, "lon": lon})
+        points.append(feature(shapely.Point(lon, lat), tag, color))
+        if area is not None and not area.is_empty:
+            areas.append(feature(shapely.simplify(area, 0.02), tag, color))
+    border = feature(shapely.simplify(outline, 0.05).boundary, "", "#7a8794")
+    return {"hedges": hedges, "outline": border, "areas": areas, "points": points}

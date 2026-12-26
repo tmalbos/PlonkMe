@@ -64,9 +64,13 @@ coach:
   only: "Learn only: {parts}"
   partly: Parts you already learned
   step: "+{gain} points → about {average} average"
-  none: No regional clue left would add points here.
+  none: No clue that comes up often enough would add points here.
   short: The available clues don't reach the goal.
-  estimate: These are estimates, based on how often each clue should help you.
+  estimate: These are estimates, based on how often each clue appears.
+  every: "comes up about 1 in {n} rounds"
+  mapTitle: Where to guess
+  otherwise: If you see none of these
+  known: you know it
 
 trend:
   improving: Improving

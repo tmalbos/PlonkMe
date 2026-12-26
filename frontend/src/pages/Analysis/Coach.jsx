@@ -5,6 +5,7 @@ import { api, errorText } from "../../lib/api.js";
 import { useI18n, useNamespace } from "../../lib/i18n.jsx";
 import LearnedButton from "../Explore/country/learned/LearnedButton.jsx";
 import { ClueItem } from "../ReplayReport/index.jsx";
+import CoachMap from "./CoachMap.jsx";
 
 /** The clues to learn next in one country, best first. */
 export default function Coach({ code, qs }) {
@@ -14,7 +15,7 @@ export default function Coach({ code, qs }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const url = `/analysis/coach/${code}?${qs}`;
+  const url = `/analysis/coach/${code}?${qs}&default_label=${encodeURIComponent(t("analysis.coach.otherwise"))}`;
 
   useEffect(() => {
     let off = false;
@@ -32,10 +33,12 @@ export default function Coach({ code, qs }) {
     {data.steps.length > 0 ? <ul className="rr-act-clues">
       {data.steps.map((s) => <ClueItem key={s.clue.id} onLearned={again}
         c={{ ...s.clue, note: [t("analysis.coach.step", { gain: s.gain, average: s.average }),
+          t("analysis.coach.every", { n: s.every }),
           s.clue.parts && t("analysis.coach.only", { parts: s.clue.parts.join(", ") })].filter(Boolean).join(" · ") }} />)}
     </ul> : <p className="muted">{t("analysis.coach.none")}</p>}
     {data.steps.length > 0 && !data.reached && <p className="muted">{t("analysis.coach.short")}</p>}
     {data.steps.length > 0 && <p className="muted">{t("analysis.coach.estimate")}</p>}
+    {data.map.hedges.length > 1 && <CoachMap code={code} map={data.map} />}
     {data.partly.length > 0 && <>
       <p className="muted conf-title">{t("analysis.coach.partly")}</p>
       {data.partly.map((p) => <div className="coach-partly" key={p.id}>
