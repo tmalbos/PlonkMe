@@ -669,10 +669,28 @@ def analyze_round(
     else:
         add(events[-1]["time"], "guess", "no_guess")
 
+    _confirm_countries(phases, pins, where, real)
     phases.sort(key=lambda p: (p["t"], _PRIORITY.get(p["kind"], 5)))
     phases = _fold_map_close(phases)
     _fold_map_open(phases, sessions)
     return phases
+
+
+def _confirm_countries(phases: list[dict], pins: list, where, real: dict) -> None:
+    """When the next pin falls inside a zoomed area, its country is the one that was being zoomed."""
+    for p in phases:
+        if p["key"] != "zoom_in" or not p.get("focus") or p.get("level") in {"world", "wide"}:
+            continue
+        pin = next((x for x in pins if x[0] >= p["t"]), None)
+        if not pin:
+            continue
+        _, lat, lng = pin
+        west, south, east, north = p["focus"]["bbox"]
+        admin = where(lat, lng) if west <= lng <= east and south <= lat <= north else None
+        if admin:
+            p["country"] = admin["country"]
+            p["in_real_country"] = admin["country_code"] == real["country_code"]
+            p["in_real_region"] = p["in_real_region"] and p["in_real_country"]
 
 
 def _fold_map_close(phases: list[dict]) -> list[dict]:
