@@ -11,6 +11,7 @@ from src.api.deps import get_ctx
 from src.api.routers.analysis import _parse_time_limit
 from src.api.routers.hedge_map import OUTLINES_FILE, _data, _regional, _run, _stains
 from src.explore.country_clues.clue_imports.clue_titles import classify_full
+from src.explore.country_clues.prefix_groups import outline
 from src.explore.country_clues import learned
 from src.explore.country_clues.clues import ClueSource, _cc
 from src.geo.coverage import SNAPSHOT_FILE
@@ -27,17 +28,38 @@ def _known(clue_id: str, parts: list, marks: set) -> set:
     return {i for i, (name, _) in enumerate(parts) if clue_id in marks or f"{clue_id}#{name}" in marks}
 
 
+def _covered(levels: list, i: int, name: str, known) -> bool:
+    """Whether every finer area inside this one is known, so it adds nothing of its own."""
+    inside = [p["name"] for p in levels[i + 1]["parts"] if p["up"] == name] if i + 1 < len(levels) else []
+    return bool(inside) and all(known(n) or _covered(levels, i + 1, n, known) for n in inside)
+
+
 def _clue(coverage, source, code: str, clue: dict, marks: set) -> coach.Clue:
-    """The clue as the coach teaches it (its coarsest areas), plus the finer areas already learned."""
+    """The clue as the coach teaches it (its coarsest areas), plus the finer areas already learned.
+
+    An area whose finer ones are all learned is left out: those replace it.
+    """
     location = next((t for t in clue.get("tags") or [] if t in {"Urban", "Rural"}), None)
-    parts = coverage.parts(_stains(source, code, clue, None), location)
-    finer = [
-        (name, [(geometry, 1)])
-        for _, areas in source.part_levels(code, clue)[1:] if clue.get("levels")
-        for name, geometry in areas
-        if f"{clue['id']}#{name}" in marks and name not in {n for n, _ in parts}
-    ]
-    return coach.Clue(clue, parts + coverage.parts(finer, location), len(parts))
+    stains = _stains(source, code, clue, None)
+    size = len(stains)
+    if clue.get("levels") and not clue.get("image"):
+
+        def known(name):
+            return clue["id"] in marks or f"{clue['id']}#{name}" in marks
+
+        deeper = source.part_levels(code, clue)
+        levels = outline([(depth, [name for name, _ in areas]) for depth, areas in deeper])
+        covered = {
+            p["name"] for i, level in enumerate(levels) for p in level["parts"] if _covered(levels, i, p["name"], known)
+        }
+        have = {name for name, _ in stains}
+        for _, areas in deeper[1:]:
+            for name, geometry in areas:
+                if known(name) and name not in have:
+                    have.add(name)
+                    stains.append((name, [(geometry, 1)]))
+        stains = [(name, areas) for name, areas in stains if name not in covered]
+    return coach.Clue(clue, coverage.parts(stains, location), size)
 
 
 def _plan(code: str, country: str, average: float, local, default_label: str) -> dict:

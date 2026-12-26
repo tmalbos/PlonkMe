@@ -12,9 +12,6 @@
 
 .parts-menu { position: absolute; z-index: 60; width: 260px; max-width: calc(100vw - 16px); background: var(--card);
   border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.55); }
-.parts-menu::before { content: ""; position: absolute; left: var(--arrow); top: -6px; width: 10px; height: 10px; margin-left: -5px;
-  background: var(--card); border: solid var(--line); border-width: 1px 0 0 1px; transform: rotate(45deg); }
-.parts-menu.above::before { top: auto; bottom: -6px; border-width: 0 1px 1px 0; }
 .parts-levels { display: flex; gap: 4px; padding: 6px 6px 0; }
 .parts-levels button { flex: 1; padding: 6px 4px; background: none; border: 0; border-radius: 6px; color: var(--mute); font-size: 13px; white-space: nowrap; cursor: pointer; }
 .parts-levels button[aria-pressed="true"] { background: var(--raise); color: var(--ink); font-weight: 600; }

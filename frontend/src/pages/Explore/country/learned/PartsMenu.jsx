@@ -37,14 +37,10 @@ export default function PartsMenu({ anchor, levels, marked, onChange, onClose })
     const place = () => {
       const button = anchor.getBoundingClientRect();
       const { offsetWidth: width, offsetHeight: height } = ref.current;
-      const centre = button.left + button.width / 2;
-      const left = Math.min(Math.max(centre - width / 2, 8), document.documentElement.clientWidth - width - 8);
-      const below = button.bottom + 10 + height <= window.innerHeight || button.top < height + 10;
+      const below = button.bottom + 6 + height <= window.innerHeight || button.top < height + 6;
       setAt({
-        left: left + window.scrollX,
-        top: (below ? button.bottom + 10 : button.top - height - 10) + window.scrollY,
-        "--arrow": `${centre - left}px`,
-        below,
+        left: Math.max(8, button.right - width) + window.scrollX,
+        top: (below ? button.bottom + 6 : button.top - height - 6) + window.scrollY,
       });
     };
     place();
@@ -65,11 +61,8 @@ export default function PartsMenu({ anchor, levels, marked, onChange, onClose })
 
   const box = (label, checked, click, key, className) => <button key={key} type="button" role="menuitemcheckbox" className={className}
     aria-checked={checked} onClick={click}><span className="parts-tick" aria-hidden="true" />{label}</button>;
-  const { below = true, ...style } = at ?? {};
-
   return createPortal(
-    <div ref={ref} className={`parts-menu${short ? " short" : ""}${below ? "" : " above"}`} role="menu"
-      aria-label={t("country.clue.partsTitle")} style={at ? style : { visibility: "hidden" }}>
+    <div ref={ref} className={`parts-menu${short ? " short" : ""}`} role="menu" aria-label={t("country.clue.partsTitle")} style={at ?? { visibility: "hidden" }}>
       {levels.length > 1 && <div className="parts-levels">
         {levels.map((l, i) => <button key={l.depth} type="button" aria-pressed={i === level} onClick={() => setLevel(i)}>
           {t(l.depth === 1 ? "country.clue.partsDigit" : "country.clue.partsDigits", { n: l.depth })}</button>)}
