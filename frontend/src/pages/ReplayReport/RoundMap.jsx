@@ -58,6 +58,9 @@ function overlayHtml(data, focus, z, ox, oy) {
   // The highlight of the selected event.
   let hl = "";
   const pts = focus?.points ?? [];
+  for (const way of focus?.paths ?? []) {
+    hl += `<path d="${line(way)}" fill="none" stroke="${HILITE}" stroke-width="5" stroke-opacity=".95" stroke-linejoin="round" stroke-linecap="round" ${NS}/>`;
+  }
   if (pts.length && !focus.path) {
     for (const [lat, lng] of pts) {
       const [x, y] = P(lat, lng);
@@ -156,7 +159,9 @@ export default function RoundMap({ real, guess, path, searched, focus }) {
         if (!box.current.clientWidth) return;
         const pts = focus?.points ?? [];
         eng.setFocus(focus);
-        if (!focus || (!focus.bbox && !pts.length)) {
+        if (focus?.paths?.length) {
+          eng.fit(boundsOf(focus.paths.flat()), 48, 19, animate);
+        } else if (!focus || (!focus.bbox && !pts.length)) {
           const all = [[real.lat, real.lng]];
           if (guess) all.push([guess.lat, guess.lng]);
           if (all.length === 1) eng.setView(real.lat, real.lng, 18, animate); else eng.fit(boundsOf(all), 56, 18, animate);

@@ -119,7 +119,7 @@ def _round_payload(row: dict, locate, countries_in, region_bounds) -> dict:
         # Walking only, with the same accounting as the "could have saved" totals.
         walking = round_savings(events, stages, [p for p in phases if p["key"] != "zoom_speed"])
         timeline = marked_timeline(
-            timeline, phases, events, real, locate, row["score"], walking["parts"]
+            timeline, phases, events, real, locate, row["score"], walking["parts"], stages
         )
     savings = round_savings(events, stages, phases)
     # The stored distance is rounded to 0.1 km; with a guess, use the exact one (the UI shows meters under 1 km).
