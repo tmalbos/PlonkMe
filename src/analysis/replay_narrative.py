@@ -821,23 +821,25 @@ def _weave(items: list[dict], real: dict) -> list[dict]:
         if "searched" in e:
             where = e.pop("searched")
             if where == "past":
-                e["text"] = "You zoomed in right next to the spot and left it off screen."
+                e["text"] = "You zoomed in just beside the real location, so it was never on your screen."
             elif where:
                 start = "Then you" if country_known or slipped else "You"
                 region = e.pop("region", "")
                 region = region.removesuffix(" state")
                 named = f"{region}, {where}" if region and region != where else where
-                e["text"] = f"{start} went looking in {named}."
+                e["text"] = f"{start} regionguessed {named}."
             elif area_known:
                 e["text"] = "Even with the region found, you drifted to other regions of the country."
             else:
-                e["text"] = f"Then you searched the wrong regions of {real['country']}."
+                e["text"] = f"Your regionguess then took you to the wrong regions of {real['country']}."
             if not where:
                 if drift:
                     drift["grade"] = min(drift["grade"], e["grade"], key=_SEVERITY.index)
                     repeats.append(e)
                 else:
                     drift = e
+        if area_known and e["text"].startswith("You pinned the wrong region"):
+            e["text"] = f"Although you ended up pinning {e['text'].rsplit(', ', 1)[1]}"
         country_known = country_known or e.pop("names_country", False)
         area_known = area_known or e.pop("names_area", False)
         if e.pop("arrives", False) and slipped:
@@ -847,7 +849,8 @@ def _weave(items: list[dict], real: dict) -> list[dict]:
 
 
 def marked_timeline(
-    timeline: list[dict], phases: list[dict], events: list[dict], real: dict, locate, score: int
+    timeline: list[dict], phases: list[dict], events: list[dict], real: dict, locate, score: int,
+    walking: dict,
 ) -> list[dict]:
     """The events worth showing: every mistake, plus one sentence per thing done well.
 
@@ -871,11 +874,9 @@ def marked_timeline(
     steps = len(spots) - 1
     repeated = len(spots) - len(set(spots))
     if moves:  # one line for all the wasted movement, slow or over the same ground
-        slow = {p["t"] for p in phases if p["key"] in {"run", "speed_move"}}
-        wasted = sum(e["saved_ms"] for e in moves if e["t_ms"] in slow)
-        back = any(e["t_ms"] not in slow for e in moves)
-        wasted += _revisit_time(events) if back else 0.0
-        steps_text = f" and {repeated} steps" if back and repeated else ""
+        wasted = walking["repeat"]["time_ms"] + walking["slow"]["time_ms"]
+        wasted_steps = walking["repeat"]["steps"]
+        steps_text = f" and {wasted_steps} steps" if wasted_steps else ""
         worst = min(moves, key=lambda e: _SEVERITY.index(e["grade"]))["grade"]
         if wasted >= 1000 or steps_text:
             out.append({
@@ -982,7 +983,7 @@ def marked_timeline(
         and score >= _GOOD_SCORE
         and guess["t"] - pins[-1]["t"] <= _NO_VERIFY_MS
     ):
-        add(guess, "excellent", "You sent it right away, without second-guessing.")
+        add(guess, "best", "You sent it right away, without second-guessing.")
 
     if guess and (guess.get("timed_out") or guess.get("ended")):
         out = [e for e in out if e["kind"] != "guess"]
@@ -998,15 +999,13 @@ def marked_timeline(
             else:
                 stares.append([p, end])
     for p, end in stares:
-        opens = any(e["type"] == "MapDisplay" and 0 <= e["time"] - end <= 2000 for e in events)
-        start = "Before opening the map, you" if opens else "You"
         held = end - p["t"]
         grade = (
             "mistake"
             if held > _STARE_MISTAKE_MS
             else "inaccuracy" if held >= _STARE_INACCURACY_MS else ""
         )
-        add(p, grade, f"{start} stared at this for {_dur(held)}.")
+        add(p, grade, f"You stared at this for {_dur(held)}.")
 
     # The pins: where they were, what searching after the first one brought, and how it ended.
     placed = [
@@ -1049,7 +1048,9 @@ def marked_timeline(
                 continue
             # this line replaces the one calling the same pin wrong
             out = [e for e in out if not (e["kind"] == "pin" and abs(e["t_ms"] - t) <= 1000)]
-            how = "You placed your first pin" if t == first_t else "You moved your pin to"
+            more = lost > 0 or len(told) > 1 or (continuing and len(placed) > 1)
+            opening = "You placed your first pin" if more else "You placed a pin"
+            how = opening if t == first_t else "You moved your pin to"
             phase = min(pins, key=lambda p: abs(p["t"] - t))
             at_pin(t, spot, phase["earned"], f"{how} {_dist(km)} from the spot.")
         if searching:
