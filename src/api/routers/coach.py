@@ -27,10 +27,16 @@ def _known(clue_id: str, parts: list, marks: set) -> set:
 
 
 def _plan(code: str, country: str, average: float, local, default_label: str) -> dict:
-    coverage = coach.Coverage(_data(code))
+    coverage = coach.Coverage(_data(code), local.urban if local else None)
     source = ClueSource(local)
     raw = {c["id"]: c for c in _regional(code)}
-    clues = {i: coach.Clue(c, coverage.parts(_stains(source, code, c, None))) for i, c in raw.items()}
+    clues = {
+        i: coach.Clue(c, coverage.parts(
+            _stains(source, code, c, None),
+            next((t for t in c.get("tags") or [] if t in {"Urban", "Rural"}), None),
+        ))
+        for i, c in raw.items()
+    }
     marks = set(learned.load().get(code, []))
     known = {i: _known(i, clue.parts, marks) for i, clue in clues.items()}
     goal = coach.goal_score(average)

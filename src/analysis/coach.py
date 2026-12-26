@@ -18,6 +18,7 @@ import shapely.geometry
 
 from src.analysis.scoring import dist_to_score
 from src.geo.hedges import EARTH_KM, WORLD_SCALE_KM, cached_hedge, in_range, unit_vectors
+from src.geo.local_geo import area_types
 
 MAX_SAMPLES = 20_000
 MAX_STEPS = 60
@@ -59,18 +60,22 @@ class Stain:
     geometry: object
 
 
-def thin(data):
-    """The coverage rows of country_samples, merged into grid cells until there are few enough."""
+def thin(data, urban):
+    """The coverage rows of country_samples, merged into grid cells until there are few enough.
+
+    Urban and rural rows are never merged. Returns (lon, lat, weight) rows and whether each one is urban.
+    """
     step = 0.02
     while True:
-        cells, labels = np.unique(np.floor(data[:, 4:6] / step), axis=0, return_inverse=True)
+        keys = np.column_stack((np.floor(data[:, 4:6] / step), urban))
+        cells, labels = np.unique(keys, axis=0, return_inverse=True)
         if len(cells) <= MAX_SAMPLES:
             break
         step *= 1.4
     labels = labels.ravel()
     weights = np.bincount(labels, weights=data[:, 2])
     lon, lat = (np.bincount(labels, weights=data[:, 2] * data[:, i]) / weights for i in (4, 5))
-    return np.column_stack((lon, lat, weights))
+    return np.column_stack((lon, lat, weights)), cells[:, 2].astype(bool)
 
 
 def _scores(point, vectors):
@@ -79,8 +84,12 @@ def _scores(point, vectors):
 
 
 class Coverage:
-    def __init__(self, data) -> None:
-        self.samples = thin(data)
+    def __init__(self, data, urban_areas=None) -> None:
+        self.located = urban_areas is not None
+        urban = np.zeros(len(data), dtype=bool)
+        if self.located:
+            urban = np.array(area_types(data[:, 5], data[:, 4], urban_areas)) == "urban"
+        self.samples, self.urban = thin(data, urban)
         self.vectors = unit_vectors(self.samples[:, 0], self.samples[:, 1])
         self.weights = self.samples[:, 2] / self.samples[:, 2].sum()
         self.default = cached_hedge(self.samples, WORLD_SCALE_KM, 2)[0]
@@ -91,7 +100,7 @@ class Coverage:
         """Share of the country's rounds in which the stain is seen."""
         return float(self.weights[stain.rows] @ stain.share) * chance
 
-    def parts(self, clue_stains) -> list:
+    def parts(self, clue_stains, location: str | None = None) -> list:
         """[(name, Stain or None)] from the (name, areas) of hedge_map._stains."""
         result = []
         for name, areas in clue_stains:
@@ -101,6 +110,8 @@ class Coverage:
                 shape = in_range(shapely.make_valid(geometry))
                 shapely.prepare(shape)
                 inside[shapely.intersects_xy(shape, self.samples[:, 0], self.samples[:, 1])] = share
+            if self.located and location in {"Urban", "Rural"}:  # such a clue is not seen elsewhere
+                inside[self.urban != (location == "Urban")] = 0
             rows = np.flatnonzero(inside)
             if not len(rows):
                 continue

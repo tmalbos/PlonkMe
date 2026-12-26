@@ -9,8 +9,15 @@
 .rr-act-clues li:has(> .learned-btn) .rr-act-info { padding-right: 44px; }
 .rr-act-clues li:has(> .anki-btn):has(> .learned-btn) .rr-act-info { padding-right: 82px; }
 .learned-btn.some { border-color: var(--sea); color: var(--sea-hi); }
-.parts-dialog { width: min(420px, 92vw); padding: 16px; background: var(--raise); color: inherit; border: 1px solid var(--line); border-radius: 8px; }
-.parts-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
-.parts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 50vh; overflow: auto; margin: 8px 0; }
-.parts-tools { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-.parts-tools .btn { white-space: nowrap; }
+
+.parts-menu { position: absolute; z-index: 60; width: 260px; max-width: calc(100vw - 16px); background: var(--card);
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.55); overflow: hidden; }
+.parts-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line); color: var(--mute); font-size: 13px; }
+.parts-head button { padding: 4px 8px; background: none; border: 0; border-radius: 6px; color: var(--sea-hi); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.parts-list { display: grid; grid-template-columns: 1fr; gap: 2px; max-height: 280px; overflow-y: auto; padding: 6px; }
+.parts-menu.short .parts-list { grid-template-columns: repeat(3, 1fr); }
+.parts-list button { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 8px; background: none; border: 0; border-radius: 6px; text-align: left; cursor: pointer; }
+.parts-head button:hover, .parts-list button:hover, .parts-list button:focus-visible { background: var(--raise); }
+.parts-tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--mute); border-radius: 4px; }
+[aria-checked="true"] > .parts-tick { background: var(--sea); border-color: var(--sea); }
+[aria-checked="true"] > .parts-tick::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }

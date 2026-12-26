@@ -304,6 +304,16 @@ class ClueSource:
         self._local = local_geo
         self._skip = skip or {}  # country code -> clue ids to leave out
 
+    def known_here(self, cc: str, clue: dict, point) -> bool:
+        """Whether the area of a map-only clue that holds `point` is marked as learned."""
+        prefix = f"{clue.get('id')}#"
+        known = {k.removeprefix(prefix) for k in self._skip.get(cc.strip().upper(), []) if k.startswith(prefix)}
+        if not known or clue.get("image"):
+            return False
+        levels = {int(d): file for d, file in (clue.get("levels") or {}).items()}
+        areas = self.named(cc, clue, levels[min(levels)] if levels else None)
+        return any(name in known and geometry.intersects(point) for name, geometry in areas)
+
     def clues(self, cc: str) -> list[dict]:
         cc = (cc or "").strip().upper()
         if len(cc) != 2 or not cc.isalpha():

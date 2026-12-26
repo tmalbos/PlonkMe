@@ -107,11 +107,10 @@ clue:
   markLearned: Mark as learned
   unmarkLearned: Learned (click to unmark)
   partlyLearned: Partly learned (click to change)
-  partsTitle: Which areas do you know?
+  partsTitle: Areas you know
+  partsCount: "{n} of {total} known"
   partsAll: All
   partsNone: None
-  partsCancel: Cancel
-  partsSave: Save
   note: "NOTE:"
   overlays: Overlays
   loading: Loading…

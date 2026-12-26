@@ -262,7 +262,7 @@ def regional_clues(src, cc: str, area_type: str, real_pt, guess_pt) -> list[dict
     """Regional clues that tell the real region from the guessed one (fallback: the reverse)."""
     good, fallback = [], []
     for c in src.clues(cc):
-        if c.get("scope") != "reg" or not _loc_ok(c, area_type):
+        if c.get("scope") != "reg" or not _loc_ok(c, area_type) or src.known_here(cc, c, real_pt):
             continue
         levels = src.depth_pieces(cc, c)
         if levels:
@@ -294,7 +294,7 @@ def regional_clues_within(src, cc: str, area_type: str, real_pt, max_area: float
     """Regional clues holding the real point whose polygon is no bigger than `max_area` (km²)."""
     pool = []
     for c in src.clues(cc):
-        if c.get("scope") != "reg" or not _loc_ok(c, area_type):
+        if c.get("scope") != "reg" or not _loc_ok(c, area_type) or src.known_here(cc, c, real_pt):
             continue
         levels = src.depth_pieces(cc, c)
         if levels:

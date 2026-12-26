@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "../../../../components/Toast.jsx";
 import { api, errorText } from "../../../../lib/api.js";
 import { useI18n, useNamespace } from "../../../../lib/i18n.jsx";
-import PartsDialog from "./PartsDialog.jsx";
+import PartsMenu from "./PartsMenu.jsx";
 import "./learned.css";
 
 // One request per country, shared by all its cards; dropped when the last one leaves the screen.
@@ -40,12 +39,15 @@ export default function LearnedButton({ cc: code, clue, parts, onChange }) {
   const [busy, setBusy] = useState(false);
   const keys = parts ? parts.map((part) => `${clue.id}#${part}`) : [clue.id];
   const on = !!ids && (ids.has(clue.id) || keys.every((key) => ids.has(key)));
-  const [choices, setChoices] = useState(null); // the areas of a map-only clue, while picking them
+  const [choices, setChoices] = useState(null); // the areas of a map-only clue, while its menu is open
+  const button = useRef(null);
+  const changed = useRef(false);
   const prefix = `${clue.id}#`;
   const some = !on && !parts && !!ids && [...ids].some((key) => key.startsWith(prefix));
   const label = t(on ? "country.clue.unmarkLearned" : some ? "country.clue.partlyLearned" : "country.clue.markLearned");
   const url = `/learned/${cc}/${encodeURIComponent(clue.id)}`;
   const fail = (e) => toast.push(errorText(e), { kind: "err", ms: 6000 });
+  const ofClue = (key) => key === clue.id || key.startsWith(prefix);
 
   // Saves, then mirrors it on every card of the country: `drop` are keys to forget, `add` keys to keep.
   const save = async (body, drop, add) => {
@@ -57,20 +59,27 @@ export default function LearnedButton({ cc: code, clue, parts, onChange }) {
         entry.ids = new Set([...[...entry.ids].filter((key) => !drop(key)), ...add]);
         publish(entry);
       }
-      setChoices(null);
-      onChange?.();
-    } catch (e) { fail(e); } finally { setBusy(false); }
+      return true;
+    } catch (e) { fail(e); return false; } finally { setBusy(false); }
   };
-  const ofClue = (key) => key === clue.id || key.startsWith(prefix);
 
-  const toggle = () => {
-    if (!on) return save({ learned: true, parts }, () => false, keys);
-    if (parts && !ids.has(clue.id)) return save({ learned: false, parts }, (key) => keys.includes(key), []);
-    return save({ learned: false }, ofClue, []);
+  const toggle = async () => {
+    const saved = !on ? await save({ learned: true, parts }, () => false, keys)
+      : parts && !ids.has(clue.id) ? await save({ learned: false, parts }, (key) => keys.includes(key), [])
+        : await save({ learned: false }, ofClue, []);
+    if (saved) onChange?.();
   };
+
+  // The card may go away once its clue is known: tell it only when the menu closes.
+  const close = useCallback(() => {
+    setChoices(null);
+    if (changed.current) onChange?.();
+    changed.current = false;
+  }, [onChange]);
 
   // A map-only clue is usually learned area by area: ask which ones.
   const click = async () => {
+    if (choices) return close();
     if (parts || clue.scope !== "reg" || clue.image) return toggle();
     setBusy(true);
     try {
@@ -80,18 +89,20 @@ export default function LearnedButton({ cc: code, clue, parts, onChange }) {
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
-  const pick = (chosen) => (chosen.length === choices.length
-    ? save({ learned: true }, ofClue, [clue.id])
-    : save({ learned: true, parts: chosen, replace: true }, ofClue, chosen.map((part) => prefix + part)));
+  const pick = async (chosen) => {
+    const saved = chosen.length === choices.length
+      ? await save({ learned: true }, ofClue, [clue.id])
+      : await save({ learned: true, parts: chosen, replace: true }, ofClue, chosen.map((part) => prefix + part));
+    changed.current ||= saved;
+  };
 
-  // The dialog lives outside the card, which may be draggable or clickable.
   return <>
-    <button type="button" className={`learned-btn${on ? " on" : some ? " some" : ""}`} aria-pressed={on} aria-label={label} title={label}
-      disabled={!ids || busy} onClick={click}>
+    <button ref={button} type="button" className={`learned-btn${on ? " on" : some ? " some" : ""}`} aria-pressed={on} aria-label={label} title={label}
+      aria-expanded={choices ? true : undefined} disabled={!ids || (busy && !choices)} onClick={click}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
     </button>
-    {choices && createPortal(<PartsDialog parts={choices} busy={busy} onSave={pick} onClose={() => setChoices(null)}
-      initial={ids.has(clue.id) ? choices : choices.filter((part) => ids.has(prefix + part))} />, document.body)}
+    {choices && <PartsMenu anchor={button.current} parts={choices} onChange={pick} onClose={close}
+      chosen={new Set(ids.has(clue.id) ? choices : choices.filter((part) => ids.has(prefix + part)))} />}
   </>;
 }
