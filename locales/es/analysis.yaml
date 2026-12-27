@@ -58,9 +58,15 @@ zone:
   clues: "Pistas de {zone}"
 
 coach:
+  focus_pin: "Marca donde sugiere el mapa de abajo con las pistas que ya sabes: unos +{points} puntos sin aprender nada."
+  focus_abroad: "Aquí te vas de país un {share}% de las veces, así que se incluyen pistas nacionales."
+  focus_urban: "Aquí pierdes más en rondas urbanas: primero van las pistas urbanas."
+  focus_rural: "Aquí pierdes más en rondas rurales: primero van las pistas rurales."
+  focus_regions: "Primero van las pistas de {names}: ahí pierdes más."
+  focus_miss: "Sueles dejar pasar pistas que sabes, así que primero van las fáciles y el objetivo es más bajo."
   open: Qué aprender ahora
   calculating: Calculando… La primera vez puede tardar.
-  goal: "Objetivo: {goal} (20% más cerca). Tu promedio en las últimas {n} rondas es {average}; unas pocas rondas malas pueden dejarlo muy por debajo de tu ronda típica."
+  goal: "Objetivo: {goal} ({cut}% más cerca). Tu promedio en las últimas {n} rondas es {average}; unas pocas rondas malas pueden dejarlo muy por debajo de tu ronda típica."
   only: "Aprende solo: {parts}"
   partly: Partes que ya aprendiste
   step: "+{gain} puntos → promedio de unos {average}"

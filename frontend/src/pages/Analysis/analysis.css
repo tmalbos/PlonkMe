@@ -69,3 +69,5 @@
 .diag-bar i { display: block; height: 100%; background: var(--coral); }
 .diag-row.good .diag-bar i { background: var(--ok); }
 @media (max-width: 720px) { .diag-row { grid-template-columns: 1fr 40px; } .diag-row .diag-bar, .diag-row .muted { grid-column: 1 / -1; } }
+
+.coach-focus { margin: 0 0 12px; padding: 8px 12px 8px 28px; max-width: 760px; background: var(--raise); border-radius: 8px; line-height: 1.6; }

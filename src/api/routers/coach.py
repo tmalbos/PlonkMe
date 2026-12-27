@@ -1,6 +1,7 @@
 """coach.py — What to learn next to improve in one country."""
 
 import numpy as np
+import shapely
 from fastapi import APIRouter, Request
 
 from src.analysis import coach, diagnosis
@@ -13,12 +14,13 @@ from src.api.routers.hedge_map import OUTLINES_FILE, _data, _regional, _run, _st
 from src.explore.country_clues.clue_imports.clue_titles import classify_full
 from src.explore.country_clues.prefix_groups import outline
 from src.explore.country_clues import learned
-from src.explore.country_clues.clues import ClueSource, _cc
+from src.explore.country_clues.clues import ClueSource, _cc, _load
 from src.geo.coverage import SNAPSHOT_FILE
 from src.geo.hedges import EARTH_KM, load_country, unit_vectors
 from src.i18n.errors import LocalizedHTTPException
 
 ROUNDS = 100
+NOTABLE = 1.15  # an area or region losing 15% more than usual is worth mentioning
 
 router = APIRouter()
 
@@ -62,28 +64,48 @@ def _clue(coverage, source, code: str, clue: dict, marks: set) -> coach.Clue:
     return coach.Clue(clue, coverage.parts(stains, location), size)
 
 
-def _plan(code: str, country: str, average: float, local, default_label: str) -> dict:
+def _states(local, code: str, coverage) -> list | None:
+    """The region of each coverage sample, or None without the divisions file."""
+    layer = local._admin_layer(code) if local else None
+    if layer is None or "state" not in layer.columns:
+        return None
+    points = shapely.points(coverage.samples[:, 0], coverage.samples[:, 1])
+    states = [None] * len(points)
+    for point, row in zip(*layer.sindex.query(points, predicate="intersects"), strict=True):
+        states[point] = layer["state"].iat[row]
+    return states
+
+
+def _plan(code: str, country: str, average: float, local, default_label: str, rounds: list, every: list) -> dict:
     coverage = coach.Coverage(_data(code), local.urban if local else None)
     source = ClueSource(local)
     raw = {c["id"]: c for c in _regional(code)}
     marks = set(learned.load().get(code, []))
     clues = {i: _clue(coverage, source, code, c, marks) for i, c in raw.items()}
     known = {i: _known(i, clue.parts, marks) for i, clue in clues.items()}
-    goal = coach.goal_score(average)
+
+    habits = diagnosis.habits(rounds, every, country, _learned_rounds(code, rounds, coverage, source))
+    coverage.set_focus(habits["areas"], _states(local, code, coverage), habits["regions"])
+    goal = coach.goal_score(average, habits["cut"])
+    nats = {c["id"]: c for c in _load(code) if c.get("scope") == "nat" and c["id"] not in marks}
+    national = {
+        i: (coach.Clue(c, [(None, None)]), coverage.share(next((t for t in c.get("tags") or [] if t in {"Urban", "Rural"}), None)))
+        for i, c in nats.items()
+    }
 
     titles = {i: classify_full(c.get("info") or "", (c.get("tags") or [""])[-1], country)[1] for i, c in raw.items()}
     lessons, gains, rates = {}, {}, {}  # by clue, in the order each one is first needed
-    for clue_id, part, gain, rate in coach.plan(coverage, clues, known, average, goal):
-        lessons.setdefault(clue_id, []).append(part)
+    for clue_id, part, gain, rate in coach.plan(coverage, clues, national, known, average, goal, habits):
+        lessons.setdefault(clue_id, []).extend([] if part is None else [part])
         gains[clue_id] = gains.get(clue_id, 0) + gain
         rates[clue_id] = rates.get(clue_id, 0) + rate
 
-    steps, reached = [], average
+    steps, reached = [], average + habits["pin"]
     for clue_id, parts in lessons.items():
         reached += gains[clue_id]
-        out = _clue_out(code, raw[clue_id])
+        out = _clue_out(code, raw.get(clue_id) or nats[clue_id])
         # Only some areas of a map-only clue: name them, so only those get learned
-        if len(parts) < clues[clue_id].size:
+        if clue_id in raw and len(parts) < clues[clue_id].size:
             out["parts"] = [clues[clue_id].parts[i][0] for i in parts]
         steps.append({
             "clue": out,
@@ -111,7 +133,29 @@ def _plan(code: str, country: str, average: float, local, default_label: str) ->
         for i, c in raw.items()
         if known[i] and i not in marks
     ]
-    return {"goal": goal, "reached": reached >= goal - 0.5, "steps": steps, "partly": partly, "map": hedges}
+    # What tilted the plan, told only when it is big enough to notice
+    focus = []
+    if round(habits["pin"]) >= 1:
+        focus.append({"kind": "pin", "points": round(habits["pin"])})
+    if any(i in nats for i in lessons):
+        focus.append({"kind": "abroad", "share": round(habits["abroad"] * 100)})
+    areas = [name for name, factor in habits["areas"].items() if factor >= NOTABLE]
+    focus += [{"kind": name} for name in areas]
+    regions = sorted((n for n, factor in habits["regions"].items() if factor >= NOTABLE), key=lambda n: -habits["regions"][n])
+    if regions:
+        focus.append({"kind": "regions", "names": ", ".join(regions[:3])})
+    if round(habits["cut"] * 100) < round(diagnosis.FULL_CUT * 100):
+        focus.append({"kind": "miss"})
+
+    return {
+        "goal": goal,
+        "cut": round(habits["cut"] * 100),
+        "focus": focus,
+        "reached": reached >= goal - 0.5,
+        "steps": steps,
+        "partly": partly,
+        "map": hedges,
+    }
 
 
 @router.get("/analysis/coach/{code}")
@@ -127,24 +171,19 @@ async def country_coach(
     ctx = get_ctx(request)
     row = await ctx.db_adapter.fetch_one("SELECT name FROM country WHERE code = $1", code)
     rounds = await load_rounds(ctx.db_adapter, match_type, move_type, _parse_time_limit(time_limit))
-    scores = [
-        dist_to_score(r["distance_km"])
-        for r in rounds
-        if row and (r.get("real_geo") or {}).get("country") == row["name"]
-    ][-ROUNDS:]
-    if not scores:
+    mine = [r for r in rounds if row and (r.get("real_geo") or {}).get("country") == row["name"]][-ROUNDS:]
+    if not mine:
         raise LocalizedHTTPException(422, "coach_no_rounds")
+    scores = [dist_to_score(r["distance_km"]) for r in mine]
     if not SNAPSHOT_FILE.is_file():
         raise LocalizedHTTPException(409, "coverage_missing")
     average = sum(scores) / len(scores)
-    result = await _run(_plan, code, row["name"], average, ctx.local_geo, default_label)
+    result = await _run(_plan, code, row["name"], average, ctx.local_geo, default_label, mine, rounds)
     return result | {"average": round(average), "rounds": len(scores)}
 
 
-def _learned_rounds(code: str, rounds: list, local) -> list[tuple]:
+def _learned_rounds(code: str, rounds: list, coverage, source) -> list[tuple]:
     """Input of diagnosis.learned_use: the rounds whose real spot a learned clue covers."""
-    coverage = coach.Coverage(_data(code), local.urban if local else None)
-    source = ClueSource(local)
     marks = set(learned.load().get(code, []))
     stains = []  # (stain, the area type it is limited to)
     for clue in _regional(code):
@@ -172,6 +211,11 @@ def _learned_rounds(code: str, rounds: list, local) -> list[tuple]:
     return out
 
 
+def _learned_use(code: str, rounds: list, local) -> dict:
+    coverage = coach.Coverage(_data(code), local.urban if local else None)
+    return diagnosis.learned_use(_learned_rounds(code, rounds, coverage, ClueSource(local)))
+
+
 @router.get("/analysis/diagnosis/{code}")
 async def country_diagnosis(
     code: str,
@@ -195,6 +239,6 @@ async def country_diagnosis(
     elif not SNAPSHOT_FILE.is_file():
         result["why_not"] = "coverage"
     else:
-        result["learned"] = diagnosis.learned_use(await _run(_learned_rounds, code, rounds, ctx.local_geo))
+        result["learned"] = await _run(_learned_use, code, rounds, ctx.local_geo)
     return result
 

@@ -58,9 +58,15 @@ zone:
   clues: "Clues for {zone}"
 
 coach:
+  focus_pin: "Pin where the map below suggests for clues you already know: about +{points} points without learning anything."
+  focus_abroad: "You leave the country here about {share}% of the time, so national clues are included."
+  focus_urban: "You lose more in urban rounds here: urban clues go first."
+  focus_rural: "You lose more in rural rounds here: rural clues go first."
+  focus_regions: "Clues for {names} go first: you lose more there."
+  focus_miss: "You often miss clues you know, so easier ones go first and the goal is lower."
   open: What to learn next
   calculating: Calculating… The first time can take a while.
-  goal: "Goal: {goal} (20% closer). Your average over your last {n} rounds is {average}; a few bad rounds can pull it well below your typical one."
+  goal: "Goal: {goal} ({cut}% closer). Your average over your last {n} rounds is {average}; a few bad rounds can pull it well below your typical one."
   only: "Learn only: {parts}"
   partly: Parts you already learned
   step: "+{gain} points → about {average} average"

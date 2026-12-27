@@ -63,3 +63,50 @@ def learned_use(results: list[tuple]) -> dict:
         "loose": loose,
         "good": n - outside - loose,
     }
+
+
+PRIOR_ROUNDS = 10  # how many "average" rounds every habit starts from: a few real ones barely move it
+FULL_CUT, MISS_CUT = 0.2, 0.1  # the goal's cut of the typical error, and how much of it missed clues take away
+
+
+def _weakness(rounds: list, key) -> dict:
+    """{group: how many times more than usual it loses per round}."""
+    lost = [5000 - dist_to_score(r["distance_km"]) for r in rounds]
+    usual = sum(lost) / max(len(lost), 1)
+    groups = defaultdict(list)
+    for r, points in zip(rounds, lost, strict=True):
+        if key(r):
+            groups[key(r)].append(points)
+    return {
+        name: (sum(points) + PRIOR_ROUNDS * usual) / ((len(points) + PRIOR_ROUNDS) * usual) if usual else 1.0
+        for name, points in groups.items()
+    }
+
+
+def habits(rounds: list, every_round: list, country: str, results: list[tuple]) -> dict:
+    """How the coach adapts to a player. `rounds`: the country's; `every_round`: all of them;
+    `results`: as in learned_use."""
+
+    def abroad(r):
+        return (r.get("guess_geo") or {}).get("country") != (r.get("real_geo") or {}).get("country")
+
+    def mean(chosen, otherwise):
+        return sum(dist_to_score(r["distance_km"]) for r in chosen) / len(chosen) if chosen else otherwise
+
+    home = [r for r in rounds if (r.get("guess_geo") or {}).get("country") == country]
+    out = [r for r in rounds if (r.get("guess_geo") or {}).get("country") != country]
+    usual_share = sum(map(abroad, every_round)) / max(len(every_round), 1)
+    share = (len(out) + PRIOR_ROUNDS * usual_share) / (len(rounds) + PRIOR_ROUNDS)
+    home_score = mean(home, mean(rounds, 0))
+    out_score = mean(out, mean([r for r in every_round if abroad(r)], home_score))
+    miss = sum(not inside for _, _, inside in results) / (len(results) + PRIOR_ROUNDS)
+    pin = sum(max(best - score, 0) for score, best, inside in results if inside and score < best - LOOSE)
+    return {
+        "abroad": share,
+        "abroad_gain": max(home_score - out_score, 0),  # points a round gets back by not leaving the country
+        "areas": _weakness(home, lambda r: r["real_geo"].get("area_type")),
+        "regions": _weakness(home, lambda r: r["real_geo"].get("state")),
+        "miss": miss,
+        "cut": FULL_CUT - MISS_CUT * miss,
+        "pin": pin / max(len(rounds), 1),  # points from pinning better what is already known
+    }

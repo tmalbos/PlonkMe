@@ -29,7 +29,10 @@ export default function Coach({ code, qs }) {
   if (err) return <ErrorBox message={err} onRetry={again} />;
   if (!data) return <><p className="muted" role="status">{t("analysis.coach.calculating")}</p><SkeletonRows n={2} h={80} /></>;
   return <div className="conf-block">
-    <p>{t("analysis.coach.goal", { goal: data.goal, average: data.average, n: data.rounds })}</p>
+    <p>{t("analysis.coach.goal", { goal: data.goal, average: data.average, n: data.rounds, cut: data.cut })}</p>
+    {data.focus.length > 0 && <ul className="coach-focus">
+      {data.focus.map((f) => <li key={f.kind}>{t(`analysis.coach.focus_${f.kind}`, f)}</li>)}
+    </ul>}
     {data.steps.length > 0 ? <ul className="rr-act-clues">
       {data.steps.map((s) => <ClueItem key={s.clue.id} onLearned={again}
         c={{ ...s.clue, note: [t("analysis.coach.step", { gain: s.gain, average: s.average }),

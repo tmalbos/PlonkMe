@@ -5,8 +5,10 @@ the stain). Seeing one, the player guesses its hedge point; seeing several, the 
 they overlap; seeing none, the country's. A lesson is one part of a clue: a map-only clue has one per
 named area, any other clue has just one.
 
-Lessons come in order of how often they show up and how easy they are, not of what they add: each one
-that adds something is taken until the goal is reached.
+Lessons come in order of how often they would help and how easy they are, not of what they add: each one
+that adds something is taken until the goal is reached. The player's rounds tilt that order (see
+diagnosis.habits): regions and areas where they lose more come first, national clues weigh as much as
+how often they leave the country, and the more clues they miss, the more ease counts.
 """
 
 import math
@@ -24,12 +26,12 @@ MAX_SAMPLES = 20_000
 MAX_STEPS = 60
 MIN_GAIN = 1  # points a lesson has to add
 PAIR_GAIN = 50  # points an overlap needs over its best clue to be worth its own hedge point
-CLOSER = 0.8  # the goal: the typical error, 20% smaller
 
 
-def goal_score(average: float) -> int:
+def goal_score(average: float, cut: float) -> int:
+    """What the average becomes with a typical error `cut` (0..1) smaller."""
     km = -math.log(min(max(average, 1), 4999) / 5000) / 0.000673
-    return dist_to_score(km * CLOSER)
+    return dist_to_score(km * (1 - cut))
 
 
 @dataclass
@@ -98,11 +100,28 @@ class Coverage:
         self.weights = self.samples[:, 2] / self.samples[:, 2].sum()
         self.default = cached_hedge(self.samples, WORLD_SCALE_KM, 2)[0]
         self.base = _scores(self.default, self.vectors)
+        self.focus = self.weights  # the weights lessons are ordered by
         self._pairs = {}
 
     def rate(self, stain: Stain, chance: float) -> float:
         """Share of the country's rounds in which the stain is seen."""
         return float(self.weights[stain.rows] @ stain.share) * chance
+
+    def set_focus(self, urban: dict, states, regions: dict) -> None:
+        """Count more where the player loses more: by area type and by region (`states`: one per sample)."""
+        factor = np.ones(len(self.samples))
+        if self.located:
+            factor *= np.where(self.urban, urban.get("urban", 1.0), urban.get("rural", 1.0))
+        if states is not None:
+            factor *= np.array([regions.get(state, 1.0) for state in states])
+        focus = self.weights * factor
+        self.focus = focus / focus.sum()
+
+    def share(self, location: str | None) -> float:
+        """Share of the country's rounds where a clue of this location can be seen."""
+        if not self.located or location not in {"Urban", "Rural"}:
+            return 1.0
+        return float(self.weights[self.urban == (location == "Urban")].sum())
 
     def parts(self, clue_stains, location: str | None = None) -> list:
         """[(name, Stain or None)] from the (name, areas) of hedge_map._stains."""
@@ -163,40 +182,57 @@ class Coverage:
         return float(self.weights @ (total + unseen * self.base))
 
 
-def plan(coverage: Coverage, clues: dict, known: dict, average: float, goal: float) -> list[tuple]:
-    """[(clue id, part index, points it adds, rate)]: the next lessons, until the goal is reached.
+def plan(coverage: Coverage, clues: dict, national: dict, known: dict, average: float, goal: float, habits: dict) -> list:
+    """[(clue id, part index or None if national, points it adds, rate)]: the next lessons until the goal.
+
+    `national` is {clue id: (Clue, share of the country's rounds where it can be seen)}; they get back the
+    points lost by leaving the country, the regional ones the rest.
 
     The model starts from someone who knows only `known` ({clue id: part indexes}), who scores far less
     than the user. So its gains are shrunk to the share of the points the user is still missing.
     """
     have = {clue_id: set(known.get(clue_id, ())) for clue_id in clues}
-    left = {
-        (clue_id, part): coverage.rate(stain, clue.frequency())  # area x frequency
-        for clue_id, clue in clues.items()
-        for part, (_, stain) in enumerate(clue.parts)
-        if stain and part not in have[clue_id]
-    }
+    left = {}  # lesson -> share of rounds it would help in, weighted by where the user struggles
+    for clue_id, clue in clues.items():
+        for part, (_, stain) in enumerate(clue.parts):
+            if stain and part not in have[clue_id]:
+                left[clue_id, part] = float(coverage.focus[stain.rows] @ stain.share) * clue.frequency()
+    for clue_id, (clue, share) in national.items():
+        left[clue_id, None] = share * clue.frequency() * habits["abroad"]
 
     def stains():
         return [s for clue_id, clue in clues.items() for s in clue.stains(have[clue_id])]
 
     def priority(lesson):
-        clue_id, _ = lesson
-        return left[lesson] * clues[clue_id].ease(len(have[clue_id]) + 1)
+        clue_id, part = lesson
+        ease = national[clue_id][0].ease(1) if part is None else clues[clue_id].ease(len(have[clue_id]) + 1)
+        return left[lesson] * ease ** (1 + habits["miss"])
 
+    abroad = habits["abroad"] * habits["abroad_gain"]
+    reached = average + habits["pin"]
     current = coverage.exact(stains())
-    scale = (5000 - average) / max(5000 - current, 1)
-    steps, reached = [], average
+    scale = max(5000 - reached - abroad, 0) / max(5000 - current, 1)
+    unseen = 1.0  # chance of seeing none of the national clues learned here
+    steps = []
     while left and reached < goal and len(steps) < MAX_STEPS:
         clue_id, part = lesson = max(left, key=priority)
-        rate = left.pop(lesson)
-        have[clue_id].add(part)
-        total = coverage.exact(stains())
-        gain = (total - current) * scale
-        if gain < MIN_GAIN:
-            have[clue_id].remove(part)
-            continue
-        current = total
+        del left[lesson]
+        if part is None:
+            clue, share = national[clue_id]
+            seen = share * clue.frequency()
+            gain, rate = abroad * unseen * seen, seen * habits["abroad"]
+            if gain < MIN_GAIN:
+                continue
+            unseen *= 1 - seen
+        else:
+            stain = clues[clue_id].parts[part][1]
+            have[clue_id].add(part)
+            total = coverage.exact(stains())
+            gain = (total - current) * scale
+            if gain < MIN_GAIN:
+                have[clue_id].remove(part)
+                continue
+            current, rate = total, coverage.rate(stain, clues[clue_id].frequency())
         reached += gain
         steps.append((clue_id, part, gain, rate))
     return steps
