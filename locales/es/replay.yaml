@@ -131,7 +131,3 @@ line:
   drifted: "Aun con la región encontrada, te desviaste a otras regiones del país."
   wrong: "Hiciste un regionguess incorrecto en {region}."
   but_wrong: "Pero hiciste un regionguess incorrecto: {region}."
-  takeaway_moved: "Para la próxima: una marca anterior valía {points} puntos más. Muévela solo con una pista clara."
-  takeaway_country: "Para la próxima: los puntos se fueron en el país. Empieza por las pistas que distinguen países."
-  takeaway_region: "Para la próxima: tenías el país, pero los puntos se fueron en la región."
-  takeaway_walking: "Para la próxima: caminar te costó {time} que podrías haber usado en tu marca."

@@ -1012,24 +1012,6 @@ def _scores(spot: dict, real: dict) -> int:
     return dist_to_score(km_between(spot["lat"], spot["lng"], real["lat"], real["lng"]))
 
 
-def _takeaway(events, real, locate, score, walking, guess) -> tuple | None:
-    """The one thing that cost the most in this round, if it is clear enough to say."""
-    pins = [e["payload"] for e in events if e["type"] == "PinPosition"]
-    if not pins or score >= 4990:
-        return None
-    lost = max(_scores(p, real) for p in pins) - score
-    if lost >= 100:
-        return "takeaway_moved", {"points": lost}
-    code = (locate(pins[-1]["lat"], pins[-1]["lng"]) or {}).get("country_code")
-    if score < _REGION_SCORE and code:
-        return ("takeaway_country" if code != real["country_code"] else "takeaway_region"), {}
-    wasted = walking["repeat"]["time_ms"] + walking["slow"]["time_ms"]
-    timed_out = guess.get("timed_out") or guess.get("ended")
-    if score < _GOOD_SCORE and timed_out and wasted >= 30_000:
-        return "takeaway_walking", {"time": _dur(wasted)}
-    return None
-
-
 def marked_timeline(
     timeline: list[dict], phases: list[dict], events: list[dict], real: dict, locate, score: int,
     walking: dict,
@@ -1060,11 +1042,11 @@ def marked_timeline(
         wasted = walking["repeat"]["time_ms"] + walking["slow"]["time_ms"]
         wasted_steps = walking["repeat"]["steps"]
         key = "wasted" if not wasted_steps else "wasted_step" if wasted_steps == 1 else "wasted_steps"
-        worst = min(moves, key=lambda e: _SEVERITY.index(e["grade"]))["grade"]
+        grade = "blunder" if wasted > 60_000 else "mistake" if wasted >= 30_000 else "inaccuracy"
         if round(wasted / 1000) * 1000 > _REVISIT_MS:
             out.append({
                 **max(moves, key=lambda e: e["t_ms"]),
-                "grade": worst,
+                "grade": grade,
                 "count": 1,
                 "msg": (key, {"steps": wasted_steps, "time": _dur(wasted)}),
                 "focus": {"paths": _rewalked(events)},
@@ -1133,7 +1115,7 @@ def marked_timeline(
             )
             if unused:
                 key = "later_found" if state else "later_found_region"
-                add(p, "best", key, where, names_area=True, names_country=True)
+                add(p, "miss", key, where, names_area=True, names_country=True)
             elif country_done:
                 add(p, "best", f"narrowed{suffix}", where, names_area=True)
             else:
@@ -1363,7 +1345,7 @@ def marked_timeline(
     if end - events[0]["time"] >= BRILLIANT_MS and _idle_share(events) >= _SLOW_IDLE_SHARE:
         add(
             phases[0],
-            "inaccuracy",
+            "mistake",
             "slowly",
         )
 
@@ -1409,11 +1391,6 @@ def marked_timeline(
             e["view"], e["t_ms"] = before
             del e["prefix"]
 
-    # The line that ends the round goes last, followed only by the takeaway.
+    # The line that ends the round goes last.
     out.sort(key=lambda e: (e["kind"] == "guess" and _key(e) != "sent_right", e["t_ms"]))
-    if guess and (msg := _takeaway(events, real, locate, score, walking, guess)):
-        out.append({
-            "t_ms": end, "kind": "guess", "grade": "", "msg": msg, "note": "", "count": 1,
-            "saved_ms": 0.0, "focus": None, "view": None,
-        })
     return out

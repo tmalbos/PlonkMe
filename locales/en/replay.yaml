@@ -131,7 +131,3 @@ line:
   drifted: "Even with the region found, you drifted to other regions of the country."
   wrong: "You incorrectly regionguessed {region}."
   but_wrong: "But you incorrectly regionguessed it as {region}."
-  takeaway_moved: "Takeaway: an earlier pin was worth {points} more points. Only move it on a clear clue."
-  takeaway_country: "Takeaway: the country is where the points went. Start with the clues that tell countries apart."
-  takeaway_region: "Takeaway: you had the country, but the region is where the points went."
-  takeaway_walking: "Takeaway: walking cost you {time} that could have gone into your pin."
