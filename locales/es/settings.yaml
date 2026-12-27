@@ -89,6 +89,12 @@ maps:
   heading: Mapas
   desc: De dónde vienen las teselas del mapa y las fotos de Street View.
 
+coach:
+  heading: "Coach"
+  desc: "Lo que el coach te pide aprender."
+  label: "Pistas nuevas por día"
+  hint: "Se planifica una semana de una vez. Cambiarlo planifica una semana nueva."
+
 coverage:
   label: Cobertura de Street View
   hint: La usa el Hedge map. Descarga la última captura de sv-map. Puede ser un archivo grande.

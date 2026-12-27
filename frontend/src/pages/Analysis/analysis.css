@@ -71,3 +71,6 @@
 @media (max-width: 720px) { .diag-row { grid-template-columns: 1fr 40px; } .diag-row .diag-bar, .diag-row .muted { grid-column: 1 / -1; } }
 
 .coach-focus { margin: 0 0 12px; padding: 8px 12px 8px 28px; max-width: 760px; background: var(--raise); border-radius: 8px; line-height: 1.6; }
+
+.today { margin: 12px 0 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.today h3 { margin: 0 0 10px; }

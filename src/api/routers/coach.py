@@ -1,10 +1,13 @@
-"""coach.py — What to learn next to improve in one country."""
+"""coach.py — What to learn next: in one country, and day by day across them."""
+
+import asyncio
 
 import numpy as np
 import shapely
 from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
 
-from src.analysis import coach, diagnosis
+from src.analysis import coach, coach_week, diagnosis
 from src.analysis.report import load_rounds
 from src.analysis.report_actions import _clue_out
 from src.analysis.scoring import dist_to_score
@@ -18,11 +21,13 @@ from src.explore.country_clues.clues import ClueSource, _cc, _load
 from src.geo.coverage import SNAPSHOT_FILE
 from src.geo.hedges import EARTH_KM, load_country, unit_vectors
 from src.i18n.errors import LocalizedHTTPException
+from src.shared import prefs
 
 ROUNDS = 100
 NOTABLE = 1.15  # an area or region losing 15% more than usual is worth mentioning
 
 router = APIRouter()
+_week_lock = asyncio.Lock()
 
 
 def _known(clue_id: str, parts: list, marks: set) -> set:
@@ -95,7 +100,12 @@ def _plan(code: str, country: str, average: float, local, default_label: str, ro
 
     titles = {i: classify_full(c.get("info") or "", (c.get("tags") or [""])[-1], country)[1] for i, c in raw.items()}
     lessons, gains, rates = {}, {}, {}  # by clue, in the order each one is first needed
+    single = []  # the same lessons one by one, in order
     for clue_id, part, gain, rate in coach.plan(coverage, clues, national, known, average, goal, habits):
+        out = _clue_out(code, raw.get(clue_id) or nats[clue_id])
+        if part is not None and clues[clue_id].size > 1:
+            out["parts"] = [clues[clue_id].parts[part][0]]
+        single.append({"clue": out, "gain": round(gain)})
         lessons.setdefault(clue_id, []).extend([] if part is None else [part])
         gains[clue_id] = gains.get(clue_id, 0) + gain
         rates[clue_id] = rates.get(clue_id, 0) + rate
@@ -153,6 +163,7 @@ def _plan(code: str, country: str, average: float, local, default_label: str, ro
         "focus": focus,
         "reached": reached >= goal - 0.5,
         "steps": steps,
+        "lessons": single,
         "partly": partly,
         "map": hedges,
     }
@@ -179,7 +190,74 @@ async def country_coach(
         raise LocalizedHTTPException(409, "coverage_missing")
     average = sum(scores) / len(scores)
     result = await _run(_plan, code, row["name"], average, ctx.local_geo, default_label, mine, rounds)
+    del result["lessons"]
     return result | {"average": round(average), "rounds": len(scores)}
+
+
+class CoachSettings(BaseModel):
+    per_day: int = Field(ge=1, le=10)
+
+
+@router.get("/coach/settings")
+async def coach_settings():
+    return {"per_day": coach_week.per_day()}
+
+
+@router.put("/coach/settings")
+async def put_coach_settings(body: CoachSettings):
+    prefs.update(coach_rules_per_day=body.per_day)
+    return {"per_day": body.per_day}
+
+
+async def _week_lessons(ctx, rounds: list, needed: int, default_label: str) -> list:
+    """Lessons for a week: all those of the country most worth studying, then of the next, until enough."""
+    codes = {r["name"]: r["code"] for r in await ctx.db_adapter.fetch_rows("SELECT code, name FROM country")}
+    chosen = []
+    for name in coach_week.rank(rounds, lambda average: coach.goal_score(average, diagnosis.FULL_CUT)):
+        code = codes.get(name)
+        if needed <= 0:
+            break
+        if not code or not _load(_cc(code)):
+            continue
+        code = _cc(code)
+        mine = [r for r in rounds if (r.get("real_geo") or {}).get("country") == name][-ROUNDS:]
+        average = sum(dist_to_score(r["distance_km"]) for r in mine) / len(mine)
+        try:
+            result = await _run(_plan, code, name, average, ctx.local_geo, default_label, mine, rounds)
+        except LocalizedHTTPException:  # e.g. a country the coverage does not have
+            continue
+        lessons = [lesson | {"code": code, "country": name} for lesson in result["lessons"][:needed]]
+        if lessons:
+            chosen.append(lessons)
+            needed -= len(lessons)
+    return coach_week.mix(chosen)
+
+
+@router.get("/coach/week")
+async def coach_today(
+    request: Request,
+    match_type: str = "daily",
+    move_type: str = "moving",
+    time_limit: str = "180",
+    default_label: str = "Otherwise",
+):
+    ctx = get_ctx(request)
+    key = f"{match_type}|{move_type}|{time_limit}"
+    async with _week_lock:  # building a week is slow: never twice at once
+        size = coach_week.per_day()
+        week = coach_week.load(key, size)
+        if week is None:
+            if not SNAPSHOT_FILE.is_file():
+                raise LocalizedHTTPException(409, "coverage_missing")
+            rounds = await load_rounds(ctx.db_adapter, match_type, move_type, _parse_time_limit(time_limit))
+            lessons = await _week_lessons(ctx, rounds, size * coach_week.DAYS, default_label)
+            week = coach_week.new(key, size, lessons)
+    day = week["day"]
+    return {
+        "day": day + 1,
+        "days": min(coach_week.DAYS, -(-len(week["lessons"]) // size)),
+        "lessons": week["lessons"][day * size : (day + 1) * size],
+    }
 
 
 def _learned_rounds(code: str, rounds: list, coverage, source) -> list[tuple]:

@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import ErrorBox from "../components/ErrorBox.jsx";
+import CoachCard from "../components/CoachCard.jsx";
 import CoverageCard from "../components/CoverageCard.jsx";
 import DecksCard from "../components/DecksCard.jsx";
 import MapSourceCard from "../components/MapSourceCard.jsx";
@@ -97,6 +98,7 @@ export default function Settings() {
       { id: "keys", label: t("settings.sections.keys.title") },
       { id: "look", label: t("settings.sections.look.title") },
     ]),
+    { id: "coach", label: t("settings.coach.heading") },
     { id: "clues", label: t("settings.clues.heading") },
     { id: "maps", label: t("settings.maps.heading") },
   ];
@@ -155,6 +157,9 @@ export default function Settings() {
             </>}
           </Section>
         </>}
+        <Section id="coach" title={t("settings.coach.heading")} desc={t("settings.coach.desc")} note={t("settings.autosave")}>
+          <CoachCard />
+        </Section>
         <Section id="clues" title={t("settings.clues.heading")} desc={t("settings.clues.desc")} note={t("settings.autosave")}>
           <DecksCard />
           <ProjectionsCard />

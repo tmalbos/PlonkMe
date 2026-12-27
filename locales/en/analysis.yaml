@@ -99,6 +99,12 @@ diag:
   no_marks: "Mark the clues you know to see how well you use them."
   no_coverage: "Download the Street View coverage in Settings to see this."
 
+today:
+  title: "Today's clues"
+  day: "day {day} of {days}"
+  preparing: "Preparing your week… This can take a few minutes."
+  none: "There are no clues to suggest yet."
+
 trend:
   improving: Improving
   slipping: Slipping

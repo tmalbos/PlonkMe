@@ -89,6 +89,12 @@ maps:
   heading: Maps
   desc: Where map tiles and Street View photos come from.
 
+coach:
+  heading: "Coach"
+  desc: "What the coach asks you to learn."
+  label: "New clues per day"
+  hint: "A week of them is planned at once. Changing this plans a new week."
+
 coverage:
   label: Street View coverage
   hint: Used by the Hedge map. Downloads the latest snapshot from sv-map. It can be a large file.

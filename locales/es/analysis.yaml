@@ -99,6 +99,12 @@ diag:
   no_marks: "Marca las pistas que sabes para ver qué tan bien las usas."
   no_coverage: "Descarga la cobertura de Street View en Ajustes para ver esto."
 
+today:
+  title: "Pistas de hoy"
+  day: "día {day} de {days}"
+  preparing: "Preparando tu semana… Puede tardar unos minutos."
+  none: "Todavía no hay pistas para sugerir."
+
 trend:
   improving: Mejorando
   slipping: Empeorando
