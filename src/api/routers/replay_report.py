@@ -68,11 +68,29 @@ def _place(*parts) -> str:
     return ", ".join(dict.fromkeys(p for p in parts if p))
 
 
+def _match_guess(events: list[dict], row: dict) -> list[dict]:
+    """Make the replay's last pin the guess GeoGuessr scored.
+
+    Clicks made as the time ran out may not count, and the final pin is sometimes not recorded.
+    """
+    if not events or row["guess_latitude"] is None:
+        return events
+    lat, lng = float(row["guess_latitude"]), float(row["guess_longitude"])
+    pins = [i for i, e in enumerate(events) if e["type"] == "PinPosition"]
+    for i in reversed(pins):
+        p = events[i]["payload"]
+        if km_between(p["lat"], p["lng"], lat, lng) <= 0.01:
+            late = {j for j in pins if j > i}
+            return [e for j, e in enumerate(events) if j not in late]
+    pin = {"type": "PinPosition", "time": events[-1]["time"], "payload": {"lat": lat, "lng": lng}}
+    return [*events, pin]
+
+
 def _round_payload(row: dict, locate, countries_in, region_bounds) -> dict:
     events = row["events"]
     if isinstance(events, str):
         events = json.loads(events)
-    events = events or []
+    events = _match_guess(events or [], row)
     real = {
         "lat": float(row["real_latitude"]),
         "lng": float(row["real_longitude"]),
