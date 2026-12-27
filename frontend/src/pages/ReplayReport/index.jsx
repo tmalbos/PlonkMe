@@ -81,18 +81,18 @@ export function ClueItem({ c, onLearned }) {
 /** The (at most two) things worth working on after this game. Computed by the backend (report_actions.py). */
 const Mark5K = () => <img className="rr-5k" src="/pins/5k.png" alt="5K" />;
 /** Every mention of a perfect score shows GeoGuessr's 5K mark. */
-const fiveK = (text) => text.split(/5000 points|5K/).flatMap((part, i) => (i ? [<Mark5K key={i} />, part] : [part]));
+const fiveK = (text) => text.split(/5000 points|5000 puntos|5K/).flatMap((part, i) => (i ? [<Mark5K key={i} />, part] : [part]));
 
 /** The line, with the "this" of "saw this" / "seeing this" linking to what was seen in Street View. */
 function Text({ e }) {
-  const m = e.view && e.text.match(/^(.*?(?:saw|seeing|stared at) )this(.*)$/);
+  const m = e.view && e.text.match(/^(.*?(?:saw|seeing|stared at|viste|ver|mirando) )(this|esto)(.*)$/);
   if (!m) return fiveK(e.text);
   const { lat, lng, heading, pitch, fov } = e.view;
   const url = `https://www.google.com/maps/@?${new URLSearchParams({
     api: 1, map_action: "pano", viewpoint: `${lat},${lng}`, heading, pitch, fov,
   })}`;
   const stop = (ev) => ev.stopPropagation();
-  return <>{m[1]}<a href={url} target="_blank" rel="noreferrer" onClick={stop} onKeyDown={stop}>this</a>{m[2]}</>;
+  return <>{m[1]}<a href={url} target="_blank" rel="noreferrer" onClick={stop} onKeyDown={stop}>{m[2]}</a>{m[3]}</>;
 }
 
 function Actions({ list, onLearned, onShow }) {

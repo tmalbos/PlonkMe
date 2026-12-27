@@ -211,7 +211,7 @@ def _pin_place(admin, with_country: bool) -> str:
 
 
 def _part_of_region(admin, lat, lng, region_bounds) -> str:
-    """'central Kunene region': where inside the FIRST-level division the point is (never the 2nd level)."""
+    """'central Kunene': where inside the FIRST-level division the point is (never the 2nd level)."""
     state, code = admin.get("state"), admin.get("country_code")
     if not state or not code or state == admin.get("country") or region_bounds is None:
         return ""
@@ -221,7 +221,7 @@ def _part_of_region(admin, lat, lng, region_bounds) -> str:
         return ""
     if not bounds:
         return ""
-    return f"{position_in_box(lat, lng, bounds)} {with_term(state, code)}"
+    return f"{position_in_box(lat, lng, bounds)} {state}"
 
 
 def _view_place(level, admin, lat, lng, region_bounds=None) -> str:

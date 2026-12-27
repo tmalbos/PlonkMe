@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from src.analysis.replay_behavior import analyze_round, build_path, km_between, searched_polygons
 from src.analysis.replay_grading import grade_phases, summarize_grades
 from src.analysis.replay_look import add_looks
-from src.analysis.replay_narrative import marked_timeline, narrate
+from src.analysis.replay_narrative import marked_timeline, narrate, render
 from src.analysis.replay_savings import merge_parts, round_savings
 from src.analysis.replay_stages import stage_breakdown, summarize_stages
 from src.analysis.report_actions import build_actions, replay_signals
@@ -20,6 +20,7 @@ from src.explore.country_clues import learned
 from src.explore.country_clues.clues import ClueSource
 from src.geoguessr.client import CookieExpiredError
 from src.i18n.errors import LocalizedHTTPException
+from src.i18n.lang import catalog, current_lang
 from src.sync.replays import ensure_replays
 
 logger = logging.getLogger("uvicorn.error")
@@ -275,4 +276,7 @@ async def replay_report(challenge_token: str, game_id: str, request: Request):
         if len(_CACHE) >= _CACHE_MAX:
             _CACHE.pop(next(iter(_CACHE)))
         _CACHE[cache_key] = entry
-    return {**entry["report"], "actions": await _actions(ctx, local, entry)}
+    msgs, lang = await catalog("replay"), current_lang()
+    report = entry["report"]
+    rounds = [{**r, "timeline": render(r["timeline"], msgs, lang)} for r in report["rounds"]]
+    return {**report, "rounds": rounds, "actions": await _actions(ctx, local, entry)}

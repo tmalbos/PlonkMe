@@ -10,6 +10,7 @@ Look events carry a `view`; the UI shows it as a Street View photo when the even
 import re
 
 from src.analysis.replay_behavior import km_between
+from src.analysis.replay_grading import BRILLIANT_MS
 from src.analysis.replay_look import STARE_DRIFT_DEG, ZOOM_IN_MIN, view_of
 from src.analysis.replay_stages import is_5k
 from src.analysis.scoring import dist_to_score
@@ -423,6 +424,39 @@ TEXT = {
 }
 
 
+# Parts of a place name that are words, not names (see replay_behavior).
+_PLACE_WORDS = re.compile(
+    r"\b(central|northern|southern|eastern|western|a wide area around) ([A-Z][^,]*)"
+)
+
+
+def render(timeline: list[dict], msgs: dict[str, str], lang: str) -> list[dict]:
+    """Write marked_timeline's lines in the user's language (msgs: the `replay` catalog)."""
+
+    def place(m: re.Match) -> str:
+        key = "around" if m[1].startswith("a ") else m[1]
+        return msgs[f"line.place_{key}"].format(name=m[2])
+
+    def fill(msg: tuple) -> str:
+        key, params = msg
+        params = {
+            k: _PLACE_WORDS.sub(place, v) if isinstance(v, str) else v for k, v in params.items()
+        }
+        return msgs[f"line.{key}"].format(**params)
+
+    out = []
+    for e in timeline:
+        text = fill(e["msg"])
+        if prefix := e.get("prefix"):
+            text = msgs[f"line.prefix_{prefix}"].format(line=text[0].lower() + text[1:])
+        if lang == "en":
+            text = _NEEDS_THE.sub(r"\1 the \2", text)
+        item = {k: v for k, v in e.items() if k not in {"msg", "prefix", "note_msg"}}
+        note = e.get("note_msg")
+        out.append({**item, "text": text, "note": fill(note) if note else ""})
+    return out
+
+
 def saved_ms(p: dict) -> float:
     """Time that efficient movement / zooming would have saved on this event (0 if it was fine)."""
     if p["key"] in {"run", "speed_move", "zoom_speed"} and p.get("speed_grade") in SAVING_GRADES:
@@ -430,16 +464,14 @@ def saved_ms(p: dict) -> float:
     return p.get("extra_saved", 0.0)  # a zoom that carries its own speed in the sentence
 
 
-def _note(p: dict) -> str:
+def _note(p: dict) -> tuple | None:
     """An extra line for efficiency events: how much time was left on the table."""
     ms = saved_ms(p)
     if not ms:
-        return ""
+        return None
     if p["key"] in {"run", "speed_move"}:
-        return f"If you had fast-moved, you could have saved about {ms / 1000:.1f}s"
-    return (
-        f"If you had properly zoomed into {p['place']}, you could have saved about {ms / 1000:.1f}s"
-    )
+        return "note_fast", {"s": f"{ms / 1000:.1f}"}
+    return "note_zoom", {"place": p["place"], "s": f"{ms / 1000:.1f}"}
 
 
 def _text(p: dict, ctx: dict) -> str:
@@ -568,7 +600,8 @@ def narrate(phases: list[dict]) -> list[dict]:
             "kind": p["kind"],
             "grade": grade,
             "text": text,
-            "note": note,
+            "note": "",
+            "note_msg": note,
             "count": 1,
             "saved_ms": saved,
             "focus": p.get("focus"),  # what to show on the map when the event is clicked
@@ -604,7 +637,7 @@ def narrate(phases: list[dict]) -> list[dict]:
                         ),
                         "best" if p.get("in_real_country") else "blunder",
                         0.0,
-                        "",
+                        None,
                         view,
                     )
                     ctx = {
@@ -688,14 +721,14 @@ def _in_pinpoint_area(p: dict, real: dict) -> bool:
     return km_between(point[0], point[1], real["lat"], real["lng"]) <= _PINPOINT_AREA_KM
 
 
-def _pin_text(p: dict, real: dict, locate) -> str:
+def _pin_msg(p: dict, real: dict, locate) -> tuple:
     d = p["dist_km"]
     code = (locate(p["lat"], p["lng"]) or {}).get("country_code")
     if code and code != real["country_code"]:
-        return f"You pinned the wrong country, {_dist(d)} away."
+        return "pinned_wrong_country", {"dist": _dist(d)}
     if p["key"] == "pin_wrong_region":
-        return f"You pinned the wrong region of {real['country']}, {_dist(d)} away."
-    return f"Your pin missed the spot by {_dist(d)}."
+        return "pinned_wrong_region", {"country": real["country"], "dist": _dist(d)}
+    return "pin_missed", {"dist": _dist(d)}
 
 
 def _map_time(events: list[dict], until: float) -> float:
@@ -869,6 +902,8 @@ def _split_searches(items: list[dict], phases: list[dict]) -> tuple[list[dict], 
 def _named(place: str, country: str) -> str:
     """A region's name as said in a line; "" when it says nothing beyond the country."""
     place = (place or "").removeprefix("a wide area around ").removesuffix(" state")
+    if place.startswith("the world"):
+        return ""
     return "" if not place or country in place or UNKNOWN_PLACE in place else place
 
 
@@ -920,48 +955,79 @@ def _search_lines(items: list[dict], phases: list[dict], real: dict, locate) -> 
     return list(lines.values())
 
 
+_FOUND = {"found_zoom", "straight", "straight_region", "found", "found_region"}
+_PIN_KEYS = ("first_pin", "a_pin", "moved_worse", "wrong_", "same_region", "another_to_pin")
+
+
+def _key(e: dict) -> str:
+    return e.get("msg", ("",))[0]
+
+
 def _weave(items: list[dict], real: dict) -> list[dict]:
     """Write each line from what had happened before it, so the lines read as one story."""
     country_known = area_known = False
     drift = None  # the one line about leaving the right area's surroundings
     guessed = False  # a guess at the place (search or pin) has been told already
     repeats = []
-    previous = ""
+    previous = ""  # key of the line before
     for e in sorted(items, key=lambda x: x["t_ms"]):
         if "searched" in e:
             where = e.pop("searched")
             region = e.pop("region", "")
             if where:
-                start = "Then you" if country_known or guessed else "You"
-                named = f"{region}, {where}" if region else where
-                e["text"] = f"{start} regionguessed {named}."
+                key = "then_regionguess" if country_known or guessed else "regionguess"
+                e["msg"] = key, {"place": f"{region}, {where}" if region else where}
             elif area_known:
-                e["text"] = "Even with the region found, you drifted to other regions of the country."
+                e["msg"] = "drifted", {}
             else:
-                e["text"] = (
-                    f"But you incorrectly regionguessed it as {region}."
-                    if "figured out" in previous or "the right country" in previous
-                    else f"You incorrectly regionguessed {region}."
-                )
+                key = "but_wrong" if previous in {"found_zoom", "search_country"} else "wrong"
+                e["msg"] = key, {"region": region}
             if not where:
                 if drift:
                     drift["grade"] = min(drift["grade"], e["grade"], key=_SEVERITY.index)
                     repeats.append(e)
                 else:
                     drift = e
-        previous = e["text"]
-        guessed = guessed or "regionguessed" in e["text"] or " pin " in e["text"]
-        if area_known and "your pin in the wrong region, " in e["text"]:
-            e["text"] = f"Although you ended up pinning {e['text'].rsplit(', ', 1)[1]}"
+        previous = _key(e)
+        guessed = guessed or "regionguess" in previous or previous.startswith(_PIN_KEYS)
+        if area_known and previous in {"wrong_region_a", "wrong_region_a_in"}:
+            params = e["msg"][1]
+            e["msg"] = ("although_in" if "state" in params else "although"), params
         country_known = country_known or e.pop("names_country", False)
         area_known = area_known or e.pop("names_area", False)
         if e.pop("arrives", False) and guessed:
-            e["text"] = e["text"].replace("You went straight to", "You found")
+            key, params = e["msg"]
+            e["msg"] = key.replace("straight", "found"), params
     lines = sorted((x for x in items if x not in repeats), key=lambda x: x["t_ms"])
-    told = [x for x in lines if not x["text"].startswith("You played this one slowly")]
-    if told and told[0]["text"].startswith("You moved around inefficiently"):
-        told[0]["text"] = "While looking for clues, y" + told[0]["text"][1:]
+    told = [x for x in lines if _key(x) != "slowly"]
+    if told and _key(told[0]).startswith("wasted"):
+        told[0]["prefix"] = "while_looking"
     return lines
+
+
+_NOT_YOU = {"then_regionguess", "but_wrong", "drifted"}  # lines that don't open with "You"
+
+
+def _scores(spot: dict, real: dict) -> int:
+    return dist_to_score(km_between(spot["lat"], spot["lng"], real["lat"], real["lng"]))
+
+
+def _takeaway(events, real, locate, score, walking, guess) -> tuple | None:
+    """The one thing that cost the most in this round, if it is clear enough to say."""
+    pins = [e["payload"] for e in events if e["type"] == "PinPosition"]
+    if not pins or score >= 4990:
+        return None
+    lost = max(_scores(p, real) for p in pins) - score
+    if lost >= 100:
+        return "takeaway_moved", {"points": lost}
+    code = (locate(pins[-1]["lat"], pins[-1]["lng"]) or {}).get("country_code")
+    if score < _REGION_SCORE and code:
+        return ("takeaway_country" if code != real["country_code"] else "takeaway_region"), {}
+    wasted = walking["repeat"]["time_ms"] + walking["slow"]["time_ms"]
+    timed_out = guess.get("timed_out") or guess.get("ended")
+    if score < _GOOD_SCORE and timed_out and wasted >= 30_000:
+        return "takeaway_walking", {"time": _dur(wasted)}
+    return None
 
 
 def marked_timeline(
@@ -993,32 +1059,38 @@ def marked_timeline(
     if moves:  # one line for all the wasted movement, slow or over the same ground
         wasted = walking["repeat"]["time_ms"] + walking["slow"]["time_ms"]
         wasted_steps = walking["repeat"]["steps"]
-        steps_text = f"{wasted_steps} step{'s' if wasted_steps != 1 else ''} and " if wasted_steps else ""
+        key = "wasted" if not wasted_steps else "wasted_step" if wasted_steps == 1 else "wasted_steps"
         worst = min(moves, key=lambda e: _SEVERITY.index(e["grade"]))["grade"]
-        if wasted >= 1000 or steps_text:
+        if round(wasted / 1000) * 1000 > _REVISIT_MS:
             out.append({
-                **moves[0],
-                "grade": worst if wasted >= _REVISIT_MS else "",
+                **max(moves, key=lambda e: e["t_ms"]),
+                "grade": worst,
                 "count": 1,
-                "text": f"You moved around inefficiently, wasting {steps_text}{_dur(wasted)}.",
+                "msg": (key, {"steps": wasted_steps, "time": _dur(wasted)}),
                 "focus": {"paths": _rewalked(events)},
                 "view": None,
             })
 
     pin_phases = {p["t"]: p for p in phases if p["kind"] == "pin"}
     out = [
-        {**e, "text": _pin_text(pin_phases[e["t_ms"]], real, locate)}
+        {**e, "msg": _pin_msg(pin_phases[e["t_ms"]], real, locate)}
         if e["kind"] == "pin" and e["t_ms"] in pin_phases
         else e
         for e in out
     ]
 
-    def add(p: dict, grade: str, text: str, **told) -> None:
+    # the confirmed guess is the only line taken as narrated
+    out = [
+        {**e, "msg": ("confirmed", {"score": score})} if e["kind"] == "guess" else e for e in out
+    ]
+    pin_events = [e for e in events if e["type"] == "PinPosition"]
+
+    def add(p: dict, grade: str, key: str, params: dict | None = None, **told) -> None:
         item = {
             "t_ms": p["t"],
             "kind": p["kind"],
             "grade": grade,
-            "text": text,
+            "msg": (key, params or {}),
             "note": "",
             "count": 1,
             "saved_ms": 0.0,
@@ -1042,7 +1114,7 @@ def marked_timeline(
         elif p.get("misread") and not country_done:
             if not any(e.get("searched") == p["misread"] for e in out):
                 region = _named(p["misread_region"], p["misread"])
-                add(p, "mistake", "", searched=p["misread"], region=region)
+                add(p, "mistake", "", searched=p["misread"], region=region)  # worded by _weave
             continue
         elif p["key"] == "zoom_in" and p.get("level") not in {"world", "wide"}:
             in_country = bool(p.get("in_real_country"))
@@ -1053,28 +1125,32 @@ def marked_timeline(
             found = p
         country, state = real["country"], real["state"]
         if in_region and not region_done:
-            where = f"{state}, {country}" if state else f"the right region of {country}"
-            if country_done:
-                area = state or f"the right region of {country}"
-                add(p, "best", f"You narrowed it down to {area}.", names_area=True)
+            where = {"state": state, "country": country}
+            suffix = "" if state else "_region"
+            # found only after pinning, and the pin never went there
+            unused = any(e["time"] < p["t"] for e in pin_events) and not any(
+                _scores(e["payload"], real) >= _REGION_SCORE for e in pin_events
+            )
+            if unused:
+                key = "later_found" if state else "later_found_region"
+                add(p, "best", key, where, names_area=True, names_country=True)
+            elif country_done:
+                add(p, "best", f"narrowed{suffix}", where, names_area=True)
             else:
                 add(
-                    p, "best", f"You went straight to {where}.",
+                    p, "best", f"straight{suffix}", where,
                     arrives=True, names_area=True, names_country=True,
                 )
             country_done = region_done = True
         elif in_country and not country_done:
-            text = {
-                "zoom": f"You figured out you were in {country}.",
-                "scan": f"You started searching {country}, the right country.",
-            }[how]
-            add(p, "best", text, names_country=True)
+            key = {"zoom": "found_zoom", "scan": "search_country"}[how]
+            add(p, "best", key, {"country": country}, names_country=True)
             country_done = True
 
     if found is None and (searched := _map_time(events, end)) >= _SEARCH_MS:
         grade = "mistake" if searched >= 2 * _SEARCH_MS else "inaccuracy"
         # not the line that ends the round, so it must not sort as one
-        add({**phases[-1], "kind": "map"}, grade, f"You searched the map for {_dur(searched)} and never got to the right region.")
+        add({**phases[-1], "kind": "map"}, grade, "never_region", {"time": _dur(searched)})
     close = next((p for p in phases if _in_pinpoint_area(p, real)), None)
     last_pin = next((p for p in reversed(phases) if p["kind"] == "pin"), None)
     spots = [e for e in events if e["type"] == "PinPosition"]
@@ -1092,11 +1168,11 @@ def marked_timeline(
                 add(
                     {**last_pin, "t": on_5k[0] - 1},
                     grade,
-                    f"With the region found, it took you another {_dur(took)} to pin it down.",
+                    "another_to_pin",
+                    {"time": _dur(took)},
                 )
             else:
-                text = "Even after finding the right region, you weren't able to pinpoint it after"
-                add(last_pin, grade, f"{text} {_dur(took)}.")
+                add(last_pin, grade, "even_after", {"time": _dur(took)})
     verified = sum(
         g["t1"] - g["t0"] for g in (stages or {}).get("segments", []) if g["stage"] == "verify"
     )
@@ -1104,22 +1180,22 @@ def marked_timeline(
         (p for p in phases if p["kind"] == "pin" and p["grade"] in {"brilliant", "great"}), None
     )
     took_ms = quick["t"] - events[0]["time"] if quick else 0
-    just = "just " if took_ms < _LATE_MS else ""
-    after = f" after {just}{_dur(took_ms)}" if quick else ""
+    after = ("_after_just" if took_ms < _LATE_MS else "_after") if quick else ""
+    took_text = {"time": _dur(took_ms)}
     if got_5k and last_pin:
         on_it = {**last_pin, "t": on_5k[0]}
-        short = "" if last_pin["key"] == "pin_exact" else ", although not exactly on the spot"
+        short = "" if last_pin["key"] == "pin_exact" else "_off"
         grade = quick["grade"] if quick else last_pin["earned"]
-        add(on_it, grade, f"You pinned the 5K area{after}{short}.", names_area=True)
+        add(on_it, grade, f"k5{after}{short}", took_text, names_area=True)
         if verified >= _VERIFY_MS:
             grade = (
                 "blunder"
                 if verified > 60_000
                 else "mistake" if verified > 20_000 else "inaccuracy"
             )
-            add({**on_it, "t": on_5k[0] + 1}, grade, f"But you verified for {_dur(verified)}.")
+            add({**on_it, "t": on_5k[0] + 1}, grade, "verified", {"time": _dur(verified)})
     elif quick:
-        add(quick, quick["grade"], f"You pinned the 5K area{after}.", names_area=True)
+        add(quick, quick["grade"], f"k5{after}", took_text, names_area=True)
 
     runs = [p for p in phases if p["key"] in {"run", "speed_move"}]
     if (
@@ -1127,7 +1203,7 @@ def marked_timeline(
         and not repeated
         and all(p.get("speed_grade") in _EFFICIENT for p in runs)
     ):
-        add(runs[0], "excellent", "You moved quickly and never retraced a step.")
+        add(runs[0], "best", "quick_moves")
 
     pins = [p for p in phases if p["kind"] == "pin"]
     if (
@@ -1140,17 +1216,17 @@ def marked_timeline(
         and verified < _VERIFY_MS
         and not _moved_away(events, real, score)
     ):
-        add(guess, "best", "You sent it right away, without second-guessing.")
+        add(guess, "best", "sent_right")
 
     if guess and (guess.get("timed_out") or guess.get("ended")):
         out = [e for e in out if e["kind"] != "guess"]
-        add(guess, guess["grade"] or "inaccuracy", f"Time ran out: {score} points.")
+        add(guess, guess["grade"] or "inaccuracy", "time_out", {"score": score})
     elif guess and guess["key"] == "no_guess":
         out = [e for e in out if e["kind"] != "guess"]
-        add(guess, guess.get("grade") or "", "The round ended without a guess.")
+        add(guess, guess.get("grade") or "", "no_guess")
     elif guess and got_5k and verified >= _VERIFY_MS:
         out = [e for e in out if e["kind"] != "guess"]
-        add(guess, guess["grade"], f"You sent your guess: {score} points.")
+        add(guess, guess["grade"], "sent", {"score": score})
 
     stares: list[list] = []  # [first phase, end]: one long look, even if it moved on a step
     looks = [
@@ -1172,7 +1248,7 @@ def marked_timeline(
             if held > _STARE_MISTAKE_MS
             else "inaccuracy" if held >= _STARE_INACCURACY_MS else ""
         )
-        add(p, grade, f"You stared at this for {_dur(held)}.")
+        add(p, grade, "stare", {"time": _dur(held)})
 
     # The pins: where they were, what searching after the first one brought, and how it ended.
     placed = [
@@ -1197,11 +1273,11 @@ def marked_timeline(
         unexact = bool(near) and score < _EXACT_SCORE and end - near[0] >= _PINPOINT_MS
 
         # The pin lines below say what was wrong themselves: no second line for the same thing.
-        out = [e for e in out if not e["text"].startswith(("You pinned the wrong", "Your pin missed"))]
+        out = [e for e in out if not _key(e).startswith(("pinned_wrong", "pin_missed"))]
 
-        def at_pin(t: float, spot: list, grade: str, text: str, **flags) -> None:
+        def at_pin(t: float, spot: list, grade: str, key: str, params: dict, **flags) -> None:
             phase = min(pins, key=lambda p: abs(p["t"] - t))
-            add({**phase, "t": t, "focus": {"points": [spot]}}, grade, text, **flags)
+            add({**phase, "t": t, "focus": {"points": [spot]}}, grade, key, params, **flags)
             out[-1].pop("lat", None)
             out[-1].pop("lng", None)
 
@@ -1210,7 +1286,7 @@ def marked_timeline(
             told.add(first_t)
         told |= {best_t} if lost > 0 and not is_5k(best_km) else set()
         told |= {near[0]} if unexact else set()
-        for t, km, spot in placed:
+        for i, (t, km, spot) in enumerate(placed):
             if t not in told:
                 continue
             # this line replaces the one calling the same pin wrong
@@ -1220,23 +1296,31 @@ def marked_timeline(
                 if e.get("pin_line") or not (e["kind"] == "pin" and abs(e["t_ms"] - t) <= 1000)
             ]
             more = lost > 0 or len(told) > 1
-            opening = "You placed your first pin" if more else "You placed a pin"
-            how = opening if t == first_t else "You moved your pin to"
             if t != first_t and first_t in told and _dist(km) == _dist(first_km):
                 continue  # it would repeat the first pin's line word for word
             phase = min(pins, key=lambda p: abs(p["t"] - t))
-            line = f"{how} {_dist(km)} from the spot."
-            code = (locate(*spot) or {}).get("country_code")
+            admin = locate(*spot) or {}
+            code, state = admin.get("country_code"), admin.get("state")
+            params = {"dist": _dist(km)}
             wrong = (
                 "country"
                 if code and code != real["country_code"]
                 else "region" if dist_to_score(km) < _REGION_SCORE else ""
             )
-            if wrong and t == first_t:
-                whose = "your first pin" if more else "your pin"
-                line = f"You placed {whose} in the wrong {wrong}, {_dist(km)} away."
+            if t != first_t:
+                closer = i and km < placed[i - 1][1]
+                key = "moved_still_far" if closer and phase["earned"] in _ERRORS else "moved"
+            elif not wrong:
+                key = "first_pin" if more else "a_pin"
+            else:
+                whose = "first" if more else "a"
+                key = f"wrong_{wrong}_{whose}"
+                if wrong == "region" and state:
+                    params["state"] = state
+                    where = "same_region" if state == real["state"] else "wrong_region"
+                    key = f"{where}_{whose}_in"
             at_pin(
-                t, spot, phase["earned"], line, pin_line=True,
+                t, spot, phase["earned"], key, params, pin_line=True,
                 names_area=dist_to_score(km) >= _REGION_SCORE,
                 names_country=(locate(*spot) or {}).get("country_code") == real["country_code"],
             )
@@ -1245,21 +1329,22 @@ def marked_timeline(
                 first_t + 1,
                 placed[0][2],
                 "mistake" if searched >= 2 * _SEARCH_MS else "inaccuracy",
-                f"After that you searched the map for another {_dur(searched)}, "
-                "but still couldn't find the right place.",
+                "searched_more",
+                {"time": _dur(searched)},
             )
         if unexact:
             spent = end - near[0]
-            out = [e for e in out if not e["text"].startswith("Even after finding")]
+            out = [e for e in out if _key(e) != "even_after"]
             at_pin(
                 near[0] + 1,
                 near[2],
                 "mistake" if spent >= 2 * _PINPOINT_MS else "inaccuracy",
-                f"You couldn't pinpoint the exact location, even after another {_dur(spent)}.",
+                "couldnt_pinpoint",
+                {"time": _dur(spent)},
             )
         if lost > 0:
             further = _dist(final_km - best_km)
-            cost = f"losing {lost} point{'s' if lost != 1 else ''}"
+            one = "_one" if lost == 1 else ""
             best_at = next(spot for _, km, spot in placed if km == best_km)
             now = locate(*final_at) or {}
             left = (
@@ -1270,67 +1355,65 @@ def marked_timeline(
                 final_t,
                 final_at,
                 "miss",
-                f"Then you hesitated and moved your pin to {now['country']}, the wrong country, "
-                f"{further} further away, {cost}."
-                if left
-                else f"Then you moved your pin {further} further away, {cost}.",
+                f"hesitated_country{one}" if left else f"moved_worse{one}",
+                {"country": now.get("country"), "dist": further, "points": lost},
             )
 
-    if _idle_share(events) >= _SLOW_IDLE_SHARE:
+    # a round as short as a brilliant pin was not played slowly
+    if end - events[0]["time"] >= BRILLIANT_MS and _idle_share(events) >= _SLOW_IDLE_SHARE:
         add(
             phases[0],
             "inaccuracy",
-            "You played this one slowly: most of your time on street view went by with nothing moving.",
+            "slowly",
         )
 
     out = _weave(out, real)
     for e in out:
-        if e["text"].startswith(("You narrowed", "You went straight", "You found")):
+        if _key(e).startswith(("narrowed", "straight", "found_region")) or _key(e) == "found":
             if seen_at := _seen_before_map(events, e["t_ms"]):
-                e["unshifted"] = (e["text"], e["view"], e["t_ms"])
-                e["text"] = "As soon as you saw this, y" + e["text"][1:]
+                e["unshifted"] = (e["view"], e["t_ms"])
+                e["prefix"] = "as_soon"
                 e["view"], e["t_ms"] = seen_at
 
     # "Straight to" and "finally" depend on how far into the round it was.
     for e in out:
         late = e["t_ms"] - events[0]["time"] >= _LATE_MS
-        if late:
-            e["text"] = e["text"].replace("you found ", "you finally found ")
-            e["text"] = e["text"].replace("You found ", "You finally found ")
-            e["text"] = e["text"].replace("You went straight to", "You found")
-            e["text"] = e["text"].replace("you went straight to", "you found")
+        if late and _key(e).startswith(("found", "straight")) and _key(e) != "found_zoom":
+            key, params = e["msg"]
+            key = (
+                key.replace("found", "finally_found")
+                if key.startswith("found")
+                else key.replace("straight", "found")
+            )
+            e["msg"] = key, params
 
     # Sentences about a zoom that came right after a look at the panorama say so.
     seen = {p["t"]: p for p in phases if p["key"] == "zoom_in" and _prefixed(p)}
     for e in out:
         p = seen.get(e["t_ms"]) if e["kind"] == "zoom" else None
         if p:
-            if e["text"].startswith("You "):
-                rest = e["text"].removeprefix("You ")
-                e["text"] = f"Right after seeing this, you {rest}"
+            if not e.get("prefix") and _key(e) not in _NOT_YOU:
+                e["prefix"] = "after_seeing"
             e["view"], e["t_ms"] = p["pre_look"], p["pre_look_t"]
 
     # Narrowing down can't be told before finding the country: keep its own moment then.
     found_at = next(
-        (e["t_ms"] for e in out if "figured out" in e["text"] or "you found" in e["text"].lower()
-         or "went straight" in e["text"]),
+        (e["t_ms"] for e in out if _key(e) in _FOUND),
         None,
     )
     for e in out:
         e.pop("dt", None)
         e.pop("pin_line", None)
         before = e.pop("unshifted", None)
-        if before and found_at is not None and "narrowed" in e["text"] and e["t_ms"] < found_at:
-            e["text"], e["view"], e["t_ms"] = before
+        if before and found_at is not None and "narrowed" in _key(e) and e["t_ms"] < found_at:
+            e["view"], e["t_ms"] = before
+            del e["prefix"]
 
-    for e in out:
-        e["text"] = _NEEDS_THE.sub(r"\1 the \2", e["text"])
-
-    # The line that ends the round goes last.
-    return sorted(
-        out,
-        key=lambda e: (
-            e["kind"] == "guess" and not e["text"].startswith("You sent it"),
-            e["t_ms"],
-        ),
-    )
+    # The line that ends the round goes last, followed only by the takeaway.
+    out.sort(key=lambda e: (e["kind"] == "guess" and _key(e) != "sent_right", e["t_ms"]))
+    if guess and (msg := _takeaway(events, real, locate, score, walking, guess)):
+        out.append({
+            "t_ms": end, "kind": "guess", "grade": "", "msg": msg, "note": "", "count": 1,
+            "saved_ms": 0.0, "focus": None, "view": None,
+        })
+    return out
