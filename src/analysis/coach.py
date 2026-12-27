@@ -185,8 +185,8 @@ class Coverage:
 def plan(coverage: Coverage, clues: dict, national: dict, known: dict, average: float, goal: float, habits: dict) -> list:
     """[(clue id, part index or None if national, points it adds, rate)]: the next lessons until the goal.
 
-    `national` is {clue id: (Clue, share of the country's rounds where it can be seen)}; they get back the
-    points lost by leaving the country, the regional ones the rest.
+    `national` is {clue id: (Clue, share of the country's rounds where it can be seen, countries it is also
+    found in)}; they get back the points lost by guessing a country they rule out, regional ones the rest.
 
     The model starts from someone who knows only `known` ({clue id: part indexes}), who scores far less
     than the user. So its gains are shrunk to the share of the points the user is still missing.
@@ -197,8 +197,13 @@ def plan(coverage: Coverage, clues: dict, national: dict, known: dict, average: 
         for part, (_, stain) in enumerate(clue.parts):
             if stain and part not in have[clue_id]:
                 left[clue_id, part] = float(coverage.focus[stain.rows] @ stain.share) * clue.frequency()
-    for clue_id, (clue, share) in national.items():
-        left[clue_id, None] = share * clue.frequency() * habits["abroad"]
+    confusions = habits["confusions"]  # {guessed country: share of the trips abroad}
+    ruled_out = {}
+    for clue_id, (clue, share, also_in) in national.items():
+        ruled_out[clue_id] = [name for name in confusions if name not in also_in]
+        if ruled_out[clue_id]:
+            solved = sum(confusions[name] for name in ruled_out[clue_id])
+            left[clue_id, None] = share * clue.frequency() * habits["abroad"] * solved
 
     def stains():
         return [s for clue_id, clue in clues.items() for s in clue.stains(have[clue_id])]
@@ -212,18 +217,20 @@ def plan(coverage: Coverage, clues: dict, national: dict, known: dict, average: 
     reached = average + habits["pin"]
     current = coverage.exact(stains())
     scale = max(5000 - reached - abroad, 0) / max(5000 - current, 1)
-    unseen = 1.0  # chance of seeing none of the national clues learned here
+    unseen = dict.fromkeys(confusions, 1.0)  # chance of seeing none of the new clues that rule each one out
     steps = []
     while left and reached < goal and len(steps) < MAX_STEPS:
         clue_id, part = lesson = max(left, key=priority)
         del left[lesson]
         if part is None:
-            clue, share = national[clue_id]
-            seen = share * clue.frequency()
-            gain, rate = abroad * unseen * seen, seen * habits["abroad"]
+            clue, share, _ = national[clue_id]
+            seen, names = share * clue.frequency(), ruled_out[clue_id]
+            gain = abroad * seen * sum(confusions[name] * unseen[name] for name in names)
+            rate = seen * habits["abroad"] * sum(confusions[name] for name in names)
             if gain < MIN_GAIN:
                 continue
-            unseen *= 1 - seen
+            for name in names:
+                unseen[name] *= 1 - seen
         else:
             stain = clues[clue_id].parts[part][1]
             have[clue_id].add(part)

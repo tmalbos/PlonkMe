@@ -81,7 +81,7 @@ def _states(local, code: str, coverage) -> list | None:
     return states
 
 
-def _plan(code: str, country: str, average: float, local, default_label: str, rounds: list, every: list) -> dict:
+def _plan(code: str, country: str, average: float, local, default_label: str, rounds: list, every: list, names: dict) -> dict:
     coverage = coach.Coverage(_data(code), local.urban if local else None)
     source = ClueSource(local)
     raw = {c["id"]: c for c in _regional(code)}
@@ -94,7 +94,11 @@ def _plan(code: str, country: str, average: float, local, default_label: str, ro
     goal = coach.goal_score(average, habits["cut"])
     nats = {c["id"]: c for c in _load(code) if c.get("scope") == "nat" and c["id"] not in marks}
     national = {
-        i: (coach.Clue(c, [(None, None)]), coverage.share(next((t for t in c.get("tags") or [] if t in {"Urban", "Rural"}), None)))
+        i: (
+            coach.Clue(c, [(None, None)]),
+            coverage.share(next((t for t in c.get("tags") or [] if t in {"Urban", "Rural"}), None)),
+            {names.get(str(r.get("cc", "")).upper()) for r in c.get("relations") or [] if r.get("type") == "same_as"},
+        )
         for i, c in nats.items()
     }
 
@@ -180,18 +184,25 @@ async def country_coach(
 ):
     code = _cc(code)
     ctx = get_ctx(request)
-    row = await ctx.db_adapter.fetch_one("SELECT name FROM country WHERE code = $1", code)
+    names = await _names(ctx)
+    name = names.get(code)
     rounds = await load_rounds(ctx.db_adapter, match_type, move_type, _parse_time_limit(time_limit))
-    mine = [r for r in rounds if row and (r.get("real_geo") or {}).get("country") == row["name"]][-ROUNDS:]
+    mine = [r for r in rounds if name and (r.get("real_geo") or {}).get("country") == name][-ROUNDS:]
     if not mine:
         raise LocalizedHTTPException(422, "coach_no_rounds")
     scores = [dist_to_score(r["distance_km"]) for r in mine]
     if not SNAPSHOT_FILE.is_file():
         raise LocalizedHTTPException(409, "coverage_missing")
     average = sum(scores) / len(scores)
-    result = await _run(_plan, code, row["name"], average, ctx.local_geo, default_label, mine, rounds)
+    result = await _run(_plan, code, name, average, ctx.local_geo, default_label, mine, rounds, names)
     del result["lessons"]
     return result | {"average": round(average), "rounds": len(scores)}
+
+
+async def _names(ctx) -> dict:
+    """Country code -> name, as the rounds use it."""
+    rows = await ctx.db_adapter.fetch_rows("SELECT code, name FROM country")
+    return {r["code"].upper(): r["name"] for r in rows}
 
 
 class CoachSettings(BaseModel):
@@ -211,7 +222,8 @@ async def put_coach_settings(body: CoachSettings):
 
 async def _week_lessons(ctx, rounds: list, needed: int, default_label: str) -> list:
     """Lessons for a week: all those of the country most worth studying, then of the next, until enough."""
-    codes = {r["name"]: r["code"] for r in await ctx.db_adapter.fetch_rows("SELECT code, name FROM country")}
+    names = await _names(ctx)
+    codes = {name: code for code, name in names.items()}
     chosen = []
     for name in coach_week.rank(rounds, lambda average: coach.goal_score(average, diagnosis.FULL_CUT)):
         code = codes.get(name)
@@ -223,7 +235,7 @@ async def _week_lessons(ctx, rounds: list, needed: int, default_label: str) -> l
         mine = [r for r in rounds if (r.get("real_geo") or {}).get("country") == name][-ROUNDS:]
         average = sum(dist_to_score(r["distance_km"]) for r in mine) / len(mine)
         try:
-            result = await _run(_plan, code, name, average, ctx.local_geo, default_label, mine, rounds)
+            result = await _run(_plan, code, name, average, ctx.local_geo, default_label, mine, rounds, names)
         except LocalizedHTTPException:  # e.g. a country the coverage does not have
             continue
         lessons = [lesson | {"code": code, "country": name} for lesson in result["lessons"][:needed]]

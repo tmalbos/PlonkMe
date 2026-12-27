@@ -101,7 +101,10 @@ def habits(rounds: list, every_round: list, country: str, results: list[tuple]) 
     out_score = mean(out, mean([r for r in every_round if abroad(r)], home_score))
     miss = sum(not inside for _, _, inside in results) / (len(results) + PRIOR_ROUNDS)
     pin = sum(max(best - score, 0) for score, best, inside in results if inside and score < best - LOOSE)
+    guesses = [(r.get("guess_geo") or {}).get("country") for r in out]
     return {
+        # how the trips abroad split by guessed country (None = no mistake of this kind seen yet)
+        "confusions": {name: guesses.count(name) / len(guesses) for name in set(guesses)} or {None: 1.0},
         "abroad": share,
         "abroad_gain": max(home_score - out_score, 0),  # points a round gets back by not leaving the country
         "areas": _weakness(home, lambda r: r["real_geo"].get("area_type")),
