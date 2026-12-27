@@ -3,6 +3,7 @@ import { useI18n } from "./lib/i18n.jsx";
 import { useHashRoute } from "./lib/router.js";
 import { useSync } from "./lib/sync.jsx";
 import Analysis from "./pages/Analysis/index.jsx";
+import Coach from "./pages/Coach/index.jsx";
 import Explore from "./pages/Explore/index.jsx";
 import History from "./pages/History.jsx";
 import Settings from "./pages/Settings.jsx";
@@ -13,6 +14,7 @@ import Technical from "./pages/Technical/index.jsx";
 const PAGES = [
   ["explore", "common.nav.explore", Explore],
   ["history", "common.nav.history", History],
+  ["coach", "common.nav.coach", Coach],
   ["analysis", "common.nav.analysis", Analysis],
   ["study", "common.nav.study", Study],
   ["technical", "common.nav.technical", Technical],

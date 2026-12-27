@@ -1,4 +1,4 @@
-title: Analysis
+title: Statistics
 
 ranks:
   clueless: Clueless
@@ -98,6 +98,12 @@ diag:
   never: "None of them covered any of these rounds."
   no_marks: "Mark the clues you know to see how well you use them."
   no_coverage: "Download the Street View coverage in Settings to see this."
+
+coachPage:
+  title: "Coach"
+  byCountry: "Plan by country"
+  country: "Country"
+  choose: "Choose a country…"
 
 today:
   title: "Today's clues"

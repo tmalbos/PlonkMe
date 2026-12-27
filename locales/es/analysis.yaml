@@ -1,4 +1,4 @@
-title: Análisis
+title: Estadísticas
 
 ranks:
   clueless: Despistado
@@ -98,6 +98,12 @@ diag:
   never: "Ninguna cubría estas rondas."
   no_marks: "Marca las pistas que sabes para ver qué tan bien las usas."
   no_coverage: "Descarga la cobertura de Street View en Ajustes para ver esto."
+
+coachPage:
+  title: "Coach"
+  byCountry: "Plan por país"
+  country: "País"
+  choose: "Elige un país…"
 
 today:
   title: "Pistas de hoy"

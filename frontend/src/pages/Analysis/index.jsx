@@ -7,7 +7,6 @@ import { useAppFilters } from "../../lib/filters.js";
 import { useI18n, useNamespace } from "../../lib/i18n.jsx";
 import { useSync } from "../../lib/sync.jsx";
 import "./analysis.css";
-import Today from "./Today.jsx";
 import Zone from "./Zone.jsx";
 
 const SORTS = {
@@ -78,7 +77,6 @@ export default function Analysis({ seg, query }) {
 
   return <>{head}
     <FilterBar f={f} options={options} exact />
-    {usable && <Today qs={qs} />}
     {err ? <ErrorBox message={err} onRetry={retry} /> :
      !levels ? <SkeletonRows n={2} h={34} /> :
      !levels.length ? <p className="muted">{t("analysis.empty.noCombination")}</p> : <>

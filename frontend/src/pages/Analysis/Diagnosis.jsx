@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ErrorBox from "../../components/ErrorBox.jsx";
 import { SkeletonRows } from "../../components/Skeleton.jsx";
 import { api, errorText } from "../../lib/api.js";
@@ -13,15 +13,25 @@ export default function Diagnosis({ code, qs }) {
   const [err, setErr] = useState("");
   const [attempt, setAttempt] = useState(0);
   const url = `/analysis/diagnosis/${code}?${qs}`;
+  // It is heavy to work out and every open card has one: only ask once it is about to be seen.
+  const spot = useRef(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (seen || !spot.current) return undefined;
+    const watch = new IntersectionObserver(([entry]) => entry.isIntersecting && setSeen(true), { rootMargin: "200px" });
+    watch.observe(spot.current);
+    return () => watch.disconnect();
+  }, [seen]);
 
   useEffect(() => {
+    if (!seen) return undefined;
     let off = false;
     api(url).then((d) => { if (!off) { setData(d); setErr(""); } }).catch((e) => !off && setErr(errorText(e)));
     return () => { off = true; };
-  }, [url, attempt]);
+  }, [url, attempt, seen]);
 
   if (err) return <ErrorBox message={err} onRetry={() => setAttempt((a) => a + 1)} />;
-  if (!data) return <SkeletonRows n={3} h={40} />;
+  if (!data) return <div ref={spot}><SkeletonRows n={3} h={40} /></div>;
 
   const bars = (title, rows) => rows.length > 0 && <section>
     <h4>{title}</h4>

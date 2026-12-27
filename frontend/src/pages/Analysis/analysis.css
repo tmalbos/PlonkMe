@@ -74,3 +74,6 @@
 
 .today { margin: 12px 0 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .today h3 { margin: 0 0 10px; }
+
+.coach-pick { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+.zone-plan { margin-left: 24px; }
