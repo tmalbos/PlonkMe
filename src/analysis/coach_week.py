@@ -8,9 +8,10 @@ from src.analysis.scoring import dist_to_score
 from src.shared import prefs
 from src.shared.paths import DATA_DIR
 
-FILE = DATA_DIR / "coach_week.json"
+FILE = DATA_DIR / "coach_plan.json"
 DAYS = 7
 DEFAULT_PER_DAY = 2
+PROPOSED = 3  # countries offered for a week
 RECENT_ROUNDS = 500  # the rounds that say how often each country comes up
 PRIOR_ROUNDS = 10  # a country with few rounds counts as close to the player's usual average
 
@@ -42,40 +43,50 @@ def mix(by_country: list[list]) -> list:
     return [lesson for turn in zip_longest(*by_country) for lesson in turn if lesson is not None]
 
 
-def load(key: str, size: int) -> dict | None:
-    """The stored week for these filters, moved on to today; None when a new one is due.
-
-    A day passes each time it is opened on a new date, so skipped dates lose no lessons.
-    """
-    week = _read().get(key)
-    if not week or week["per_day"] != size:
-        return None
-    today = date.today().isoformat()
-    if week["date"] != today:
-        week["date"], week["day"] = today, week["day"] + 1
-        if week["day"] >= min(DAYS, -(-len(week["lessons"]) // size)):
-            return None
-        save(key, week)
-    return week
+def split(found: list[list], needed: int) -> list[list]:
+    """Share `needed` lessons evenly between countries; what one cannot fill, the earlier ones take."""
+    taken, left = [], needed
+    for i, lessons in enumerate(found):
+        take = min(len(lessons), -(-left // (len(found) - i)))
+        taken.append(lessons[:take])
+        left -= take
+    for i, lessons in enumerate(found):
+        more = lessons[len(taken[i]) : len(taken[i]) + left]
+        taken[i] += more
+        left -= len(more)
+    return taken
 
 
-def new(key: str, size: int, lessons: list) -> dict:
-    week = {"per_day": size, "date": date.today().isoformat(), "day": 0, "lessons": lessons}
-    if lessons:
-        save(key, week)
-    return week
+def days(week: dict) -> int:
+    return min(DAYS, -(-len(week["lessons"]) // week["per_day"]))
 
 
-def save(key: str, week: dict) -> None:
-    data = _read() | {key: week}
+def read() -> dict:
+    """{"answers": what the player chose, "week": its lessons}."""
+    try:
+        return json.loads(FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save(data: dict) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     tmp = FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(data), encoding="utf-8")
     tmp.replace(FILE)
 
 
-def _read() -> dict:
-    try:
-        return json.loads(FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+def current(size: int) -> dict | None:
+    """The stored week, moved on to today; None when a new one is due.
+
+    A day passes each time it is opened on a new date, so skipped dates lose no lessons.
+    """
+    data = read()
+    week = data.get("week")
+    if not week or week["per_day"] != size:
+        return None
+    today = date.today().isoformat()
+    if week["date"] != today:
+        week["date"], week["day"] = today, week["day"] + 1
+        save(data)
+    return week if week["day"] < days(week) else None

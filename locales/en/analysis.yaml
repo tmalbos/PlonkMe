@@ -58,6 +58,7 @@ zone:
   clues: "Clues for {zone}"
 
 coach:
+  fullMap: "Full map of where to guess"
   focus_pin: "Pin where the map below suggests for clues you already know: about +{points} points without learning anything."
   focus_abroad: "You leave the country here about {share}% of the time, so national clues are included."
   focus_urban: "You lose more in urban rounds here: urban clues go first."
@@ -105,7 +106,26 @@ coachPage:
   country: "Country"
   choose: "Choose a country…"
 
+setup:
+  intro: "A few questions, and the coach plans what to study this week."
+  start: "Start studying with the coach"
+  change: "Change plan"
+  mode: "Which mode do you want to improve in?"
+  priority: "Any country you want to put first, or feel you are bad at? (optional)"
+  add: "Add a country…"
+  remove: "Remove {name}"
+  next: "Continue"
+  countries: "This week you would study these countries. Change any you like."
+  back: "Back"
+  confirm: "Looks good"
+  building: "Working out {country} ({n} of {total})…"
+  failed: "No clues could be planned for those countries. Try others."
+
 today:
+  see: "See it? Guess here"
+  also: "Also see {name}? Guess here"
+  nothing: "If you see none of your clues"
+  guessHere: "Guess here"
   title: "Today's clues"
   day: "day {day} of {days}"
   preparing: "Preparing your week… This can take a few minutes."

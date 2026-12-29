@@ -1,0 +1,23 @@
+.coach-setup { display: grid; gap: 10px; justify-items: start; max-width: 620px; }
+.coach-setup p { margin: 8px 0 0; }
+.coach-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.coach-chips:empty { display: none; }
+.coach-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; background: var(--raise); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; }
+.coach-chip button { padding: 0 6px; background: none; border: 0; color: var(--mute); font-size: 18px; line-height: 1; cursor: pointer; }
+.coach-actions { display: flex; gap: 8px; margin-top: 12px; }
+.coach-actions .btn { white-space: nowrap; }
+.coach-mode { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.coach-progress { max-width: 420px; }
+.coach-progress progress { width: 100%; }
+.today-lesson { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.today-maps { display: flex; flex-wrap: wrap; gap: 16px; }
+.mini-map { width: 170px; margin: 0; }
+.mini-map svg { display: block; width: 100%; height: 150px; }
+.mini-map path { stroke-width: 1; vector-effect: non-scaling-stroke; }
+.mini-map .land { fill: var(--raise); stroke: var(--mute); }
+.mini-map .area { fill: var(--sea); fill-opacity: 0.55; stroke: var(--sea-hi); }
+.mini-map circle { fill: var(--coral); stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.mini-map figcaption { margin-top: 4px; font-size: 12px; color: var(--mute); text-align: center; }
+.today-default { display: grid; gap: 4px; justify-items: center; }
+.coach-full summary { cursor: pointer; padding: 8px 0; color: var(--sea-hi); font-weight: 600; }
+@media (max-width: 720px) { .today-lesson { grid-template-columns: 1fr; } }

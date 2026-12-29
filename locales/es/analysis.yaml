@@ -58,6 +58,7 @@ zone:
   clues: "Pistas de {zone}"
 
 coach:
+  fullMap: "Mapa completo de dónde marcar"
   focus_pin: "Marca donde sugiere el mapa de abajo con las pistas que ya sabes: unos +{points} puntos sin aprender nada."
   focus_abroad: "Aquí te vas de país un {share}% de las veces, así que se incluyen pistas nacionales."
   focus_urban: "Aquí pierdes más en rondas urbanas: primero van las pistas urbanas."
@@ -105,7 +106,26 @@ coachPage:
   country: "País"
   choose: "Elige un país…"
 
+setup:
+  intro: "Un par de preguntas y el coach planifica qué estudiar esta semana."
+  start: "Empezar a estudiar con el coach"
+  change: "Cambiar plan"
+  mode: "¿En qué modo quieres mejorar?"
+  priority: "¿Algún país que quieras priorizar o en el que sientas que eres malo? (opcional)"
+  add: "Añadir un país…"
+  remove: "Quitar {name}"
+  next: "Continuar"
+  countries: "Esta semana estudiarías estos países. Cambia los que quieras."
+  back: "Volver"
+  confirm: "Me parece bien"
+  building: "Calculando {country} ({n} de {total})…"
+  failed: "No se pudo planificar ninguna pista para esos países. Prueba con otros."
+
 today:
+  see: "Si lo ves, marca aquí"
+  also: "Si además ves {name}, marca aquí"
+  nothing: "Si no ves ninguna pista"
+  guessHere: "Marca aquí"
   title: "Pistas de hoy"
   day: "día {day} de {days}"
   preparing: "Preparando tu semana… Puede tardar unos minutos."

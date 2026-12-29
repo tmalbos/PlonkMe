@@ -15,6 +15,7 @@ export default function Coach({ code, qs }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [full, setFull] = useState(false);
   const url = `/analysis/coach/${code}?${qs}&default_label=${encodeURIComponent(t("analysis.coach.otherwise"))}`;
 
   useEffect(() => {
@@ -41,7 +42,10 @@ export default function Coach({ code, qs }) {
     </ul> : <p className="muted">{t("analysis.coach.none")}</p>}
     {data.steps.length > 0 && !data.reached && <p className="muted">{t("analysis.coach.short")}</p>}
     {data.steps.length > 0 && <p className="muted">{t("analysis.coach.estimate")}</p>}
-    {data.map.hedges.length > 1 && <CoachMap code={code} map={data.map} />}
+    {data.map.hedges.length > 1 && <details className="coach-full" onToggle={(e) => setFull(e.currentTarget.open)}>
+      <summary>{t("analysis.coach.fullMap")}</summary>
+      {full && <CoachMap code={code} map={data.map} />}
+    </details>}
     {data.partly.length > 0 && <>
       <p className="muted conf-title">{t("analysis.coach.partly")}</p>
       {data.partly.map((p) => <div className="coach-partly" key={p.id}>
