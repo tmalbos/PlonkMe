@@ -71,6 +71,16 @@ def _borders(local, code: str):
     return local.borders(code)
 
 
+def _divisions(local, code: str) -> list:
+    """First-level division polygons, the same ones the Draw editor fills (empty when there are none)."""
+    from src.explore.country_clues.edit_mode.draw.canvas import _units  # late: canvas imports this
+
+    try:
+        return [g for name, g in _units(local, code, 1) if name != "—"]
+    except LocalizedHTTPException:
+        return []
+
+
 def _use_shared_base(res: dict, local, code: str) -> dict:
     """The base map sent to the UI is the outline simplified together with the borders."""
     outline = _outline(local, code)
@@ -159,6 +169,7 @@ async def stain_analyze(body: StainBody, request: Request):
     if outline is None:
         raise LocalizedHTTPException(422, "no_local_outline_script", code=code)
     borders = await run_in_threadpool(_borders, local, code)
+    divisions = await run_in_threadpool(_divisions, local, code)
     params = body.params.model_dump()
     try:
         res = await run_in_threadpool(
@@ -173,6 +184,7 @@ async def stain_analyze(body: StainBody, request: Request):
             hint,
             body.debug,
             {**params, **FIXED_PARAMS},
+            divisions,
         )
         return await run_in_threadpool(_use_shared_base, res, local, code)
     except StainError as e:

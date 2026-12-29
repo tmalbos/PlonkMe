@@ -177,6 +177,7 @@ CHANCE_SHIFT_MIN, CHANCE_SHIFT_MAX = 4.0, 12.0  # ...limited to this range (px)
 DELTA_E = 14.61  # CIEDE2000 distance under which two colours are the same stain (UI slider)
 MAX_CLASSES = 3  # stains kept besides the base map (UI slider)
 EXPAND_PX = 2  # pixel layers the stains grow into undefined pixels (UI slider)
+SNAP_COVERAGE = 0.95  # a first-level division a stain covers at least this much is painted whole
 SCOPE_PX = 0  # px beyond the fitted outline whose pixels are read (constant, not in the UI)
 BASE_L_MIN = 85.0  # the base map is at least this light (Lab L)...
 BASE_CHROMA_MAX = 30.0  # ...and at most this saturated (Lab chroma)
@@ -2026,6 +2027,56 @@ def _group_by_piece(geom, pieces: np.ndarray):
     return shapely.multipolygons(parts[order]), np.unique(owner, return_counts=True)[1].tolist()
 
 
+# ── snapping to first-level divisions ──────────────────────────────────────
+
+
+def _snap_to_divisions(areas: list, divisions: list) -> list:
+    """[(label, lon/lat geometry)], label 0 = base map. A division that a stain covers by at least
+    SNAP_COVERAGE becomes that stain's, exactly, and what the stain spills past it is dropped.
+    """
+    divs = np.array(divisions, dtype=object)
+    tree = shapely.STRtree(divs)
+    size = shapely.area(divs)
+    exact = {}
+    for i, g in areas:
+        if i == 0:
+            continue
+        near = tree.query(g, predicate="intersects")
+        cover = shapely.area(shapely.intersection(divs[near], g))
+        whole = near[cover >= SNAP_COVERAGE * size[near]]
+        if len(whole):
+            exact[i] = shapely.union_all(divs[whole])
+    if not exact:
+        return areas
+    taken = shapely.union_all(list(exact.values()))
+    every = shapely.union_all(divs)
+    out = []
+    for i, g in areas:
+        rest = _poly_only(shapely.difference(g, taken))
+        own = exact.get(i)
+        if own is not None:
+            bits = [
+                (shapely.intersection(rest, divs[k]), size[k])
+                for k in tree.query(rest, predicate="intersects")
+            ]
+            bits.append((shapely.difference(rest, every), own.area))
+            spill = [
+                p
+                for bit, whole_size in bits
+                for p in _polygon_parts(bit)
+                if p.area <= (1 - SNAP_COVERAGE) * whole_size and shapely.dwithin(p, own, 1e-5)
+            ]
+            if spill:
+                rest = _poly_only(shapely.difference(rest, shapely.union_all(spill)))
+        parts = _polygon_parts(rest)
+        rest = shapely.multipolygons(parts[shapely.area(parts) > 1e-9])
+        if own is not None:
+            rest = shapely.union_all([own, rest])
+        if not rest.is_empty:
+            out.append((i, rest))
+    return out
+
+
 # ── output helpers ─────────────────────────────────────────────────────────
 
 
@@ -2215,6 +2266,7 @@ def analyze(
     hint: list[float] | None = None,
     debug: bool = False,
     params: dict | None = None,
+    divisions: list | None = None,
 ) -> dict:
     """arr: work-size RGB (used to find the map). full: the same image at full resolution (used to
     read the stains). outline: the country's lon/lat geometry. crop: fractions [x0, y0, x1, y1]
@@ -2330,9 +2382,9 @@ def analyze(
     classes, features = [], []
     total = sum(int(counts[i]) for i in ids) or 1
     stain_n = 0
+    areas = []
     for g, i in zip(geoms, ids, strict=True):
         ll = shapely.make_valid(shapely.transform(g, to_lonlat))
-        is_base = i == 0  # label 0 is always the base map
         ll = _clip_to_land(ll, reg["land"], reg["land_tree"])
         if ll.is_empty:
             continue
@@ -2340,6 +2392,11 @@ def analyze(
             ll = shapely.set_precision(ll, 1e-6)
         except Exception:  # noqa: BLE001
             pass
+        areas.append((i, ll))
+    if divisions:
+        areas = _snap_to_divisions(areas, divisions)
+    for i, ll in areas:
+        is_base = i == 0  # label 0 is always the base map
         hx = _hex(centers[i])
         groups = None
         if is_base:
