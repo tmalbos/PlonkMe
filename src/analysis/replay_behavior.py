@@ -81,6 +81,7 @@ VERIFY_MIN_MS = 1000  # street view time after the last pin to count as verifyin
 EXACT_PIN_KM = 0.025  # pin this close to the real spot = "exact" (25 m)
 RIGHT_REGION_KM = 20.0  # a pin this close to the real spot is "the right region" (by distance only)
 TIMEOUT_GRACE_MS = 750  # a guess this close to (or past) the time limit means time ran out
+CLOCK_LAG_MS = 5000  # the most the replay clock can trail the round clock
 
 # The minimap is a standard Web Mercator map (256 px tiles): the visible window is the viewport
 # in pixels converted back to degrees at the current zoom, so each zoom halves it.
@@ -641,12 +642,16 @@ def analyze_round(
             )
     if guess:
         limit = result.get("time_limit_ms")
-        # The replay clock starts a bit after the round's: a full recorded round time means it ran out.
+        # The replay clock starts a bit after the round's: a full recorded round time means it ran out,
+        # unless the guess is clearly before the limit.
         timed_out = bool(
             limit
             and (
                 guess[0] >= limit - TIMEOUT_GRACE_MS
-                or (result.get("time_sec") or 0) * 1000 >= limit
+                or (
+                    (result.get("time_sec") or 0) * 1000 >= limit
+                    and guess[0] >= limit - CLOCK_LAG_MS
+                )
             )
         )
         add(
