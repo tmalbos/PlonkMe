@@ -13,20 +13,22 @@ from src.analysis.report_actions import _clue_out
 from src.analysis.scoring import dist_to_score
 from src.api.deps import get_ctx
 from src.api.routers.analysis import _parse_time_limit
-from src.api.routers.hedge_map import OUTLINES_FILE, _data, _regional, _run, _stains
+from src.api.routers.hedge_map import OUTLINES_FILE, _data as _read_coverage, _regional, _run, _stains
 from src.explore.country_clues.clue_imports.clue_titles import classify_full
 from src.explore.country_clues.prefix_groups import outline
 from src.explore.country_clues import learned
 from src.explore.country_clues.clues import ClueSource, _cc, _load
 from src.geo.coverage import SNAPSHOT_FILE
-from src.geo.hedges import EARTH_KM, load_country, unit_vectors
+from src.geo.hedges import EARTH_KM, load_country, load_hedges, save_hedges, unit_vectors
 from src.i18n.errors import LocalizedHTTPException
 from src.shared import prefs
+from src.shared.paths import DATA_DIR
 
 ROUNDS = 100
 NOTABLE = 1.15  # an area or region losing 15% more than usual is worth mentioning
 
 router = APIRouter()
+CACHE = DATA_DIR / "coach_cache"
 _week_lock = asyncio.Lock()
 
 
@@ -39,6 +41,32 @@ def _covered(levels: list, i: int, name: str, known) -> bool:
     """Whether every finer area inside this one is known, so it adds nothing of its own."""
     inside = [p["name"] for p in levels[i + 1]["parts"] if p["up"] == name] if i + 1 < len(levels) else []
     return bool(inside) and all(known(n) or _covered(levels, i + 1, n, known) for n in inside)
+
+
+def _data(code: str):
+    """hedge_map's coverage of a country, kept on disk so that it is read once per snapshot."""
+    file = CACHE / f"{code}-{SNAPSHOT_FILE.stat().st_mtime_ns}.npy"
+    if file.is_file():
+        return np.load(file)
+    data = _read_coverage(code)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    for old in CACHE.glob(f"{code}-*.npy"):
+        old.unlink()
+    np.save(file, data)
+    return data
+
+
+async def _heavy(work, *args):
+    """hedge_map._run, with the hedge points of earlier runs at hand and the new ones kept."""
+
+    def kept():
+        load_hedges(CACHE / "hedges.json")
+        try:
+            return work(*args)
+        finally:
+            save_hedges(CACHE / "hedges.json")
+
+    return await _run(kept)
 
 
 def _clue(coverage, source, code: str, clue: dict, marks: set) -> coach.Clue:
@@ -132,7 +160,7 @@ def _plan(code: str, country: str, average: float, local, default_label: str, ro
     for clue_id, clue in clues.items():
         for part in sorted(known[clue_id] | set(lessons.get(clue_id, ()))):
             name, stain = clue.parts[part]
-            if stain:
+            if stain and stain.useful:
                 label = f"{titles[clue_id]} ({name})" if name else titles[clue_id]
                 entries.append((label, part in known[clue_id], stain, clue.frequency()))
     outline = load_country(OUTLINES_FILE, code)[1]
@@ -194,7 +222,7 @@ async def country_coach(
     if not SNAPSHOT_FILE.is_file():
         raise LocalizedHTTPException(409, "coverage_missing")
     average = sum(scores) / len(scores)
-    result = await _run(_plan, code, name, average, ctx.local_geo, default_label, mine, rounds, names)
+    result = await _heavy(_plan, code, name, average, ctx.local_geo, default_label, mine, rounds, names)
     del result["lessons"]
     return result | {"average": round(average), "rounds": len(scores)}
 
@@ -235,7 +263,7 @@ async def _week_lessons(ctx, rounds: list, needed: int, default_label: str) -> l
         mine = [r for r in rounds if (r.get("real_geo") or {}).get("country") == name][-ROUNDS:]
         average = sum(dist_to_score(r["distance_km"]) for r in mine) / len(mine)
         try:
-            result = await _run(_plan, code, name, average, ctx.local_geo, default_label, mine, rounds, names)
+            result = await _heavy(_plan, code, name, average, ctx.local_geo, default_label, mine, rounds, names)
         except LocalizedHTTPException:  # e.g. a country the coverage does not have
             continue
         lessons = [lesson | {"code": code, "country": name} for lesson in result["lessons"][:needed]]
@@ -329,6 +357,6 @@ async def country_diagnosis(
     elif not SNAPSHOT_FILE.is_file():
         result["why_not"] = "coverage"
     else:
-        result["learned"] = await _run(_learned_use, code, rounds, ctx.local_geo)
+        result["learned"] = await _heavy(_learned_use, code, rounds, ctx.local_geo)
     return result
 

@@ -7,6 +7,7 @@ import mmap
 import operator
 import struct
 from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from heapq import heappop, heappush
 
@@ -214,6 +215,21 @@ def tiles_under(geometry, zoom):
     return wanted
 
 
+def tile_indexes(x, y, zoom):
+    """The inverse of tile_xy, for arrays: each tile's position within its zoom level."""
+    x, y = x.astype(np.int64), y.astype(np.int64)
+    index = np.zeros_like(x)
+    for level in reversed(range(zoom)):
+        step = 1 << level
+        rx, ry = (x & step) > 0, (y & step) > 0
+        index += (step * step) * np.where(rx, np.where(ry, 2, 3), np.where(ry, 1, 0))
+        flip = ~ry & rx
+        x, y = np.where(flip, step - 1 - x, x), np.where(flip, step - 1 - y, y)
+        x, y = np.where(ry, x, y), np.where(ry, y, x)
+        x, y = x & (step - 1), y & (step - 1)
+    return index
+
+
 def gather_coverage(archive, zoom, block, geometry):
     """One (lon, lat, weight, pixels, pixel lon, pixel lat) row per covered block of the country."""
     result = []
@@ -223,23 +239,31 @@ def gather_coverage(archive, zoom, block, geometry):
     latitude_edges = mercator_lat(np.arange((1 << zoom) + 1) * TILE_PIXELS, world_pixels)
     longitude_edges = np.linspace(-180, 180, (1 << zoom) + 1)
     cells_per_side = TILE_PIXELS // block
-    wanted = tiles_under(geometry, zoom)
+    wanted = set(tile_indexes(*np.nonzero(tiles_under(geometry, zoom)), zoom).tolist())
+    shapely.prepare(geometry)
 
-    for tile_id, data in read_tiles(archive, zoom):
+    def decode(tile):
+        tile_id, data = tile
         x, y = tile_xy(tile_id, zoom)
-        if not wanted[x, y]:
-            continue
         west, east = longitude_edges[x : x + 2]
         north, south = latitude_edges[y : y + 2]
         bounds = box(west, south, east, north)
         if not geometry.intersects(bounds):
-            continue
-
-        with Image.open(io.BytesIO(data)) as tile:
-            if tile.size != (TILE_PIXELS, TILE_PIXELS):
-                msg = f"Unexpected tile size at {zoom}/{x}/{y}: {tile.size}"
+            return None
+        with Image.open(io.BytesIO(data)) as image:
+            if image.size != (TILE_PIXELS, TILE_PIXELS):
+                msg = f"Unexpected tile size at {zoom}/{x}/{y}: {image.size}"
                 raise ValueError(msg)
-            alpha = np.asarray(tile.convert("RGBA").getchannel("A"))
+            return y, west, east, bounds, np.asarray(image.convert("RGBA").getchannel("A"))
+
+    tiles = [tile for tile in read_tiles(archive, zoom) if tile[0] in wanted]
+    with ThreadPoolExecutor() as pool:  # decoding PNGs runs outside the GIL
+        decoded = list(pool.map(decode, tiles))
+
+    for tile in decoded:
+        if tile is None:
+            continue
+        y, west, east, bounds, alpha = tile
         row, col = np.nonzero(alpha)
         if not len(row):
             continue
@@ -451,6 +475,21 @@ def view_bounds(geometries):
 
 
 _hedge_cache = {}
+
+
+def load_hedges(path) -> None:
+    """Bring back the hedge points kept by save_hedges."""
+    if path.is_file():
+        for digest, scale, tolerance, result in json.loads(path.read_text(encoding="utf-8")):
+            _hedge_cache.setdefault((bytes.fromhex(digest), scale, tolerance), (tuple(result[0]), *result[1:]))
+
+
+def save_hedges(path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = [(digest.hex(), scale, tolerance, result) for (digest, scale, tolerance), result in _hedge_cache.items()]
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(rows), encoding="utf-8")
+    tmp.replace(path)
 
 
 def cached_hedge(samples, scale_km, tolerance):

@@ -13,6 +13,7 @@ how often they leave the country, and the more clues they miss, the more ease co
 
 import math
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 import shapely
@@ -25,6 +26,8 @@ from src.geo.local_geo import area_types
 MAX_SAMPLES = 20_000
 MAX_STEPS = 60
 MIN_GAIN = 1  # points a lesson has to add
+TOLERANCE = 0.75  # points a hedge may be short of the best one, as in the Hedge map
+SAME_AREA = 0.95  # areas sharing this much of their coverage are one area, with one hedge point
 PAIR_GAIN = 50  # points an overlap needs over its best clue to be worth its own hedge point
 
 
@@ -53,17 +56,57 @@ class Clue:
 
     def stains(self, known) -> list:
         """[(stain, chance)] of someone who knows these parts (indexes) of the clue."""
-        return [(self.parts[i][1], self.frequency()) for i in known if self.parts[i][1]]
+        stains = [self.parts[i][1] for i in known]
+        return [(stain, self.frequency()) for stain in stains if stain and stain.useful]
+
+
+def hedge(samples, mass) -> tuple:
+    """The (lon, lat) with the best expected score on these samples."""
+    return cached_hedge(np.column_stack((samples[:, :2], mass)), WORLD_SCALE_KM, TOLERANCE)[0]
 
 
 @dataclass(eq=False)
 class Stain:
-    precision: float  # mean score of its hedge point inside it
+    """Where one clue part is seen. Its hedge point is only searched for when something asks."""
+
+    coverage: "Coverage"
     rows: np.ndarray  # the samples inside it
     share: np.ndarray  # how much of each one it covers (its shade)
-    score: np.ndarray  # what its hedge point scores on each one
-    point: tuple  # (lon, lat)
-    geometry: object
+    areas: list  # its geometries
+    twin: "Stain | None" = None  # an earlier stain over the same area, whose point this one uses
+
+    @cached_property
+    def mass(self):
+        return self.coverage.samples[self.rows, 2] * self.share
+
+    @cached_property
+    def point(self) -> tuple:
+        if self.twin:
+            return self.twin.point
+        return hedge(self.coverage.samples[self.rows], self.mass)
+
+    @cached_property
+    def score(self):  # what its hedge point scores on each sample
+        return _scores(self.point, self.coverage.vectors[self.rows])
+
+    @cached_property
+    def precision(self) -> float:
+        return float(np.average(self.score, weights=self.mass))
+
+    @property
+    def useful(self) -> bool:  # beats guessing without it
+        return self.precision > np.average(self.coverage.base[self.rows], weights=self.mass)
+
+    @cached_property
+    def geometry(self):
+        return shapely.union_all([shapely.make_valid(g) for g in self.areas])
+
+    def same_area(self, other: "Stain") -> bool:
+        total, others = self.mass.sum(), other.mass.sum()
+        if min(total, others) < SAME_AREA * max(total, others):
+            return False
+        _, i, j = np.intersect1d(self.rows, other.rows, assume_unique=True, return_indices=True)
+        return np.minimum(self.mass[i], other.mass[j]).sum() >= SAME_AREA * max(total, others)
 
 
 def thin(data, urban):
@@ -73,15 +116,15 @@ def thin(data, urban):
     """
     step = 0.02
     while True:
-        keys = np.column_stack((np.floor(data[:, 4:6] / step), urban))
-        cells, labels = np.unique(keys, axis=0, return_inverse=True)
+        x, y = (np.floor(data[:, i] / step).astype(np.int64) for i in (4, 5))
+        cells, labels = np.unique(((x * 1_000_000 + y) << 1) | urban, return_inverse=True)
         if len(cells) <= MAX_SAMPLES:
             break
         step *= 1.4
     labels = labels.ravel()
     weights = np.bincount(labels, weights=data[:, 2])
     lon, lat = (np.bincount(labels, weights=data[:, 2] * data[:, i]) / weights for i in (4, 5))
-    return np.column_stack((lon, lat, weights)), cells[:, 2].astype(bool)
+    return np.column_stack((lon, lat, weights)), (cells & 1).astype(bool)
 
 
 def _scores(point, vectors):
@@ -98,10 +141,11 @@ class Coverage:
         self.samples, self.urban = thin(data, urban)
         self.vectors = unit_vectors(self.samples[:, 0], self.samples[:, 1])
         self.weights = self.samples[:, 2] / self.samples[:, 2].sum()
-        self.default = cached_hedge(self.samples, WORLD_SCALE_KM, 2)[0]
+        self.default = hedge(self.samples, self.samples[:, 2])
         self.base = _scores(self.default, self.vectors)
         self.focus = self.weights  # the weights lessons are ordered by
         self._pairs = {}
+        self._areas = []  # one stain per different area
 
     def rate(self, stain: Stain, chance: float) -> float:
         """Share of the country's rounds in which the stain is seen."""
@@ -136,15 +180,12 @@ class Coverage:
             if self.located and location in {"Urban", "Rural"}:  # such a clue is not seen elsewhere
                 inside[self.urban != (location == "Urban")] = 0
             rows = np.flatnonzero(inside)
-            if not len(rows):
-                continue
-            mass = self.samples[rows, 2] * inside[rows]
-            point = cached_hedge(np.column_stack((self.samples[rows, :2], mass)), WORLD_SCALE_KM, 2)[0]
-            score = _scores(point, self.vectors[rows])
-            if np.average(score, weights=mass) > np.average(self.base[rows], weights=mass):
-                precision = float(np.average(score, weights=mass))
-                geometry = shapely.union_all([shapely.make_valid(g) for g, _ in areas])
-                result[-1] = (name, Stain(precision, rows, inside[rows], score, point, geometry))
+            if len(rows):
+                stain = Stain(self, rows, inside[rows], [g for g, _ in areas])
+                stain.twin = next((other for other in self._areas if stain.same_area(other)), None)
+                if not stain.twin:
+                    self._areas.append(stain)
+                result[-1] = (name, stain)
         return result
 
     def pair(self, a: Stain, b: Stain) -> tuple:
@@ -152,13 +193,15 @@ class Coverage:
         if (a, b) not in self._pairs:
             rows, i, j = np.intersect1d(a.rows, b.rows, assume_unique=True, return_indices=True)
             score, point = a.score[i], None
-            mass = self.samples[rows, 2] * a.share[i] * b.share[j]
-            if len(rows):
-                hedge = cached_hedge(np.column_stack((self.samples[rows, :2], mass)), WORLD_SCALE_KM, 2)[0]
-                both = _scores(hedge, self.vectors[rows])
+            # the same area, or one wholly inside the other, has no third point to offer
+            nested = len(rows) == min(len(a.rows), len(b.rows)) and (a.share == 1).all() and (b.share == 1).all()
+            if len(rows) and (a.twin or a) is not (b.twin or b) and not nested:
+                mass = self.samples[rows, 2] * a.share[i] * b.share[j]
+                spot = hedge(self.samples[rows], mass)
+                both = _scores(spot, self.vectors[rows])
                 alone = max(np.average(score, weights=mass), np.average(b.score[j], weights=mass))
                 if np.average(both, weights=mass) > alone + PAIR_GAIN:
-                    score, point = both, hedge
+                    score, point = both, spot
             self._pairs[a, b] = rows, score, point
         return self._pairs[a, b]
 
@@ -173,6 +216,8 @@ class Coverage:
             seen[stain.rows] = stain.share * chance
             for earlier, alone in only:
                 rows, score, _ = self.pair(earlier, stain)
+                if not len(rows):  # they never meet
+                    continue
                 total[rows] += alone[rows] * seen[rows] * score
                 alone[rows] *= 1 - seen[rows]
             only.append((stain, unseen * seen))
@@ -248,7 +293,12 @@ def plan(coverage: Coverage, clues: dict, national: dict, known: dict, average: 
 def hedge_map(coverage: Coverage, outline, entries: list, default_label: str) -> dict:
     """What to guess: entries are (label, known, Stain, chance); their overlaps get their own points."""
     entries = sorted(entries, key=lambda e: -e[2].precision)
-    spots = [(label, known, stain.point, stain.geometry) for label, known, stain, _ in entries]
+    areas = {}  # clues over the same area are one entry
+    for label, known, stain, _ in entries:
+        labels, knows, _ = areas.setdefault(stain.twin or stain, ([], [], stain))
+        labels.append(label)
+        knows.append(known)
+    spots = [(" / ".join(dict.fromkeys(n)), all(k), stain.point, stain.geometry) for n, k, stain in areas.values()]
     for i, (label_a, known_a, a, _) in enumerate(entries):
         for label_b, known_b, b, _ in entries[i + 1 :]:
             point = coverage.pair(a, b)[2]
