@@ -33,6 +33,20 @@ logger = logging.getLogger("uvicorn.error")
 router = APIRouter()
 
 BASE = "https://www.plonkit.net"
+ISRAEL_WEST_BANK_SLUG = "israel-west-bank"
+ISRAEL_WEST_BANK_SHARED = {
+    "Lxx7", "UXde", "26il", "cY6B", "Xg52", "cn98", "OiB7", "aDf0", "LiS4", "8sED",
+    "QlFr", "ik9R", "q6eN", "5SOq", "laqT", "McC9", "5uEB", "l6Gd", "bTSZ", "8SBk",
+}
+ISRAEL_WEST_BANK_COUNTRY_TIPS = {
+    "IL": {
+        "4Y89", "HUcN", "dPE9", "XZS5", "DjZZ", "cUXB", "8ktx", "6r1q", "vYUO",
+        "LWEc", "8gNf", "nIuy", "qZaS", "SBtu", "D6Hi", "pTNG", "YgqZ", "gafP",
+        "bhS4", "hFUY", "rMis", "x53j", "xiPx", "BogJ", "87Ha", "TTYJ", "5VTI",
+        "o2lV", "wUDq", "B8PX", "algU", "OyOI", "ohFr", "WRHe", "fagW", "qG8X",
+    },
+    "PS": {"yoLh", "isW8", "jBWo", "z5QI", "vqbJ", "NQSw", "n3eR", "0SY5"},
+}
 SPACES_RE = re.compile(r"[ \t]+")
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -122,6 +136,48 @@ def clean_text(paragraphs: list[str]) -> str:
 def _slug(name: str) -> str:
     s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+
+def guide_urls(cc: str, name: str) -> list[str]:
+    if cc in ISRAEL_WEST_BANK_COUNTRY_TIPS:
+        return [f"{BASE}/{ISRAEL_WEST_BANK_SLUG}"]
+    slugs = dict.fromkeys([_slug(name), _slug(re.sub(r"^the ", "", name, flags=re.IGNORECASE))])
+    return [f"{BASE}/{slug}" for slug in slugs]
+
+
+def guide_matches_country(guide: dict, cc: str) -> bool:
+    code = str(guide.get("code") or "").upper()
+    return code == cc or (
+        cc == "PS" and code == "IL" and guide.get("slug") == ISRAEL_WEST_BANK_SLUG
+    )
+
+
+def guide_steps(guide: dict, cc: str) -> list[dict]:
+    steps = guide.get("steps") or []
+    if guide.get("slug") != ISRAEL_WEST_BANK_SLUG or cc not in ISRAEL_WEST_BANK_COUNTRY_TIPS:
+        return steps
+    known_ids = ISRAEL_WEST_BANK_SHARED.union(*ISRAEL_WEST_BANK_COUNTRY_TIPS.values())
+    unclassified = {
+        str(item.get("id") or "(missing ID)")
+        for step in steps
+        for item in (step.get("items") or [])
+        if item.get("kind") == "tip" and item.get("id") not in known_ids
+    }
+    if unclassified:
+        msg = f"Unclassified tips in the Israel and West Bank guide: {', '.join(sorted(unclassified))}"
+        raise ValueError(msg)
+    ids = ISRAEL_WEST_BANK_SHARED | ISRAEL_WEST_BANK_COUNTRY_TIPS[cc]
+    return [
+        {
+            **step,
+            "items": [
+                item
+                for item in (step.get("items") or [])
+                if item.get("kind") != "tip" or item.get("id") in ids
+            ],
+        }
+        for step in steps
+    ]
 
 
 def _title_of(node: dict) -> str | None:
@@ -335,12 +391,8 @@ async def plonkit_start(body: StartBody, request: Request):
     if not row:
         raise LocalizedHTTPException(404, "country_not_in_database")
     name = row["name"]
-    slugs = list(
-        dict.fromkeys([_slug(name), _slug(re.sub(r"^the ", "", name, flags=re.IGNORECASE))])
-    )
     guide, page_url = None, ""
-    for slug in slugs:
-        page_url = f"{BASE}/{slug}"
+    for page_url in guide_urls(cc, name):
         try:
             r = await ctx.http_client.get(
                 page_url, headers={"User-Agent": UA}, follow_redirects=True, timeout=30
@@ -352,11 +404,15 @@ async def plonkit_start(body: StartBody, request: Request):
             g = read_guide(r.text)
         except Exception:  # noqa: BLE001
             continue
-        if str(g.get("code") or "").upper() == cc:
+        if guide_matches_country(g, cc):
             guide = g
             break
     if guide is None:
         raise LocalizedHTTPException(404, "plonkit_guide_missing", name=name)
+    try:
+        steps = guide_steps(guide, cc)
+    except ValueError as exc:
+        raise LocalizedHTTPException(502, "plonkit_unclassified_tips", diagnostic=str(exc)) from exc
 
     # Sections = what the Plonkit page shows: each step, plus each "divider" inside a step
     # (Landscape, Infrastructure...). A section is only listed once it has a clue we can import,
@@ -364,7 +420,7 @@ async def plonkit_start(body: StartBody, request: Request):
     tips = []
     sections: list[dict] = []
     spotlight = False  # the section the clue being read belongs to is a "Spotlight" one
-    for step_no, step in enumerate(guide.get("steps") or [], start=1):
+    for step_no, step in enumerate(steps, start=1):
         pending = _section_title(step, step_no)  # title waiting for its first importable clue
         for item in step.get("items") or []:
             kind = item.get("kind")

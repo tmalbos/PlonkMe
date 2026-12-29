@@ -116,6 +116,7 @@ pick_urban_rural_anywhere: "Elegí una sola opción entre Urbano, Rural y Cualqu
 plonkit_guide_missing: "Plonkit no tiene una guía para {name}."
 plonkit_image_failed: "No se pudo cargar la imagen de Plonkit."
 plonkit_no_clues: "La guía de Plonkit para {name} no tiene pistas para importar."
+plonkit_unclassified_tips: "La guía de Israel y Cisjordania de Plonkit tiene pistas que requieren verificar a qué país corresponden."
 polygon_missing: "Ese polígono ya no está en este nivel."
 polygon_no_overlap: "Este polígono no se superpone con ningún otro."
 polygon_would_disappear: "No quedaría nada de este polígono. Borralo."
