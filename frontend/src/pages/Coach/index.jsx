@@ -4,23 +4,28 @@ import Flag from "../../components/Flag.jsx";
 import { SkeletonRows } from "../../components/Skeleton.jsx";
 import { api, errorText } from "../../lib/api.js";
 import { useAppFilters } from "../../lib/filters.js";
-import { tlLabel } from "../../lib/format.js";
 import { useI18n, useNamespace } from "../../lib/i18n.jsx";
 import { useSync } from "../../lib/sync.jsx";
 import CountryPlan from "../Analysis/Coach.jsx";
 import "../Analysis/analysis.css";
 import Intro from "./Intro.jsx";
+import { modeName, modesOf } from "./modes.js";
 import Progress from "./Progress.jsx";
 import Setup from "./Setup.jsx";
 import Week from "./Week.jsx";
 import "./coach.css";
 
 /** What to study: today's clues, and the plan for any one country (#/coach?country=BR). */
-export default function CoachPage({ query }) {
+export default function CoachPage(props) {
+  return <div className="coach-page"><CoachContent {...props} /></div>;
+}
+
+function CoachContent({ query }) {
   const { t } = useI18n();
   useNamespace("analysis");
   useNamespace("replay");
   useNamespace("country");
+  useNamespace("history");
   const { options, error: optError, reload, ready } = useAppFilters(false, { persist: false });
   const [state, setState] = useState(null);
   const [asking, setAsking] = useState(false);
@@ -59,7 +64,7 @@ export default function CoachPage({ query }) {
   const head = <h2>{t("analysis.coachPage.title")}</h2>;
   if (optError) return <>{head}<ErrorBox message={optError} onRetry={reload} /></>;
   if (!ready || !state) return <>{head}{err ? <ErrorBox message={err} onRetry={() => { setErr(""); setPoll((p) => p + 1); }} /> : <SkeletonRows n={3} h={60} />}</>;
-  if (!options.combos.length) return <>{head}<div className="empty"><p className="muted">{t("analysis.empty.noGames")}</p><button type="button" className="btn" onClick={start}>{t("analysis.empty.sync")}</button></div></>;
+  if (!modesOf(options).length) return <>{head}<div className="empty"><p className="muted">{t("analysis.empty.noGames")}</p><button type="button" className="btn" onClick={start}>{t("analysis.empty.sync")}</button></div></>;
 
   const { building, week } = state;
   if (building) return <>{head}<Progress names={building.names} done={building.done} /></>;
@@ -73,7 +78,7 @@ export default function CoachPage({ query }) {
   const chosen = countries?.find((c) => c.code === code);
   return <>{head}
     <div className="coach-mode">
-      <span className="muted">{[t(`common.matchTypes.${mode.match_type}`), t(`common.moveTypes.${mode.move_type}`), tlLabel(mode.time_limit === "null" ? null : Number(mode.time_limit), t)].join(" · ")}</span>
+      <span className="muted">{modeName(mode, t)}</span>
       <button type="button" className="btn ghost" onClick={() => setAsking(true)}>{t("analysis.setup.change")}</button>
     </div>
     <Week week={week} />

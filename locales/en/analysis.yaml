@@ -107,11 +107,12 @@ coachPage:
   choose: "Choose a country…"
 
 setup:
-  intro: "Three questions, and the coach plans your clues for each day."
+  more: "Add more countries"
+  remove: "Remove {name}"
+  intro: "The coach plans your clues for each day."
   start: "Start studying with the coach"
   change: "Change plan"
   mode: "Which mode do you want to improve in?"
-  priority: "Any country you want to put first?"
   next: "Continue"
   countries: "This week's countries"
   back: "Back"
@@ -120,16 +121,10 @@ setup:
   failed: "No clues could be planned for those countries. Try others."
   headline: "What do you want to get better at this week?"
   stepMode: "Mode"
-  stepPriority: "Priorities"
   stepCountries: "Countries"
-  priorityHint: "Pick the ones you feel bad at, or skip."
-  countriesHint: "Only these go into your week."
-  swap: "Change countries"
   search: "Search a country"
   all: "Show all {n}"
   stats: "Average {average} in {n} rounds"
-  first: "Your priority"
-  skip: "Skip"
 
 today:
   see: "If you see it"

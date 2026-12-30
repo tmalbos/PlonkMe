@@ -6,21 +6,27 @@ import { shadeFactor } from "../Explore/country/map/geoDraw.js";
 
 // Polygons, lines + places drawn on one canvas, redrawn on every frame of the shared map engine (lib/googleMap.js).
 
+// Clipping and intersecting areas can give a mix of shapes: draw each one as its own feature.
+const flatten = (fc) => (fc?.features ?? []).flatMap(function split(f) {
+  return f.geometry.type === "GeometryCollection" ? f.geometry.geometries.flatMap((geometry) => split({ ...f, geometry })) : [f];
+});
+
 function featureBounds(fc) {
   let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
   const walk = (c) => {
     if (typeof c[0] === "number") { w = Math.min(w, c[0]); e = Math.max(e, c[0]); s = Math.min(s, c[1]); n = Math.max(n, c[1]); }
     else c.forEach(walk);
   };
-  fc?.features.forEach((f) => walk(f.geometry.coordinates));
+  flatten(fc).forEach((f) => walk(f.geometry.coordinates));
   return Number.isFinite(w) ? { w, s, e, n } : null;
 }
 
 /** Path2Ds in normalized mercator space (fx / fy), built once per feature set. The view is applied as a canvas transform. */
 function buildShapes(fc) {
   const top = {}; // rarest shade of each tag
-  for (const f of fc?.features ?? []) top[f.properties.tag] = Math.max(top[f.properties.tag] ?? 0, f.properties.shade ?? 0);
-  return (fc?.features ?? []).map((f) => {
+  const features = flatten(fc);
+  for (const f of features) top[f.properties.tag] = Math.max(top[f.properties.tag] ?? 0, f.properties.shade ?? 0);
+  return features.map((f) => {
     const g = f.geometry;
     const path = new Path2D();
     const line = g.type === "LineString" || g.type === "MultiLineString";

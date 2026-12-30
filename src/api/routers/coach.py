@@ -357,7 +357,6 @@ class PlanBody(BaseModel):
     match_type: str
     move_type: str
     time_limit: str
-    priority: list[str] = []
     countries: list[str]
 
 
@@ -390,14 +389,11 @@ async def coach_state():
 
 
 @router.get("/coach/candidates")
-async def coach_candidates(request: Request, match_type: str, move_type: str, time_limit: str, priority: str = ""):
+async def coach_candidates(request: Request, match_type: str, move_type: str, time_limit: str):
     ctx = get_ctx(request)
     rounds = await load_rounds(ctx.db_adapter, match_type, move_type, _parse_time_limit(time_limit))
     countries = await _candidates(ctx, rounds)
-    known = {c["code"] for c in countries}
-    first = [code for code in priority.split(",") if code in known]
-    proposed = first + [c["code"] for c in countries if c["code"] not in first]
-    return {"countries": countries, "proposed": proposed[: max(coach_week.PROPOSED, len(first))]}
+    return {"countries": countries, "proposed": [c["code"] for c in countries[: coach_week.PROPOSED]]}
 
 
 @router.post("/coach/plan")

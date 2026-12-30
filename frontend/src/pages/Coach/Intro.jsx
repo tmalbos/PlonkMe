@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import Flag from "../../components/Flag.jsx";
 import { api } from "../../lib/api.js";
-import { tlKey } from "../../lib/format.js";
 import { useI18n } from "../../lib/i18n.jsx";
+import { modesOf } from "./modes.js";
 
 /** The first screen: the player's own countries, and one button. */
 export default function Intro({ options, onStart }) {
   const { t } = useI18n();
   const [countries, setCountries] = useState([]);
   useEffect(() => {
-    const m = options.default ?? options.combos[0];
-    api(`/coach/candidates?match_type=${m.match_type}&move_type=${m.move_type}&time_limit=${tlKey(m.time_limit_sec)}`)
+    const [m] = modesOf(options);
+    api(`/coach/candidates?match_type=${m.match_type}&move_type=${m.move_type}&time_limit=${m.time_limit}`)
       .then((d) => setCountries(d.countries.slice(0, 7))).catch(() => {}); // only decoration: the questions report errors
   }, [options]);
 

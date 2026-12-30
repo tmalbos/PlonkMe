@@ -107,11 +107,12 @@ coachPage:
   choose: "Elige un país…"
 
 setup:
-  intro: "Tres preguntas y el coach planifica las pistas de cada día."
+  more: "Añadir más países"
+  remove: "Quitar {name}"
+  intro: "El coach planifica las pistas de cada día."
   start: "Empezar a estudiar con el coach"
   change: "Cambiar plan"
   mode: "¿En qué modo quieres mejorar?"
-  priority: "¿Algún país que quieras priorizar?"
   next: "Continuar"
   countries: "Los países de esta semana"
   back: "Volver"
@@ -120,16 +121,10 @@ setup:
   failed: "No se pudo planificar ninguna pista para esos países. Prueba con otros."
   headline: "¿En qué quieres mejorar esta semana?"
   stepMode: "Modo"
-  stepPriority: "Prioridades"
   stepCountries: "Países"
-  priorityHint: "Elige los que sientas que se te dan mal, o sáltalo."
-  countriesHint: "Solo estos entran en tu semana."
-  swap: "Cambiar países"
   search: "Buscar un país"
   all: "Ver los {n}"
   stats: "Promedio {average} en {n} rondas"
-  first: "Tu prioridad"
-  skip: "Saltar"
 
 today:
   see: "Si la ves"

@@ -19,8 +19,10 @@ DEFAULT_FILTERS = {"match_type": "daily", "move_type": "moving", "time_limit_sec
 router = APIRouter()
 
 
-def _parse_time_limit(value: str) -> int | None:
-    """'null' (or empty) means no time limit; anything else parses to seconds."""
+def _parse_time_limit(value: str) -> int | str | None:
+    """'null' (or empty) means no time limit and 'any' every one; anything else parses to seconds."""
+    if value == "any":
+        return value
     if not value or value.lower() == "null":
         return None
     return int(value)

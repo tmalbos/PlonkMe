@@ -59,7 +59,7 @@ class GameRepository:
         move_type: str,
         time_limit_sec: int | None,
     ) -> list[dict]:
-        """Return all rounds for one exact (match_type, move_type, time_limit_sec) combo.
+        """Return all rounds for one (match_type, move_type, time_limit_sec) combo; "any" takes every value.
 
         distance_km is None for rounds where no guess was made.
         """
@@ -108,8 +108,8 @@ class GameRepository:
                 LEFT JOIN biome    guess_b ON guess_b.biome_id = r.guess_biome_id
 
                 WHERE g.match_type = $1
-                  AND g.move_type  = $2
-                  AND g.time_limit_sec IS $3
+                  AND ($2 = 'any' OR g.move_type = $2)
+                  AND ($3 = 'any' OR g.time_limit_sec IS $3)
 
                 ORDER BY g.played_at ASC, r.round_number ASC
                 """,

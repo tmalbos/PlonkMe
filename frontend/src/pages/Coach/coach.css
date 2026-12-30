@@ -1,7 +1,8 @@
-.coach-setup { max-width: 860px; }
+.coach-page { max-width: 960px; margin: 0 auto; }
+.coach-page > h2, .coach-page > h3, .coach-setup { text-align: center; }
 .coach-setup h3, .intro h3 { margin: 0 0 6px; font-size: 28px; line-height: 1.15; }
 .coach-setup > p { margin: 0 0 16px; }
-.coach-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
+.coach-actions { display: flex; justify-content: center; gap: 10px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
 .coach-actions .btn, .intro .btn { white-space: nowrap; }
 
 .route { display: flex; margin: 0 0 32px; padding: 0; list-style: none; }
@@ -14,28 +15,33 @@
 .route li.now span { background: var(--sand); border-color: var(--sand); color: var(--on-sand); }
 .route li.done span { border-color: var(--sand); color: var(--sand); }
 
-.modes, .tiles, .picked { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.mode, .tile { display: grid; justify-items: start; gap: 6px; padding: 14px; background: var(--card); border: 2px solid var(--line); border-radius: 12px; text-align: left; cursor: pointer; }
+.modes, .tiles, .picked { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 16px; }
+.mode, .tile { display: grid; justify-items: center; align-content: center; gap: 6px; width: 150px; text-align: center; padding: 14px; background: var(--card); border: 2px solid var(--line); border-radius: 12px; cursor: pointer; }
+.mode { width: 200px; min-height: 100px; }
 .mode b { font-size: 20px; }
-.mode span, .tile span, .picked-card span { color: var(--mute); font-size: 13px; }
+.tile span, .picked-card span { color: var(--mute); font-size: 13px; }
 .mode:hover, .tile:hover { background: var(--raise); }
 .mode[aria-pressed="true"], .tile[aria-pressed="true"] { border-color: var(--sand); background: var(--raise); }
 .tile .flag, .picked-card .flag, .intro .flag, .week-countries .flag { border-radius: 4px; }
 .tiles-block { display: grid; gap: 12px; margin-top: 12px; }
-.tiles-search { max-width: 280px; }
-.tiles-more { justify-self: start; padding: 4px 0; background: none; border: 0; color: var(--sea-hi); font-weight: 600; cursor: pointer; }
-.picked { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin-bottom: 20px; }
-.picked-card { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 24px 14px 18px; background: var(--card); border: 2px solid var(--sand); border-radius: 12px; text-align: center; }
+.tiles-search { justify-self: center; width: min(280px, 100%); }
+.tiles-more { justify-self: center; padding: 4px 0; background: none; border: 0; color: var(--sea-hi); font-weight: 600; cursor: pointer; }
+.picked { margin-bottom: 8px; }
+.picked-card { position: relative; width: 200px; display: grid; justify-items: center; align-content: center; gap: 6px; padding: 24px 14px 18px; background: var(--card); border: 2px solid var(--sand); border-radius: 12px; text-align: center; }
 .picked-card b { font-size: 20px; }
 .picked-card em { padding: 2px 10px; background: var(--sand); color: var(--on-sand); border-radius: 999px; font-size: 12px; font-style: normal; font-weight: 700; }
-.swap summary { cursor: pointer; color: var(--sea-hi); font-weight: 600; }
+.picked-remove { position: absolute; top: 6px; right: 8px; padding: 2px 8px; background: none; border: 0; color: var(--mute); font-size: 20px; line-height: 1; cursor: pointer; }
+.picked-add { border: 2px dashed var(--line); color: var(--sea-hi); cursor: pointer; }
+.picked-add:hover, .picked-add[aria-expanded="true"] { border-color: var(--sea-hi); background: var(--raise); }
+.picked-add i { font-size: 44px; font-style: normal; font-weight: 300; line-height: 1; }
+.picked-add b { font-size: 15px; }
 
 .intro { display: grid; justify-items: center; gap: 12px; padding: 48px 16px; text-align: center; }
 .intro p { max-width: 46ch; margin: 0 0 8px; color: var(--mute); }
 .intro-flags { display: flex; justify-content: center; min-height: 100px; padding-left: 28px; }
 .intro-flags span { margin-left: -28px; transform: rotate(var(--turn)); transform-origin: 50% 160%; filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.5)); }
 
-.progress-list { display: grid; gap: 10px; margin: 16px 0; padding: 0; list-style: none; }
+.progress-list { display: grid; justify-content: center; gap: 10px; margin: 16px 0; padding: 0; list-style: none; text-align: left; }
 .progress-list li { display: flex; align-items: center; gap: 12px; color: var(--mute); }
 .progress-list span { display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--line); border-radius: 50%; font-size: 12px; }
 .progress-list li.done { color: var(--ink); }
@@ -45,9 +51,9 @@
 @keyframes coach-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .progress-list li.now span { animation: none; } }
 
-.week-countries { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 12px 0; padding: 0; list-style: none; }
+.week-countries { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; margin: 12px 0; padding: 0; list-style: none; }
 .week-countries li { display: flex; align-items: center; gap: 8px; }
-.today-lesson { max-width: 1100px; padding: 16px 0 24px; border-bottom: 1px solid var(--line); }
+.today-lesson { padding: 16px 0 24px; border-bottom: 1px solid var(--line); }
 .clue-map { margin-top: 14px; }
 .clue-map .tp-map { height: 340px; min-height: 0; }
 .clue-map ul { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
