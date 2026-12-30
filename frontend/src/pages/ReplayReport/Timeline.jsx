@@ -18,6 +18,7 @@ export default function Timeline({ segments, events, duration, selected, onSelec
           style={{ "--h": stageOf(s.stage)?.hue ?? 215, left: `${pct(s.t0)}%`, width: `${pct(s.t1) - pct(s.t0)}%` }} />;
       })}</div>
       {events.map((e, i) => {
+        if (e.t_ms == null) return null; // a total of the round, not a moment
         const g = GRADES[e.grade];
         const can = !!e.focus;
         return <button type="button" key={i}

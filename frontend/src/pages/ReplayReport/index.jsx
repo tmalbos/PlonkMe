@@ -126,7 +126,7 @@ function Round({ r, show }) {
   const { t, lang } = useI18n();
   const [sel, setSel] = useState(null); // index of the selected event in `events`
   const st = r.has_replay ? r.stages : null;
-  const events = r.timeline; // only marked moments: mistakes and things done well
+  const events = [...r.timeline, ...r.summary]; // marked moments, then the round's totals (no time)
   const clean = !!st && !events.some(isError);
   const [open, setOpen] = useState(!clean);
   const picked = sel != null ? events[sel] : null;
@@ -160,7 +160,7 @@ function Round({ r, show }) {
               role={can ? "button" : undefined} tabIndex={can ? 0 : undefined} aria-pressed={can ? sel === i : undefined}
               onClick={() => choose(i)}
               onKeyDown={(ev) => { if (can && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); choose(i); } }}>
-              <span className="rr-t">{clock(e.t_ms)}</span>
+              <span className="rr-t">{e.t_ms != null && clock(e.t_ms)}</span>
               <span className="rr-g"><GradeIcon id={e.grade} size={22} /></span>
               <span><Text e={e} />{e.count > 1 && <span className="muted"> ×{e.count}</span>}</span>
             </li>;

@@ -164,6 +164,7 @@ def build(name: str) -> SimpleNamespace:
     }
     report = _round_payload(dict(row), _locate, _countries_in, _region_bounds)
     shown = render(report["timeline"], asyncio.run(catalog("replay")), "en")
+    summary = [s["text"] for s in render(report["summary"], asyncio.run(catalog("replay")), "en")]
     lines = sorted(
         (
             SimpleNamespace(
@@ -177,4 +178,6 @@ def build(name: str) -> SimpleNamespace:
         ),
         key=lambda line: line.t,
     )
-    return SimpleNamespace(name=name, row=row, report=report, events=events, lines=lines)
+    return SimpleNamespace(
+        name=name, row=row, report=report, events=events, lines=lines, summary=summary
+    )

@@ -9,8 +9,9 @@ from starlette.concurrency import run_in_threadpool
 
 from src.analysis.replay_behavior import analyze_round, build_path, km_between, searched_polygons
 from src.analysis.replay_grading import grade_phases, summarize_grades
+from src.analysis.replay_facts import RoundFacts
 from src.analysis.replay_look import add_looks
-from src.analysis.replay_narrative import marked_timeline, narrate, render
+from src.analysis.replay_narrative import marked_timeline, render
 from src.analysis.replay_savings import merge_parts, round_savings
 from src.analysis.replay_stages import stage_breakdown, summarize_stages
 from src.analysis.report_actions import build_actions, replay_signals
@@ -132,17 +133,23 @@ def _round_payload(row: dict, locate, countries_in, region_bounds) -> dict:
             "state": row["guess_state"] or "",
             "city": row["guess_city"] or "",
         }
-    timeline = narrate(phases)
     stages = stage_breakdown(events, real)
+    # The stored distance is rounded to 0.1 km; with a guess, use the exact one (the UI shows meters under 1 km).
+    exact_km = km_between(real["lat"], real["lng"], guess["lat"], guess["lng"]) if guess else dist
+    timeline, round_lines = [], []
     if events:
         # Walking only, with the same accounting as the "could have saved" totals.
         walking = round_savings(events, stages, [p for p in phases if p["key"] != "zoom_speed"])
-        timeline = marked_timeline(
-            timeline, phases, events, real, locate, row["score"], walking["parts"], stages
+        facts = RoundFacts(
+            events=events,
+            real=real,
+            guess=guess_facts,
+            score=row["score"],
+            final_km=exact_km if guess else None,
+            locate=locate,
         )
+        timeline, round_lines = marked_timeline(phases, facts, walking["parts"], stages)
     savings = round_savings(events, stages, phases)
-    # The stored distance is rounded to 0.1 km; with a guess, use the exact one (the UI shows meters under 1 km).
-    exact_km = km_between(real["lat"], real["lng"], guess["lat"], guess["lng"]) if guess else dist
     # A stored time at the limit is wrong when the replay shows the guess was confirmed before it.
     time_sec = row["time_sec"]
     confirmed = next((p for p in phases if p["kind"] == "guess" and p.get("timed_out") is False), None)
@@ -159,6 +166,7 @@ def _round_payload(row: dict, locate, countries_in, region_bounds) -> dict:
         "guess": guess,
         "stages": stages,
         "timeline": timeline,
+        "summary": round_lines,  # totals of the round: not moments of the timeline
         "time_saved_ms": savings["time_ms"],
         "steps_saved": savings["steps"],
         "saved_parts": savings["parts"],
@@ -215,7 +223,7 @@ async def _build(ctx, request: Request, local, challenge_token: str, game_id: st
     grades = [
         it["grade"]
         for r in rounds
-        for it in r["timeline"]
+        for it in r["timeline"] + r["summary"]
         for _ in range(it["count"])
         if it["grade"]
     ]
@@ -283,5 +291,8 @@ async def replay_report(challenge_token: str, game_id: str, request: Request):
         _CACHE[cache_key] = entry
     msgs, lang = await catalog("replay"), current_lang()
     report = entry["report"]
-    rounds = [{**r, "timeline": render(r["timeline"], msgs, lang)} for r in report["rounds"]]
+    rounds = [
+        {**r, **{k: render(r[k], msgs, lang) for k in ("timeline", "summary")}}
+        for r in report["rounds"]
+    ]
     return {**report, "rounds": rounds, "actions": await _actions(ctx, local, entry)}

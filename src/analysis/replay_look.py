@@ -308,7 +308,7 @@ def add_looks(phases: list[dict], events: list[dict]) -> list[dict]:
     * "You stopped to look for clues" is shortened by the time the look events already explain
       (and dropped if what is left is below the pause threshold).
     * A map opening right after a zoomed-in view becomes a "look_open" event. When the first zoom
-      of that map session is told, narrate() folds it into that sentence as a prefix instead
+      of that map session is told, the narrative folds it into that sentence as a prefix instead
       (phase["pre_look"] = the view, phase["pre_look_t"] = when the map opened).
     """
     if not events:

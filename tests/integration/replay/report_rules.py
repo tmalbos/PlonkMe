@@ -26,7 +26,7 @@ _FOUND = {
     "narrowed_region",
 }
 _NOT_FOUND = {"searched_more", "never_region"}
-_ENDINGS = {"confirmed", "sent", "sent_right", "time_out", "no_guess"}
+_ENDINGS = {"confirmed", "sent_right", "time_out", "no_guess"}
 _PIN_STARTS = (
     "first_pin",
     "a_pin",
@@ -79,6 +79,12 @@ def nothing_says_not_found_after_found(r):
         elif found and line.key in _NOT_FOUND:
             return f"{found!r} then {line.text!r}"
     return None
+
+
+def a_named_real_region_is_never_denied(r):
+    named = any(line.key == "wrong_part" or line.key.startswith("same_region") for line in r.lines)
+    denied = [text for text in r.summary if "never got to the right region" in text]
+    return f"region named, then {denied[0]!r}" if named and denied else None
 
 
 def time_ran_out_only_at_the_limit(r):
@@ -167,6 +173,7 @@ def although_states_the_final_distance(r):
 RULES = [
     real_region_is_never_called_wrong,
     nothing_says_not_found_after_found,
+    a_named_real_region_is_never_denied,
     time_ran_out_only_at_the_limit,
     every_round_has_an_ending,
     ending_says_where_how_far_and_how_many_points,

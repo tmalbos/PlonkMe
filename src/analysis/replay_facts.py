@@ -1,0 +1,93 @@
+"""replay_facts.py — what happened in a round, worked out once: every report line is written from it.
+
+It is also the one source of place names. The map data can spell a region differently from the
+round's own record ("Northern Territory" / "Northern"), so the round's spelling always wins.
+"""
+
+import unicodedata
+from dataclasses import dataclass
+
+from src.analysis.replay_behavior import km_between
+
+
+def plain(name: str) -> str:
+    """A name for comparing: no case, no accents."""
+    decomposed = unicodedata.normalize("NFKD", (name or "").casefold())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+@dataclass(frozen=True)
+class Pin:
+    t: float
+    km: float  # from the real spot
+    spot: list  # [lat, lng]
+
+
+@dataclass(frozen=True)
+class RoundFacts:
+    events: list
+    real: dict
+    guess: dict | None  # the round's record of the guess: lat, lng, cc, country, state
+    score: int
+    final_km: float | None  # of the guess
+    locate: object  # (lat, lng) -> {country_code, country, state, ...} or None, from the map data
+
+    def _same_region(self, admin: dict, lat: float, lng: float, name: str) -> dict:
+        """`admin` spelled as the round spells it, if it is the region at (lat, lng)."""
+        known = self.locate(lat, lng) or {}
+        if (
+            name
+            and admin.get("state")
+            and known.get("state") == admin.get("state")
+            and known.get("country_code") == admin.get("country_code")
+        ):
+            return {**admin, "state": name}
+        return admin
+
+    def where(self, lat: float, lng: float) -> dict | None:
+        admin = self.locate(lat, lng)
+        if not admin:
+            return None
+        admin = self._same_region(admin, self.real["lat"], self.real["lng"], self.real["state"])
+        if self.guess and admin.get("state") != self.real["state"]:
+            admin = self._same_region(admin, self.guess["lat"], self.guess["lng"], self.guess["state"])
+        return admin
+
+    def pin_where(self, spot: list) -> dict:
+        """Where a pin is. The guess is where the round says it is, even where the map data can't."""
+        g = self.guess
+        if g and g["cc"] and km_between(spot[0], spot[1], g["lat"], g["lng"]) <= 0.01:
+            found = self.where(*spot) or {}
+            state = g["state"] or (found.get("state", "") if found.get("country_code") == g["cc"] else "")
+            return {"country_code": g["cc"], "country": g["country"], "state": state}
+        return self.where(*spot) or {}
+
+    def is_real_region(self, name: str) -> bool:
+        return bool(name) and plain(name) == plain(self.real["state"])
+
+    @property
+    def real_name(self) -> str:
+        return ", ".join(x for x in (self.real["state"], self.real["country"]) if x)
+
+    @property
+    def guess_name(self) -> str | None:
+        g = self.guess or {}
+        return ", ".join(x for x in (g.get("state"), g.get("country")) if x) or None
+
+    @property
+    def start(self) -> float:
+        return self.events[0]["time"]
+
+    @property
+    def end(self) -> float:
+        return self.events[-1]["time"]
+
+    @property
+    def pins(self) -> list[Pin]:
+        out = []
+        for e in self.events:
+            if e["type"] == "PinPosition":
+                lat, lng = e["payload"]["lat"], e["payload"]["lng"]
+                km = km_between(lat, lng, self.real["lat"], self.real["lng"])
+                out.append(Pin(e["time"], km, [lat, lng]))
+        return out

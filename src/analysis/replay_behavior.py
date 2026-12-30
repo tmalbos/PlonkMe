@@ -1,7 +1,7 @@
 """replay_behavior.py — Layer 1: turn one compressed round replay into labeled behavior phases.
 
 Pure logic, no wording. Each phase is a dict: {t, kind, key, ...facts}. `key` picks the sentence
-template in replay_narrative.py; `kind` is the coarse family. Grades are NOT decided here
+line in replay_narrative.py; `kind` is the coarse family. Grades are NOT decided here
 (see replay_grading.py), but the facts the grader needs (speed ratios, revisit counts, views) are.
 """
 
