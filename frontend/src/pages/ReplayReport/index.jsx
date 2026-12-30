@@ -22,11 +22,11 @@ const Grade = ({ id, count }) => {
     <GradeIcon id={id} size={16} /> {t(GRADES[id].key)}{count > 1 && ` ×${count}`}</span>;
 };
 
-// "12.4s" under a minute, "1m 05s" above.
+// "12.4s" under a minute, "1m 05.2s" above.
 const saved = (ms) => {
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-  const s = Math.round(ms / 1000);
-  return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+  const tenths = Math.round(ms / 100);
+  if (tenths < 600) return `${(tenths / 10).toFixed(1)}s`;
+  return `${Math.floor(tenths / 600)}m ${((tenths % 600) / 10).toFixed(1).padStart(4, "0")}s`;
 };
 // Meters under a kilometer ("523 m"), then "4.2 km", then "1,234 km".
 const dist = (km, lang) => {
@@ -46,6 +46,11 @@ const savedTitle = (t, parts) => [...Object.entries(PART_LABELS)
     steps: stepsText(t, parts[k].steps),
   }))].join("\n");
 const hasSaved = (x) => x.time_saved_ms > 0 || x.steps_saved > 0;
+
+const Chevron = ({ open }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: open ? "rotate(180deg)" : undefined }}>
+  <path d="m6 9 6 6 6-6" />
+</svg>;
 
 const ERRORS = ["blunder", "mistake", "miss", "inaccuracy"]; // worst first
 const isError = (e) => ERRORS.includes(e.grade);
@@ -143,12 +148,10 @@ function Round({ r, show }) {
       <b>{t("replay.round", { n: r.round_number })}</b>
       <span className="rr-score" style={{ color: tone(r.score) }}>{r.score >= 5000 ? <Mark5K /> : t("replay.pts", { n: num(r.score, lang) })}</span>
       <span className="muted">{dist(r.distance_km, lang)} · {time(r.time_sec)} · {stepsText(t, r.steps)}</span>
-      {st && hasSaved(r) && <span className="rr-save" style={SAVE_STYLE} title={savedTitle(t, r.saved_parts)}>⏱ {savedText(t, r.time_saved_ms, r.steps_saved)} {t("replay.savedSuffix")}</span>}
-      {clean && <>
-        {events.map((e, i) => <GradeIcon key={i} id={e.grade} size={18} />)}
-        <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          {open ? t("replay.hideDetails") : t("replay.moreDetails")}</button>
-      </>}
+      {clean && events.map((e, i) => <GradeIcon key={i} id={e.grade} size={18} />)}
+      <button type="button" className="btn ghost rr-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        aria-label={t(open ? "replay.hideDetails" : "replay.moreDetails")} title={t(open ? "replay.hideDetails" : "replay.moreDetails")}>
+        <Chevron open={open} /></button>
     </div>
     {open && <div className="rr-body">
       <div className="rr-main">
@@ -156,7 +159,7 @@ function Round({ r, show }) {
           <StageBars steps={st.steps} timeMs={st.time_ms} />
           <ol className="rr-list">{events.map((e, i) => {
             const can = !!e.focus;
-            return <li key={i} className={`rr-ev ${can ? "can" : ""} ${sel === i ? "sel" : ""} ${i === r.timeline.length ? "totals" : ""}`} title={e.note || undefined}
+            return <li key={i} className={`rr-ev ${can ? "can" : ""} ${sel === i ? "sel" : ""} ${i === r.timeline.length ? "totals" : ""}`} title={(e.kind === "saving" ? savedTitle(t, r.saved_parts) : e.note) || undefined}
               role={can ? "button" : undefined} tabIndex={can ? 0 : undefined} aria-pressed={can ? sel === i : undefined}
               onClick={() => choose(i)}
               onKeyDown={(ev) => { if (can && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); choose(i); } }}>

@@ -137,6 +137,7 @@ def _round_payload(row: dict, locate, countries_in, region_bounds) -> dict:
     # The stored distance is rounded to 0.1 km; with a guess, use the exact one (the UI shows meters under 1 km).
     exact_km = km_between(real["lat"], real["lng"], guess["lat"], guess["lng"]) if guess else dist
     timeline, round_lines = [], []
+    savings = round_savings(events, stages, phases)
     if events:
         # Walking only, with the same accounting as the "could have saved" totals.
         walking = round_savings(events, stages, [p for p in phases if p["key"] != "zoom_speed"])
@@ -148,8 +149,7 @@ def _round_payload(row: dict, locate, countries_in, region_bounds) -> dict:
             final_km=exact_km if guess else None,
             locate=locate,
         )
-        timeline, round_lines = marked_timeline(phases, facts, walking["parts"], stages)
-    savings = round_savings(events, stages, phases)
+        timeline, round_lines = marked_timeline(phases, facts, walking["parts"], savings, stages)
     # A stored time at the limit is wrong when the replay shows the guess was confirmed before it.
     time_sec = row["time_sec"]
     confirmed = next((p for p in phases if p["kind"] == "guess" and p.get("timed_out") is False), None)

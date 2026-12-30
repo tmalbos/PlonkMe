@@ -1,5 +1,6 @@
 .rr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 12px; }
 .rr-score { font-weight: 800; font-size: 20px; }
+.rr-toggle { margin-left: auto; align-self: center; padding: 4px 8px; line-height: 0; }
 /* Left: timeline, stage bars and events. Right: the map, which follows the scroll while the round is on screen. */
 .rr-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: stretch; }
 .rr-main { min-width: 0; }

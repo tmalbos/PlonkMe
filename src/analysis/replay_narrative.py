@@ -42,6 +42,14 @@ _PLACE_WORDS = re.compile(
 )
 
 
+def _precise(ms: float) -> str:
+    """"12.4s", "1m 05.2s"."""
+    tenths = round(ms / 100)
+    if tenths < 600:
+        return f"{tenths / 10:.1f}s"
+    return f"{tenths // 600}m {tenths % 600 / 10:04.1f}s"
+
+
 def render(timeline: list[dict], msgs: dict[str, str], lang: str) -> list[dict]:
     """Write marked_timeline's lines in the user's language (msgs: the `replay` catalog)."""
 
@@ -51,6 +59,8 @@ def render(timeline: list[dict], msgs: dict[str, str], lang: str) -> list[dict]:
 
     def fill(msg: tuple) -> str:
         key, params = msg
+        if "ms" in params:
+            params = {**params, "time": _precise(params["ms"])}
         params = {
             k: _PLACE_WORDS.sub(place, v) if isinstance(v, str) else v for k, v in params.items()
         }
@@ -579,7 +589,7 @@ def _missing(lines: list[dict], summary: list[dict], facts: RoundFacts, got_5k: 
 
 
 def marked_timeline(
-    phases: list[dict], facts: RoundFacts, walking: dict, stages: dict | None
+    phases: list[dict], facts: RoundFacts, walking: dict, savings: dict, stages: dict | None
 ) -> tuple[list[dict], list[dict]]:
     """(the events worth showing, the lines about the round as a whole).
 
@@ -607,21 +617,25 @@ def marked_timeline(
         (e["payload"]["lat"], e["payload"]["lng"]) for e in events if e["type"] == "PanoPosition"
     ]
     repeated = len(spots) - len(set(spots))
-    if moves:  # one total for all the wasted movement, slow or over the same ground
+    # One line for all that could have been saved, graded by the time wasted moving.
+    if savings["time_ms"] >= 100 or savings["steps"]:
         wasted = walking["repeat"]["time_ms"] + walking["slow"]["time_ms"]
-        wasted_steps = walking["repeat"]["steps"]
-        key = "wasted" if not wasted_steps else "wasted_step" if wasted_steps == 1 else "wasted_steps"
-        grade = "blunder" if wasted > 60_000 else "mistake" if wasted >= 30_000 else "inaccuracy"
-        if round(wasted / 1000) * 1000 > _REVISIT_MS:
-            summary.append({
-                "kind": "move",
-                "grade": grade,
-                "count": 1,
-                "saved_ms": 0.0,
-                "msg": (key, {"steps": wasted_steps, "time": _dur(wasted)}),
-                "focus": {"paths": _rewalked(events)},
-                "view": None,
-            })
+        grade = ""
+        if moves and round(wasted / 1000) * 1000 > _REVISIT_MS:
+            grade = "blunder" if wasted > 60_000 else "mistake" if wasted >= 30_000 else "inaccuracy"
+        steps = savings["steps"]
+        summary.append({
+            "kind": "saving",
+            "grade": grade,
+            "count": 1,
+            "saved_ms": 0.0,
+            "msg": (
+                "saved" if not steps else "saved_step" if steps == 1 else "saved_steps",
+                {"steps": steps, "ms": savings["time_ms"]},
+            ),
+            "focus": {"paths": _rewalked(events)} if moves else None,
+            "view": None,
+        })
 
     pin_events = [e for e in events if e["type"] == "PinPosition"]
 
@@ -725,17 +739,13 @@ def marked_timeline(
     quick = next(
         (p for p in phases if p["kind"] == "pin" and p["grade"] in {"brilliant", "great"}), None
     )
-    reached = min(quick["t"], on_5k[0]) if quick and got_5k else quick["t"] if quick else 0
-    took_ms = reached - facts.start if quick else 0
-    after = ("_after_just" if took_ms < _LATE_MS else "_after") if quick else ""
-    took_text = {"time": _dur(took_ms)}
-    if quick and quick.get("unmoved"):
-        after = "_unmoved"
+    # no time in these: the line already shows when it happened
+    why = "_unmoved" if quick and quick.get("unmoved") else ""
     if got_5k and last_pin:
         on_it = {**last_pin, "t": on_5k[0]}
         short = "" if last_pin["key"] == "pin_exact" else "_off"
         grade = quick["grade"] if quick else last_pin["earned"]
-        add(on_it, grade, f"k5{after}{short}", took_text, names_area=True)
+        add(on_it, grade, f"k5{why}{short}", names_area=True)
         if close and took >= _PINPOINT_MS:
             grade = "mistake" if took >= 2 * _PINPOINT_MS else "inaccuracy"
             summary.append({
@@ -755,7 +765,7 @@ def marked_timeline(
             )
             add({**on_it, "t": end}, grade, "verified", {"time": _dur(verified)}, at=on_5k[0])
     elif quick:
-        add(quick, quick["grade"], f"k5{after}", took_text, names_area=True)
+        add(quick, quick["grade"], f"k5{why}", names_area=True)
 
     runs = [p for p in phases if p["key"] in {"run", "speed_move"}]
     if (
@@ -982,6 +992,24 @@ def marked_timeline(
             key = {"never_region": "never_close", "searched_more": "searched_far"}.get(_key(e))
             if key:
                 e["msg"] = key, e["msg"][1]
+    if facts.pins and facts.final_km is not None:
+        best = min(facts.pins, key=lambda p: p.km)
+        gain = dist_to_score(best.km) - dist_to_score(facts.final_km)
+        if gain > 0:  # what the best pin of the round would have scored
+            phase = min(
+                (p for p in phases if p["kind"] == "pin"),
+                key=lambda p: abs(p["t"] - best.t),
+                default={},
+            )
+            summary.append({
+                "kind": "pin",
+                "grade": "",
+                "count": 1,
+                "saved_ms": 0.0,
+                "msg": ("best_pin", {"score": 5000 if is_5k(best.km) else min(5000, score + gain)}),
+                "focus": phase.get("focus"),
+                "view": None,
+            })
     if out and _key(out[-1]) in _ENDINGS and (more := _missing(out, summary, facts, got_5k)):
         out[-1]["more"] = more
     return out, summary
