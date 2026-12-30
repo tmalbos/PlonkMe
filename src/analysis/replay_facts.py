@@ -66,15 +66,6 @@ class RoundFacts:
         return bool(name) and plain(name) == plain(self.real["state"])
 
     @property
-    def real_name(self) -> str:
-        return ", ".join(x for x in (self.real["state"], self.real["country"]) if x)
-
-    @property
-    def guess_name(self) -> str | None:
-        g = self.guess or {}
-        return ", ".join(x for x in (g.get("state"), g.get("country")) if x) or None
-
-    @property
     def start(self) -> float:
         return self.events[0]["time"]
 

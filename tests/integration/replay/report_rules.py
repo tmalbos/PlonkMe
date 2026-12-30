@@ -13,6 +13,7 @@ import pytest
 
 from src.analysis.replay_behavior import CLOCK_LAG_MS
 from src.analysis.replay_narrative import _dist
+from src.analysis.replay_stages import is_5k
 from tests.integration.replay.synthetic import ROUNDS, build
 
 _FOUND = {
@@ -104,19 +105,44 @@ def every_round_has_an_ending(r):
     return f"ends on {r.lines[-1].text!r}" if r.lines else "no lines"
 
 
-def ending_says_where_how_far_and_how_many_points(r):
-    end = next((line for line in reversed(r.lines) if line.key in _ENDINGS), None)
-    if end is None or r.report["guess"] is None:
-        return None  # no ending at all is the test above
-    wanted = {
-        "distance": _dist(r.report["distance_km"]),
-        "points": str(r.report["score"]),
-        "real place": r.row["real_state"] or r.row["real_country"],
-        "your place": r.row["guess_state"] or r.row["guess_country"],
-    }
-    said = _plain(end.text).replace(",", "")
-    missing = [k for k, v in wanted.items() if v and _plain(v).replace(",", "") not in said]
-    return f"{end.text!r} lacks {', '.join(missing)}" if missing else None
+def _last_distance_told(lines) -> str | None:
+    """The last line saying where the pin was; None once "further away" has said where it ended."""
+    told = None
+    for line in lines:
+        if "further away" in line.text:
+            told = None
+        elif line.key.startswith(_PIN_STARTS) and "dist" in line.params:
+            told = line.text
+    return told
+
+
+def last_distance_told_is_where_you_ended(r):
+    if r.report["guess"] is None:
+        return None
+    final = _dist(r.report["distance_km"])
+    if is_5k(r.report["distance_km"]) and any(x.key.startswith("k5") for x in r.lines):
+        return None
+    told = _last_distance_told(r.lines)
+    if not told or final in told or any(x.key in _ENDINGS and final in x.text for x in r.lines):
+        return None
+    return f"{told!r}, you ended {final} away"
+
+
+def wrong_country_is_named(r):
+    country = r.row["guess_country"]
+    if r.report["guess"] is None or not country or country == r.row["real_country"]:
+        return None
+    named = any(country in line.text for line in r.lines)
+    return None if named else f"no line says you pinned in {country}"
+
+
+def ending_does_not_repeat_a_distance(r):
+    if r.report["guess"] is None:
+        return None
+    final = f" {_dist(r.report['distance_km'])} "
+    told = _last_distance_told([x for x in r.lines if x.key not in _ENDINGS])
+    repeats = [x.text for x in r.lines if x.key in _ENDINGS and final in x.text]
+    return repeats[0] if repeats and told and final in told else None
 
 
 def durations_are_told_after_they_passed(r):
@@ -176,7 +202,9 @@ RULES = [
     a_named_real_region_is_never_denied,
     time_ran_out_only_at_the_limit,
     every_round_has_an_ending,
-    ending_says_where_how_far_and_how_many_points,
+    last_distance_told_is_where_you_ended,
+    wrong_country_is_named,
+    ending_does_not_repeat_a_distance,
     durations_are_told_after_they_passed,
     while_looking_for_clues_only_before_the_map,
     then_follows_an_earlier_guess,

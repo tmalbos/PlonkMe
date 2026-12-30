@@ -17,6 +17,7 @@
 .rr-ev { display: grid; grid-template-columns: 48px 28px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 6px 8px; border-radius: 6px; }
 .rr-ev > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .rr-ev.can { cursor: pointer; }
+.rr-ev.totals { margin-top: 10px; padding-top: 12px; border-top: 1px solid #ffffff1f; border-radius: 0; }
 .rr-ev.can:hover { background: #ffffff0d; }
 .rr-ev.sel { background: #ffffff14; box-shadow: inset 3px 0 0 var(--ok); }
 .rr-t { color: var(--mute); font-variant-numeric: tabular-nums; }

@@ -156,7 +156,7 @@ function Round({ r, show }) {
           <StageBars steps={st.steps} timeMs={st.time_ms} />
           <ol className="rr-list">{events.map((e, i) => {
             const can = !!e.focus;
-            return <li key={i} className={`rr-ev ${can ? "can" : ""} ${sel === i ? "sel" : ""}`} title={e.note || undefined}
+            return <li key={i} className={`rr-ev ${can ? "can" : ""} ${sel === i ? "sel" : ""} ${i === r.timeline.length ? "totals" : ""}`} title={e.note || undefined}
               role={can ? "button" : undefined} tabIndex={can ? 0 : undefined} aria-pressed={can ? sel === i : undefined}
               onClick={() => choose(i)}
               onKeyDown={(ev) => { if (can && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); choose(i); } }}>

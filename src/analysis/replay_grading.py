@@ -199,6 +199,8 @@ def _grade_map(phases: list[dict], panos: list, t0: float, real: dict, locate) -
                     moves = sum(1 for t, _, _ in panos[1:] if t <= p["t"])
                     if moves == 0 or elapsed < BRILLIANT_MS:
                         grade = "brilliant"
+                        # brilliant for not moving, not for being fast: the line has to say so
+                        p["unmoved"] = elapsed >= BRILLIANT_MS
                     elif elapsed < GREAT_MS or moves < GREAT_MOVES:
                         grade = "great"
             elif s >= excellent_cut:

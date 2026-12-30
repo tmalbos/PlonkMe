@@ -52,23 +52,18 @@ def render(timeline: list[dict], msgs: dict[str, str], lang: str) -> list[dict]:
     def fill(msg: tuple) -> str:
         key, params = msg
         params = {
-            k: msgs["line.unknown_place"]
-            if v is None
-            else _PLACE_WORDS.sub(place, v)
-            if isinstance(v, str)
-            else v
-            for k, v in params.items()
+            k: _PLACE_WORDS.sub(place, v) if isinstance(v, str) else v for k, v in params.items()
         }
         return msgs[f"line.{key}"].format(**params)
 
     out = []
     for e in timeline:
-        text = fill(e["msg"])
+        text = " ".join(fill(m) for m in (e["msg"], *e.get("more", ())))
         if prefix := e.get("prefix"):
             text = msgs[f"line.prefix_{prefix}"].format(line=text[0].lower() + text[1:])
         if lang == "en":
             text = _NEEDS_THE.sub(r"\1 the \2", text)
-        item = {k: v for k, v in e.items() if k not in {"msg", "prefix", "note_msg"}}
+        item = {k: v for k, v in e.items() if k not in {"msg", "more", "prefix", "note_msg"}}
         note = e.get("note_msg")
         out.append({**item, "text": text, "note": fill(note) if note else ""})
     return out
@@ -492,6 +487,11 @@ _PIN_KEYS = (
 # Lines that tell the player has been somewhere: after one of these, a next one starts with "Then".
 _GUESS_KEYS = ("regionguess", "then_regionguess", "wrong", "but_wrong", "wrong_part")
 _ENDINGS = {"confirmed", "sent_right", "time_out", "no_guess"}
+# Lines whose distance is where a pin was (in "moved_worse" it is how much further).
+_DISTANCE_KEYS = (
+    "a_pin", "first_pin", "moved_still_far", "moved", "wrong_country", "wrong_region",
+    "same_region", "although",
+)
 
 
 def _key(e: dict) -> str:
@@ -545,6 +545,37 @@ _NOT_YOU = {"then_regionguess", "but_wrong", "drifted"}  # lines that don't open
 
 def _scores(spot: dict, real: dict) -> int:
     return dist_to_score(km_between(spot["lat"], spot["lng"], real["lat"], real["lng"]))
+
+
+def _missing(lines: list[dict], summary: list[dict], facts: RoundFacts, got_5k: bool) -> list:
+    """What the ending still has to add, because no line has said it."""
+    guess, real = facts.guess, facts.real
+    if not guess or facts.final_km is None:
+        return []
+    said = [(_key(e), e["msg"][1]) for e in lines + summary]
+    more = []
+    country = guess["country"]
+    if guess["cc"] and guess["cc"] != real["country_code"] and not any(
+        key.startswith(("wrong_country", "hesitated_country")) and params["country"] == country
+        for key, params in said
+    ):
+        more.append(("end_country", {"country": country}))
+    dist = _dist(facts.final_km)
+    stale = False  # is the last thing said about the pin out of date?
+    for key, params in said:
+        if key.startswith("moved_worse"):
+            stale = False  # "X further away" says where the pin ended
+        elif key.startswith(_DISTANCE_KEYS):
+            stale = params["dist"] != dist
+    if stale and not (got_5k and any(key.startswith("k5") for key, _ in said)):
+        more.append(("end_dist", {"dist": dist}))
+    if any(key.startswith("wrong_region") for key, _ in said) and real["state"] and not any(
+        facts.is_real_region(params.get(name, ""))
+        for _, params in said
+        for name in ("state", "region")
+    ):
+        more.append(("end_region", {"region": real["state"]}))
+    return more
 
 
 def marked_timeline(
@@ -698,6 +729,8 @@ def marked_timeline(
     took_ms = reached - facts.start if quick else 0
     after = ("_after_just" if took_ms < _LATE_MS else "_after") if quick else ""
     took_text = {"time": _dur(took_ms)}
+    if quick and quick.get("unmoved"):
+        after = "_unmoved"
     if got_5k and last_pin:
         on_it = {**last_pin, "t": on_5k[0]}
         short = "" if last_pin["key"] == "pin_exact" else "_off"
@@ -705,7 +738,15 @@ def marked_timeline(
         add(on_it, grade, f"k5{after}{short}", took_text, names_area=True)
         if close and took >= _PINPOINT_MS:
             grade = "mistake" if took >= 2 * _PINPOINT_MS else "inaccuracy"
-            add({**on_it, "t": on_5k[0] + 1}, grade, "another_to_pin", {"time": _dur(took)})
+            summary.append({
+                "kind": "pin",
+                "grade": grade,
+                "count": 1,
+                "saved_ms": 0.0,
+                "msg": ("another_to_pin", {"time": _dur(took)}),
+                "focus": on_it.get("focus"),
+                "view": None,
+            })
         if verified >= _VERIFY_MS:
             grade = (
                 "blunder"
@@ -741,12 +782,7 @@ def marked_timeline(
             and not _moved_away(events, real, score)
         ):
             end_key, grade = "sent_right", "best"
-        said = {"real": facts.real_name, "score": score}
-        if end_key != "no_guess" and facts.final_km is not None:
-            said |= {"guess": facts.guess_name, "dist": _dist(facts.final_km)}
-        elif end_key != "no_guess":
-            end_key = "no_guess"
-        add(guess, grade, end_key, said)
+        add(guess, grade, end_key, {"score": score})
 
     stares: list[list] = []  # [first phase, end]: one long look, even if it moved on a step
     looks = [
@@ -946,4 +982,6 @@ def marked_timeline(
             key = {"never_region": "never_close", "searched_more": "searched_far"}.get(_key(e))
             if key:
                 e["msg"] = key, e["msg"][1]
+    if out and _key(out[-1]) in _ENDINGS and (more := _missing(out, summary, facts, got_5k)):
+        out[-1]["more"] = more
     return out, summary
