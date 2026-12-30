@@ -9,6 +9,8 @@ import { useI18n, useNamespace } from "../../lib/i18n.jsx";
 import { useSync } from "../../lib/sync.jsx";
 import CountryPlan from "../Analysis/Coach.jsx";
 import "../Analysis/analysis.css";
+import Intro from "./Intro.jsx";
+import Progress from "./Progress.jsx";
 import Setup from "./Setup.jsx";
 import Week from "./Week.jsx";
 import "./coach.css";
@@ -60,21 +62,13 @@ export default function CoachPage({ query }) {
   if (!options.combos.length) return <>{head}<div className="empty"><p className="muted">{t("analysis.empty.noGames")}</p><button type="button" className="btn" onClick={start}>{t("analysis.empty.sync")}</button></div></>;
 
   const { building, week } = state;
-  if (building) return <>{head}
-    <div className="coach-progress" role="status">
-      <p>{t("analysis.setup.building", { country: building.country, n: Math.min(building.done + 1, building.total), total: building.total })}</p>
-      <progress value={building.done} max={building.total || 1} />
-    </div>
-  </>;
+  if (building) return <>{head}<Progress names={building.names} done={building.done} /></>;
   // No plan yet, a week that ran out, or "change plan": the questions, starting from the last answers.
   if (asking || (!week && mode)) return <>{head}
     {state.failed && <p className="err">{t("analysis.setup.failed")}</p>}
     <Setup options={options} answers={mode} onStart={() => { setAsking(false); setPoll((p) => p + 1); }} />
   </>;
-  if (!week) return <>{head}<div className="empty">
-    <p className="muted">{t("analysis.setup.intro")}</p>
-    <button type="button" className="btn" onClick={() => setAsking(true)}>{t("analysis.setup.start")}</button>
-  </div></>;
+  if (!week) return <>{head}<Intro options={options} onStart={() => setAsking(true)} /></>;
 
   const chosen = countries?.find((c) => c.code === code);
   return <>{head}

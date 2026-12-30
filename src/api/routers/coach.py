@@ -33,7 +33,7 @@ NOTABLE = 1.15  # an area or region losing 15% more than usual is worth mentioni
 
 router = APIRouter()
 CACHE = DATA_DIR / "coach_cache"
-_build = {"task": None, "done": 0, "total": 0, "country": "", "failed": False}
+_build = {"task": None, "done": 0, "names": [], "failed": False}
 
 
 def _known(clue_id: str, parts: list, marks: set) -> set:
@@ -297,15 +297,17 @@ async def _candidates(ctx, rounds: list) -> list[dict]:
     """The countries the coach can teach, the most worth studying first."""
     codes = {name: code.upper() for code, name in (await _names(ctx)).items()}
     ranked = coach_week.rank(rounds, lambda average: coach.goal_score(average, diagnosis.FULL_CUT))
-    return [
-        {"code": codes[name], "name": name, "rounds": sum((r.get("real_geo") or {}).get("country") == name for r in rounds)}
-        for name in ranked
-        if name in codes and _load(_cc(codes[name]))
-    ]
+    out = []
+    for name in ranked:
+        if name not in codes or not _load(_cc(codes[name])):
+            continue
+        mine = [dist_to_score(r["distance_km"]) for r in rounds if (r.get("real_geo") or {}).get("country") == name]
+        out.append({"code": codes[name], "name": name, "rounds": len(mine), "average": round(sum(mine) / len(mine))})
+    return out
 
 
 async def _make_week(ctx, plan: "PlanBody") -> None:
-    """One country at a time: the chosen ones share the week, and more are added only if they fall short."""
+    """A week from the confirmed countries and no others. The daily number is a maximum: with fewer clues, a shorter week."""
     size = coach_week.per_day()
     needed = size * coach_week.DAYS
     rounds = await load_rounds(ctx.db_adapter, plan.match_type, plan.move_type, _parse_time_limit(plan.time_limit))
@@ -313,33 +315,30 @@ async def _make_week(ctx, plan: "PlanBody") -> None:
     ranked = await _candidates(ctx, rounds)
     by_code = {c["code"]: c for c in ranked}
     chosen = [by_code[code] for code in plan.countries if code in by_code]
-    rest = [c for c in ranked if c not in chosen]
-    _build.update(total=len(chosen))
+    _build["names"] = [c["name"] for c in chosen]
     found, places = [], {}
-    for i, country in enumerate(chosen + rest):
-        if i >= len(chosen) and sum(map(len, found)) >= needed:
-            break
-        _build.update(done=i, total=max(_build["total"], i + 1), country=country["name"])
+    for i, country in enumerate(chosen):
+        _build["done"] = i
         code, name = country["code"], country["name"]
         mine = [r for r in rounds if (r.get("real_geo") or {}).get("country") == name][-ROUNDS:]
-        average = sum(dist_to_score(r["distance_km"]) for r in mine) / len(mine)
         try:
-            result = await _heavy(_plan, code, name, average, ctx.local_geo, "", mine, rounds, names, False)
+            result = await _heavy(_plan, code, name, country["average"], ctx.local_geo, "", mine, rounds, names, False)
         except LocalizedHTTPException:  # e.g. a country the coverage does not have
+            found.append([])
             continue
-        if result["lessons"]:
-            found.append([lesson | {"code": code, "country": name} for lesson in result["lessons"]])
-            places[code] = result["place"] | {"name": name}
-    lessons = coach_week.mix(coach_week.split(found, needed))
+        found.append([lesson | {"code": code, "country": name} for lesson in result["lessons"]])
+        places[code] = result["place"] | {"name": name}
+    taken = coach_week.split(found, needed)
+    lessons = coach_week.mix(taken)
     week = None
     if lessons:
-        used = {lesson["code"] for lesson in lessons}
         week = {
             "per_day": size,
             "date": date.today().isoformat(),
             "day": 0,
             "lessons": lessons,
-            "places": {code: place for code, place in places.items() if code in used},
+            "places": {lesson["code"]: places[lesson["code"]] for lesson in lessons},
+            "countries": [{"code": c["code"], "name": c["name"], "lessons": len(t)} for c, t in zip(chosen, taken, strict=True)],
         }
     coach_week.save({"answers": plan.model_dump(), "week": week})
     if not week:
@@ -373,7 +372,7 @@ async def coach_state():
     week = None if building else coach_week.current(coach_week.per_day())
     out = {
         "answers": coach_week.read().get("answers"),
-        "building": {k: _build[k] for k in ("done", "total", "country")} if building else None,
+        "building": {"done": _build["done"], "names": _build["names"]} if building else None,
         "failed": _build["failed"] and not building,
         "week": None,
     }
@@ -385,6 +384,7 @@ async def coach_state():
             "days": coach_week.days(week),
             "lessons": lessons,
             "places": {lesson["code"]: week["places"][lesson["code"]] for lesson in lessons},
+            "countries": week.get("countries", []),
         }
     return out
 
@@ -405,7 +405,7 @@ async def coach_make_plan(request: Request, plan: PlanBody):
     if not SNAPSHOT_FILE.is_file():
         raise LocalizedHTTPException(409, "coverage_missing")
     if not _building():
-        _build.update(done=0, total=len(plan.countries), country="", failed=False)
+        _build.update(done=0, names=[], failed=False)
         _build["task"] = asyncio.create_task(_build_week(get_ctx(request), plan))
     return {"ok": True}
 

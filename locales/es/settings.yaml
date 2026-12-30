@@ -92,8 +92,8 @@ maps:
 coach:
   heading: "Coach"
   desc: "Lo que el coach te pide aprender."
-  label: "Pistas nuevas por día"
-  hint: "Se planifica una semana de una vez. Cambiarlo planifica una semana nueva."
+  label: "Máximo de pistas nuevas por día"
+  hint: "Lo máximo que el coach te da en un día. Cambiarlo planifica una semana nueva."
 
 coverage:
   label: Cobertura de Street View

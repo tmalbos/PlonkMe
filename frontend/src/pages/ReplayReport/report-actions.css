@@ -6,12 +6,12 @@
 .rr-act-text { margin: 0; font-weight: 600; }
 .rr-act-clues { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
 /* Same proportions as a clue on the Explore page: media up to 560px on the left, text on the right. */
-.rr-act-clues li { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.rr-act-clues li { display: grid; grid-template-columns: minmax(0, 560px) minmax(240px, 1fr); gap: 24px; align-items: start; }
 .rr-act-clues li { position: relative; }
 .rr-act-clues li > .anki-btn { top: 0; }
 .rr-act-clues li:has(> .anki-btn) .rr-act-info { padding-right: 44px; }
 .rr-act-clues li:not(:has(.clue-media)) { grid-template-columns: minmax(0, 1fr); }
-.rr-act-info { font-size: 18px; line-height: 1.45; overflow-wrap: anywhere; }
+.rr-act-info { font-size: 18px; line-height: 1.45; overflow-wrap: break-word; }
 .rr-act-note { display: block; margin-bottom: 6px; color: var(--sea-hi); }
 @media (max-width: 900px) { .rr-act-clues li { grid-template-columns: 1fr; } }
 .rr-act .btn { justify-self: start; text-decoration: none; padding: 6px 14px; }

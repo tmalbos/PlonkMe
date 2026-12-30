@@ -1,32 +1,27 @@
 import Flag from "../../components/Flag.jsx";
 import { useI18n } from "../../lib/i18n.jsx";
 import { ClueItem } from "../ReplayReport/index.jsx";
-import MiniMap from "./MiniMap.jsx";
+import ClueMap from "./ClueMap.jsx";
 
-/** Today's share of the week, each clue with where to guess when you see it. */
+/** Today's share of the week, each clue with its map underneath. */
 export default function Week({ week }) {
   const { t } = useI18n();
   return <section>
+    <ul className="week-countries">
+      {week.countries.map((c) => <li key={c.code}>
+        <Flag code={c.code} width={28} /><b>{c.name}</b>
+        <span className="muted">{t("analysis.today.count", { n: c.lessons })}</span>
+      </li>)}
+    </ul>
     <h3>{t("analysis.today.title")}<span className="muted"> · {t("analysis.today.day", { day: week.day, days: week.days })}</span></h3>
     {week.lessons.map((l) => {
-      const place = week.places[l.code];
-      return <div className="today-lesson" key={`${l.code}-${l.clue.id}-${l.clue.parts?.join()}`}>
+      const key = `${l.code}-${l.clue.id}-${l.clue.parts?.join()}`;
+      return <article className="today-lesson" key={key}>
         <ul className="rr-act-clues">
           <ClueItem c={{ ...l.clue, note: [l.country, l.clue.parts && t("analysis.coach.only", { parts: l.clue.parts.join(", ") })].filter(Boolean).join(" · ") }} />
         </ul>
-        {l.map && <div className="today-maps">
-          <MiniMap outline={place.outline} area={l.map.area} point={l.map.point} caption={t("analysis.today.see")} />
-          {l.map.cross.map((c) => <MiniMap key={c.with} outline={place.outline} area={c.area} point={c.point}
-            caption={t("analysis.today.also", { name: c.with })} />)}
-        </div>}
-      </div>;
+        {l.map && <ClueMap id={key} place={week.places[l.code]} map={l.map} />}
+      </article>;
     })}
-    <h4>{t("analysis.today.nothing")}</h4>
-    <div className="today-maps">
-      {Object.entries(week.places).map(([code, place]) => <div key={code} className="today-default">
-        <span><Flag code={code} width={20} /> {place.name}</span>
-        <MiniMap outline={place.outline} point={place.point} caption={t("analysis.today.guessHere")} />
-      </div>)}
-    </div>
   </section>;
 }

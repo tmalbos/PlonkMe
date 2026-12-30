@@ -1,23 +1,58 @@
-.coach-setup { display: grid; gap: 10px; justify-items: start; max-width: 620px; }
-.coach-setup p { margin: 8px 0 0; }
-.coach-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.coach-chips:empty { display: none; }
-.coach-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; background: var(--raise); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; }
-.coach-chip button { padding: 0 6px; background: none; border: 0; color: var(--mute); font-size: 18px; line-height: 1; cursor: pointer; }
-.coach-actions { display: flex; gap: 8px; margin-top: 12px; }
-.coach-actions .btn { white-space: nowrap; }
+.coach-setup { max-width: 860px; }
+.coach-setup h3, .intro h3 { margin: 0 0 6px; font-size: 28px; line-height: 1.15; }
+.coach-setup > p { margin: 0 0 16px; }
+.coach-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
+.coach-actions .btn, .intro .btn { white-space: nowrap; }
+
+.route { display: flex; margin: 0 0 32px; padding: 0; list-style: none; }
+.route li { flex: 1; position: relative; display: grid; justify-items: center; gap: 8px; color: var(--mute); font-size: 13px; font-weight: 600; }
+.route li::before { content: ""; position: absolute; top: 15px; right: calc(50% + 24px); width: calc(100% - 48px); border-top: 2px dashed var(--line); }
+.route li:first-child::before { display: none; }
+.route li.done::before, .route li.now::before { border-top: 2px solid var(--sand); }
+.route span { display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--line); border-radius: 50%; }
+.route li.now { color: var(--ink); }
+.route li.now span { background: var(--sand); border-color: var(--sand); color: var(--on-sand); }
+.route li.done span { border-color: var(--sand); color: var(--sand); }
+
+.modes, .tiles, .picked { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.mode, .tile { display: grid; justify-items: start; gap: 6px; padding: 14px; background: var(--card); border: 2px solid var(--line); border-radius: 12px; text-align: left; cursor: pointer; }
+.mode b { font-size: 20px; }
+.mode span, .tile span, .picked-card span { color: var(--mute); font-size: 13px; }
+.mode:hover, .tile:hover { background: var(--raise); }
+.mode[aria-pressed="true"], .tile[aria-pressed="true"] { border-color: var(--sand); background: var(--raise); }
+.tile .flag, .picked-card .flag, .intro .flag, .week-countries .flag { border-radius: 4px; }
+.tiles-block { display: grid; gap: 12px; margin-top: 12px; }
+.tiles-search { max-width: 280px; }
+.tiles-more { justify-self: start; padding: 4px 0; background: none; border: 0; color: var(--sea-hi); font-weight: 600; cursor: pointer; }
+.picked { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin-bottom: 20px; }
+.picked-card { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 24px 14px 18px; background: var(--card); border: 2px solid var(--sand); border-radius: 12px; text-align: center; }
+.picked-card b { font-size: 20px; }
+.picked-card em { padding: 2px 10px; background: var(--sand); color: var(--on-sand); border-radius: 999px; font-size: 12px; font-style: normal; font-weight: 700; }
+.swap summary { cursor: pointer; color: var(--sea-hi); font-weight: 600; }
+
+.intro { display: grid; justify-items: center; gap: 12px; padding: 48px 16px; text-align: center; }
+.intro p { max-width: 46ch; margin: 0 0 8px; color: var(--mute); }
+.intro-flags { display: flex; justify-content: center; min-height: 100px; padding-left: 28px; }
+.intro-flags span { margin-left: -28px; transform: rotate(var(--turn)); transform-origin: 50% 160%; filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.5)); }
+
+.progress-list { display: grid; gap: 10px; margin: 16px 0; padding: 0; list-style: none; }
+.progress-list li { display: flex; align-items: center; gap: 12px; color: var(--mute); }
+.progress-list span { display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--line); border-radius: 50%; font-size: 12px; }
+.progress-list li.done { color: var(--ink); }
+.progress-list li.done span { border-color: var(--ok); color: var(--ok); }
+.progress-list li.now { color: var(--ink); font-weight: 700; }
+.progress-list li.now span { border-color: var(--sand) transparent var(--sand) var(--sand); animation: coach-spin 0.9s linear infinite; }
+@keyframes coach-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .progress-list li.now span { animation: none; } }
+
+.week-countries { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 12px 0; padding: 0; list-style: none; }
+.week-countries li { display: flex; align-items: center; gap: 8px; }
+.today-lesson { max-width: 1100px; padding: 16px 0 24px; border-bottom: 1px solid var(--line); }
+.clue-map { margin-top: 14px; }
+.clue-map .tp-map { height: 340px; min-height: 0; }
+.clue-map ul { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.clue-map li { display: flex; align-items: center; gap: 8px; }
+.clue-map a { color: var(--ink); }
+.clue-map li span { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .coach-mode { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.coach-progress { max-width: 420px; }
-.coach-progress progress { width: 100%; }
-.today-lesson { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-.today-maps { display: flex; flex-wrap: wrap; gap: 16px; }
-.mini-map { width: 170px; margin: 0; }
-.mini-map svg { display: block; width: 100%; height: 150px; }
-.mini-map path { stroke-width: 1; vector-effect: non-scaling-stroke; }
-.mini-map .land { fill: var(--raise); stroke: var(--mute); }
-.mini-map .area { fill: var(--sea); fill-opacity: 0.55; stroke: var(--sea-hi); }
-.mini-map circle { fill: var(--coral); stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.mini-map figcaption { margin-top: 4px; font-size: 12px; color: var(--mute); text-align: center; }
-.today-default { display: grid; gap: 4px; justify-items: center; }
 .coach-full summary { cursor: pointer; padding: 8px 0; color: var(--sea-hi); font-weight: 600; }
-@media (max-width: 720px) { .today-lesson { grid-template-columns: 1fr; } }

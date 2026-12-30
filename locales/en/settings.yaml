@@ -92,8 +92,8 @@ maps:
 coach:
   heading: "Coach"
   desc: "What the coach asks you to learn."
-  label: "New clues per day"
-  hint: "A week of them is planned at once. Changing this plans a new week."
+  label: "Max new clues per day"
+  hint: "The most the coach gives you in a day. Changing this plans a new week."
 
 coverage:
   label: Street View coverage
