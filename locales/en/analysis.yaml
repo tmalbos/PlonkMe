@@ -126,12 +126,20 @@ setup:
   all: "Show all {n}"
   stats: "Average {average} in {n} rounds"
 
+check:
+  title: "Did you learn these?"
+  hint: "Only the learned ones are replaced by new clues."
+  mark: "I learned it"
+  learned: "Learned"
+  next: "Continue with {n} of {total} learned"
+  none: "Not yet, show them again"
+
 today:
   see: "If you see it"
   also: "If you also see {name}"
   nothing: "If you see none"
   title: "Today's clues"
-  day: "day {day} of {days}"
+  progress: "{n} of {total} learned"
   preparing: "Preparing your week… This can take a few minutes."
   none: "There are no clues to suggest yet."
   count: "{n} clues"

@@ -126,12 +126,20 @@ setup:
   all: "Ver los {n}"
   stats: "Promedio {average} en {n} rondas"
 
+check:
+  title: "¿Aprendiste estas pistas?"
+  hint: "Solo las aprendidas se cambian por pistas nuevas."
+  mark: "La aprendí"
+  learned: "Aprendida"
+  next: "Seguir con {n} de {total} aprendidas"
+  none: "Todavía no, repetirlas"
+
 today:
   see: "Si la ves"
   also: "Si además ves {name}"
   nothing: "Si no ves ninguna"
   title: "Pistas de hoy"
-  day: "día {day} de {days}"
+  progress: "{n} de {total} aprendidas"
   preparing: "Preparando tu semana… Puede tardar unos minutos."
   none: "Todavía no hay pistas para sugerir."
   count: "{n} pistas"

@@ -335,7 +335,8 @@ async def _make_week(ctx, plan: "PlanBody") -> None:
         week = {
             "per_day": size,
             "date": date.today().isoformat(),
-            "day": 0,
+            "today": list(range(min(size, len(lessons)))),
+            "next": min(size, len(lessons)),
             "lessons": lessons,
             "places": {lesson["code"]: places[lesson["code"]] for lesson in lessons},
             "countries": [{"code": c["code"], "name": c["name"], "lessons": len(t)} for c, t in zip(chosen, taken, strict=True)],
@@ -368,7 +369,8 @@ def _building() -> bool:
 async def coach_state():
     """What the coach page should show: today's lessons, or what is still missing to have them."""
     building = _building()
-    week = None if building else coach_week.current(coach_week.per_day())
+    marks = learned.load()
+    week = None if building else coach_week.current(coach_week.per_day(), marks)
     out = {
         "answers": coach_week.read().get("answers"),
         "building": {"done": _build["done"], "names": _build["names"]} if building else None,
@@ -376,16 +378,39 @@ async def coach_state():
         "week": None,
     }
     if week:
-        size, day = week["per_day"], week["day"]
-        lessons = week["lessons"][day * size : (day + 1) * size]
+        lessons = [
+            week["lessons"][i] | {"index": i, "learned": coach_week.is_learned(week["lessons"][i], marks)}
+            for i in week["today"]
+        ]
         out["week"] = {
-            "day": day + 1,
-            "days": coach_week.days(week),
+            "ask": week["ask"],
+            "learned": sum(coach_week.is_learned(lesson, marks) for lesson in week["lessons"]),
+            "total": len(week["lessons"]),
             "lessons": lessons,
             "places": {lesson["code"]: week["places"][lesson["code"]] for lesson in lessons},
             "countries": week.get("countries", []),
         }
     return out
+
+
+class ReviewBody(BaseModel):
+    learned: list[int]  # the lessons of today that were learned, by index
+
+
+@router.post("/coach/review")
+async def coach_review(body: ReviewBody):
+    """Mark what was learned and move on: only learned clues make room for new ones."""
+    data = coach_week.read()
+    week = data.get("week")
+    if not week:
+        return {"ok": False}
+    coach_week.upgrade(week)
+    for i in set(body.learned) & set(week["today"]):
+        lesson = week["lessons"][i]
+        learned.mark(_cc(lesson["code"]), lesson["clue"]["id"], True, lesson["clue"].get("parts"))
+    coach_week.deal(week, learned.load())
+    coach_week.save(data)
+    return {"ok": True}
 
 
 @router.get("/coach/candidates")

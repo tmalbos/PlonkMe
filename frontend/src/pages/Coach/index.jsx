@@ -8,6 +8,7 @@ import { useI18n, useNamespace } from "../../lib/i18n.jsx";
 import { useSync } from "../../lib/sync.jsx";
 import CountryPlan from "../Analysis/Coach.jsx";
 import "../Analysis/analysis.css";
+import CheckIn from "./CheckIn.jsx";
 import Intro from "./Intro.jsx";
 import { modeName, modesOf } from "./modes.js";
 import Progress from "./Progress.jsx";
@@ -74,6 +75,10 @@ function CoachContent({ query }) {
     <Setup options={options} answers={mode} onStart={() => { setAsking(false); setPoll((p) => p + 1); }} />
   </>;
   if (!week) return <>{head}<Intro options={options} onStart={() => setAsking(true)} /></>;
+
+  const review = (done) => api("/coach/review", { method: "POST", body: { learned: done } })
+    .then(() => setPoll((p) => p + 1)).catch((e) => setErr(errorText(e)));
+  if (week.ask) return <>{head}{err && <p className="err">{err}</p>}<CheckIn week={week} onDone={review} /></>;
 
   const chosen = countries?.find((c) => c.code === code);
   return <>{head}

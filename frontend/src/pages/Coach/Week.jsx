@@ -13,7 +13,7 @@ export default function Week({ week }) {
         <span className="muted">{t("analysis.today.count", { n: c.lessons })}</span>
       </li>)}
     </ul>
-    <h3>{t("analysis.today.title")}<span className="muted"> · {t("analysis.today.day", { day: week.day, days: week.days })}</span></h3>
+    <h3>{t("analysis.today.title")}<span className="muted"> · {t("analysis.today.progress", { n: week.learned, total: week.total })}</span></h3>
     {week.lessons.map((l) => {
       const key = `${l.code}-${l.clue.id}-${l.clue.parts?.join()}`;
       return <article className="today-lesson" key={key}>

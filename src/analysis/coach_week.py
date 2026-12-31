@@ -57,10 +57,6 @@ def split(found: list[list], needed: int) -> list[list]:
     return taken
 
 
-def days(week: dict) -> int:
-    return min(DAYS, -(-len(week["lessons"]) // week["per_day"]))
-
-
 def read() -> dict:
     """{"answers": what the player chose, "week": its lessons}."""
     try:
@@ -76,17 +72,49 @@ def save(data: dict) -> None:
     tmp.replace(FILE)
 
 
-def current(size: int) -> dict | None:
-    """The stored week, moved on to today; None when a new one is due.
+def is_learned(lesson: dict, marks: dict) -> bool:
+    """Whether the clue of a lesson (or the areas it asks for) is marked as learned."""
+    ids = set(marks.get(lesson["code"], []))
+    clue = lesson["clue"]
+    parts = clue.get("parts")
+    return clue["id"] in ids or bool(parts) and all(f"{clue['id']}#{part}" in ids for part in parts)
 
-    A day passes each time it is opened on a new date, so skipped dates lose no lessons.
+
+def deal(week: dict, marks: dict) -> None:
+    """Today's lessons: the ones still not learned stay, and each learned one makes room for a new one."""
+    lessons = week["lessons"]
+    kept = [i for i in week["today"] if not is_learned(lessons[i], marks)]
+    fresh = [i for i in range(week["next"], len(lessons)) if not is_learned(lessons[i], marks)]
+    fresh = fresh[: week["per_day"] - len(kept)]
+    week["today"] = kept + fresh
+    week["next"] = fresh[-1] + 1 if fresh else week["next"]
+    week["date"] = date.today().isoformat()
+
+
+def upgrade(week: dict) -> None:
+    """A plan stored before lessons waited to be learned gets its list for today."""
+    if "today" not in week:
+        start = week.get("day", 0) * week["per_day"]
+        week["today"] = list(range(start, min(start + week["per_day"], len(week["lessons"]))))
+        week["next"] = start + len(week["today"])
+
+
+def current(size: int, marks: dict) -> dict | None:
+    """The stored week, or None when a new one is due.
+
+    Dates alone never move it on: on a new date, clues still not marked as learned are asked about first
+    (week["ask"]). Only when all of today's are learned does the next batch come by itself.
     """
     data = read()
     week = data.get("week")
     if not week or week["per_day"] != size:
         return None
-    today = date.today().isoformat()
-    if week["date"] != today:
-        week["date"], week["day"] = today, week["day"] + 1
-        save(data)
-    return week if week["day"] < days(week) else None
+    upgrade(week)
+    week["ask"] = False
+    if week["date"] != date.today().isoformat():
+        if all(is_learned(week["lessons"][i], marks) for i in week["today"]):
+            deal(week, marks)
+            save(data)
+        else:
+            week["ask"] = True
+    return week if week["today"] else None
