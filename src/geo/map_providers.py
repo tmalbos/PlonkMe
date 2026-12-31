@@ -12,6 +12,7 @@ Anything else is a local plug-in: a module in src/private/ that defines
 imagery. src/private/ does not exist in the public repo; then there are simply no plug-ins.
 """
 
+import hashlib
 import importlib
 import importlib.util
 import logging
@@ -104,9 +105,6 @@ def photos_available() -> bool:
 
 # ── Google (official, user's key) ──────────────────────────────────────────
 
-_session = {"key": "", "id": "", "expires": 0.0}
-
-
 async def google_tile_template(client: httpx.AsyncClient) -> str | None:
     """Tile URL template with {z}/{x}/{y} left in, or None when there is no key.
 
@@ -115,8 +113,12 @@ async def google_tile_template(client: httpx.AsyncClient) -> str | None:
     key = google_key()
     if not key:
         return None
+    # Kept on disk: the session is part of every tile URL, so a new one would make the browser
+    # download (and Google bill) again the tiles it already has.
+    key_id = hashlib.sha256(key.encode()).hexdigest()
+    session = prefs.load().get("google_session") or {}
     now = time.time()
-    if _session["key"] != key or _session["expires"] - 3600 < now:
+    if session.get("key_id") != key_id or session.get("expires", 0) - 3600 < now:
         r = await client.post(
             f"{GOOGLE_SESSION_URL}?key={key}",
             json={"mapType": "roadmap", "language": "en-US", "region": "US"},
@@ -124,12 +126,13 @@ async def google_tile_template(client: httpx.AsyncClient) -> str | None:
         )
         r.raise_for_status()
         data = r.json()
-        _session.update(
-            key=key,
-            id=data["session"],
-            expires=float(data.get("expiry") or now + 7 * 86400),
-        )
-    return f"{GOOGLE_TILE_URL}?session={_session['id']}&key={key}"
+        session = {
+            "key_id": key_id,
+            "id": data["session"],
+            "expires": float(data.get("expiry") or now + 7 * 86400),
+        }
+        prefs.update(google_session=session)
+    return f"{GOOGLE_TILE_URL}?session={session['id']}&key={key}"
 
 
 async def _google_photo(

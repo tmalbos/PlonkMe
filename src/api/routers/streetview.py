@@ -10,6 +10,7 @@ GET /streetview/resolve?url=... follows a shortened Google Maps link (maps.app.g
 returns the full URL, which carries the coordinates and view angle.
 """
 
+import asyncio
 import logging
 from collections import OrderedDict
 from typing import Annotated
@@ -26,8 +27,9 @@ from src.i18n.errors import LocalizedHTTPException
 logger = logging.getLogger("uvicorn.error")
 router = APIRouter()
 
-_PHOTOS: OrderedDict[tuple, bytes] = OrderedDict()
+_PHOTOS: OrderedDict[tuple, bytes | None] = OrderedDict()  # None = no imagery there
 _PHOTOS_MAX = 200
+_PENDING: dict[tuple, asyncio.Task] = {}  # identical requests in flight share one provider call
 
 SHORT_HOSTS = {"maps.app.goo.gl", "goo.gl"}
 BROWSER_UA = (
@@ -63,6 +65,17 @@ async def streetview_resolve(request: Request, url: str):
     return {"url": final}
 
 
+async def _fetch(key: tuple, *args) -> bytes | None:
+    try:
+        data = await mp.fetch_photo(*args)
+    except mp.NoCoverageError:
+        data = None
+    _PHOTOS[key] = data
+    while len(_PHOTOS) > _PHOTOS_MAX:
+        _PHOTOS.popitem(last=False)
+    return data
+
+
 @router.get("/streetview/photo")
 async def streetview_photo(
     request: Request,
@@ -87,23 +100,27 @@ async def streetview_photo(
         round(fov),
         pano or "",
     )
-    data = _PHOTOS.get(key)
-    hit = data is not None
+    hit = key in _PHOTOS
     if hit:
         _PHOTOS.move_to_end(key)
+        data = _PHOTOS[key]
     else:
+        task = _PENDING.get(key)
+        if task is None:
+            task = asyncio.create_task(
+                _fetch(key, client, lat, lng, heading, pitch, fov, pano)
+            )
+            _PENDING[key] = task
+            task.add_done_callback(lambda _: _PENDING.pop(key, None))
         try:
-            data = await mp.fetch_photo(client, lat, lng, heading, pitch, fov, pano)
+            data = await asyncio.shield(task)
         except mp.PhotoUnavailableError as e:
             raise LocalizedHTTPException(404, "street_view_not_configured") from e
-        except mp.NoCoverageError as e:
-            raise LocalizedHTTPException(404, "no_street_view_coverage") from e
         except Exception as e:
             logger.exception("Street View photo failed for %s,%s", lat, lng)
             raise LocalizedHTTPException(502, "street_view_fetch_failed") from e
-        _PHOTOS[key] = data
-        while len(_PHOTOS) > _PHOTOS_MAX:
-            _PHOTOS.popitem(last=False)
+    if data is None:
+        raise LocalizedHTTPException(404, "no_street_view_coverage")
     return Response(
         data,
         media_type="image/jpeg",

@@ -10,7 +10,7 @@
 #
 # Example:
 # [trekker]
-# BW   # Botswana
+# CN   # China
 
 [trekker]
 AQ
@@ -19,15 +19,11 @@ CN
 EG
 FK
 GS
+IQ
 
 [unofficial]
-AG
-AI
-AW
-AZ
 
 [speculated]
-AM
 
 [official]
 

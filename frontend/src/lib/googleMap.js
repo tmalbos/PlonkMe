@@ -11,7 +11,7 @@
 // (so a bbox fits exactly); the next step snaps to the next whole level. Past the tile source's own max zoom
 // the last tile level is simply scaled up.
 
-import { maxTileZoom, tileUrl } from "./mapProviders.js";
+import { maxTileZoom, tileMargin, tileUrl } from "./mapProviders.js";
 
 export const TILE = 256;
 export const MAX_ZOOM = 24;
@@ -40,6 +40,7 @@ export function createMapEngine({ box, tiles, layer, tileClass = "map-tile", lay
   let anim = null;
   let raf = 0;
   let relayout = null;
+  let onScreen = typeof IntersectionObserver !== "function"; // tiles are only requested for a map in view
 
   const measure = () => {
     size.w = box.clientWidth;
@@ -52,32 +53,42 @@ export function createMapEngine({ box, tiles, layer, tileClass = "map-tile", lay
   // ── Tiles: one layer per whole zoom; the previous one stays under the new one until it has loaded ──
   const prune = () => {
     const cur = layers.get(tileZoom);
-    if (!cur || cur.pending > 0) return;
+    if (!cur || cur.pending > 0 || anim) return;
     for (const [z, L] of layers) if (z !== tileZoom) { L.el.remove(); layers.delete(z); }
   };
 
+  // Where the running animation ends.
+  const destination = ({ z1, cx1, cy1, anchor }) => {
+    if (!anchor) return limit(z1, cx1, cy1);
+    const S = TILE * 2 ** z1;
+    return limit(z1, anchor.fx - (anchor.px - size.w / 2) / S, anchor.fy - (anchor.py - size.h / 2) / S);
+  };
+
   const syncTiles = () => {
-    tileZoom = clamp(Math.round(v.z), 0, Math.min(MAX_ZOOM, maxTileZoom()));
+    // Mid-animation only the destination's tiles are requested: the levels flown through are never downloaded.
+    const goal = anim ? destination(anim) : v;
+    tileZoom = clamp(Math.round(goal.z), 0, Math.min(MAX_ZOOM, maxTileZoom()));
     let L = layers.get(tileZoom);
     if (!L) {
       const S = TILE * 2 ** tileZoom;
       const el = document.createElement("div");
       el.className = layerClass;
       tiles.appendChild(el);
-      L = { el, ox: Math.floor((v.cx * S) / TILE) * TILE, oy: Math.floor((v.cy * S) / TILE) * TILE, imgs: new Map(), pending: 0 };
+      L = { el, ox: Math.floor((goal.cx * S) / TILE) * TILE, oy: Math.floor((goal.cy * S) / TILE) * TILE, imgs: new Map(), pending: 0 };
       layers.set(tileZoom, L);
       const mine = tileZoom; // safety net: never keep an old layer because some tile never answered
       setTimeout(() => { const M = layers.get(mine); if (M) { M.pending = 0; prune(); } }, 2500);
     }
     const n = 2 ** tileZoom;
     const S = TILE * n;
-    const k = 2 ** (v.z - tileZoom);
+    const k = 2 ** (goal.z - tileZoom);
     const hw = size.w / 2 / k;
     const hh = size.h / 2 / k;
-    const x0 = Math.floor((v.cx * S - hw) / TILE) - 1;
-    const x1 = Math.floor((v.cx * S + hw) / TILE) + 1;
-    const y0 = Math.max(0, Math.floor((v.cy * S - hh) / TILE) - 1);
-    const y1 = Math.min(n - 1, Math.floor((v.cy * S + hh) / TILE) + 1);
+    const m = tileMargin();
+    const x0 = Math.floor((goal.cx * S - hw) / TILE) - m;
+    const x1 = Math.floor((goal.cx * S + hw) / TILE) + m;
+    const y0 = Math.max(0, Math.floor((goal.cy * S - hh) / TILE) - m);
+    const y1 = Math.min(n - 1, Math.floor((goal.cy * S + hh) / TILE) + m);
     for (let x = x0; x <= x1; x++) {
       for (let y = y0; y <= y1; y++) {
         const key = `${x},${y}`;
@@ -103,7 +114,7 @@ export function createMapEngine({ box, tiles, layer, tileClass = "map-tile", lay
     }
     for (const [key, img] of L.imgs) { // drop tiles far from the view
       const [x, y] = key.split(",").map(Number);
-      if (x < x0 - 2 || x > x1 + 2 || y < y0 - 2 || y > y1 + 2) {
+      if (!anim && (x < x0 - 2 || x > x1 + 2 || y < y0 - 2 || y > y1 + 2)) {
         if (img.onload) L.pending--;
         img.onload = img.onerror = null;
         img.removeAttribute("src");
@@ -116,12 +127,13 @@ export function createMapEngine({ box, tiles, layer, tileClass = "map-tile", lay
       const SS = TILE * 2 ** z;
       M.el.style.transform = `translate(${size.w / 2 - (v.cx * SS - M.ox) * kk}px,${size.h / 2 - (v.cy * SS - M.oy) * kk}px) scale(${kk})`;
     }
+    prune(); // tiles that loaded mid-animation
   };
 
   function render(settled = false) {
     if (!measure()) return;
     Object.assign(v, limit(v.z, v.cx, v.cy));
-    if (tilesOn) syncTiles();
+    if (tilesOn && onScreen) syncTiles();
     layer?.(v, size, settled);
   }
 
@@ -214,6 +226,11 @@ export function createMapEngine({ box, tiles, layer, tileClass = "map-tile", lay
   box.addEventListener("wheel", onWheel, { passive: false });
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (relayout) relayout(); else render(true); }) : null;
   ro?.observe(box);
+  const io = onScreen ? null : new IntersectionObserver((entries) => {
+    onScreen = entries[entries.length - 1].isIntersecting;
+    if (onScreen) render(true);
+  });
+  io?.observe(box);
 
   return {
     view: v,
@@ -236,6 +253,7 @@ export function createMapEngine({ box, tiles, layer, tileClass = "map-tile", lay
     destroy() {
       stop();
       ro?.disconnect();
+      io?.disconnect();
       box.removeEventListener("pointerdown", onDown);
       box.removeEventListener("pointermove", onMove);
       box.removeEventListener("pointerup", onUp);

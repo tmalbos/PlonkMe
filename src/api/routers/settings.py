@@ -176,6 +176,7 @@ async def put_map(body: MapBody):
     values: dict = {"map_provider": body.provider}
     if body.google_key is not None:
         values["google_key"] = body.google_key.strip() or None
+        values["google_session"] = None
     has_key = bool(values["google_key"]) if "google_key" in values else bool(mp.google_key())
     if body.provider == "google" and not has_key:
         raise LocalizedHTTPException(422, "google_key_required")
