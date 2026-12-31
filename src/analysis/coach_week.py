@@ -2,7 +2,7 @@
 
 import json
 from datetime import date
-from itertools import zip_longest
+from itertools import takewhile
 
 from src.analysis.scoring import dist_to_score
 from src.shared import prefs
@@ -36,11 +36,6 @@ def rank(rounds: list, goal) -> list[str]:
         return len(scores[name]) / len(recent) * (goal(average) - average)
 
     return sorted(scores, key=worth, reverse=True)
-
-
-def mix(by_country: list[list]) -> list:
-    """One lesson of each country in turn, keeping each country's own order."""
-    return [lesson for turn in zip_longest(*by_country) for lesson in turn if lesson is not None]
 
 
 def split(found: list[list], needed: int) -> list[list]:
@@ -81,10 +76,14 @@ def is_learned(lesson: dict, marks: dict) -> bool:
 
 
 def deal(week: dict, marks: dict) -> None:
-    """Today's lessons: the ones still not learned stay, and each learned one makes room for a new one."""
+    """Today's lessons, all of one country: the ones still not learned stay, and each learned one makes
+    room for the next one of that country."""
     lessons = week["lessons"]
     kept = [i for i in week["today"] if not is_learned(lessons[i], marks)]
     fresh = [i for i in range(week["next"], len(lessons)) if not is_learned(lessons[i], marks)]
+    if fresh:
+        country = lessons[kept[-1] if kept else fresh[0]]["code"]
+        fresh = list(takewhile(lambda i: lessons[i]["code"] == country, fresh))
     fresh = fresh[: week["per_day"] - len(kept)]
     week["today"] = kept + fresh
     week["next"] = fresh[-1] + 1 if fresh else week["next"]

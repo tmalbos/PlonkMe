@@ -102,9 +102,6 @@ diag:
 
 coachPage:
   title: "Coach"
-  byCountry: "Plan por país"
-  country: "País"
-  choose: "Elige un país…"
 
 setup:
   more: "Añadir más países"
@@ -135,10 +132,10 @@ check:
   none: "Todavía no, repetirlas"
 
 today:
-  see: "Si la ves"
-  also: "Si además ves {name}"
-  nothing: "Si no ves ninguna"
-  title: "Pistas de hoy"
+  see: "Solo esto"
+  where: "Dónde marcar"
+  week: "Tu semana"
+  practice: "Practicar {country}"
   progress: "{n} de {total} aprendidas"
   preparing: "Preparando tu semana… Puede tardar unos minutos."
   none: "Todavía no hay pistas para sugerir."

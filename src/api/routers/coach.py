@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-from datetime import date
 
 import numpy as np
 import shapely
@@ -125,8 +124,11 @@ def _place(coverage, code: str, clues: dict, known: dict, titles: dict, lessons:
         name = clues[clue_id].parts[part][0]
         return f"{titles[clue_id]} ({name})" if name else titles[clue_id]
 
+    def photo(clue_id):
+        return {"image": clues[clue_id].ratings.get("image"), "rev": clues[clue_id].ratings.get("rev")}
+
     seen = [  # what the player already has when a lesson comes
-        (label(i, part), clues[i].parts[part][1])
+        (label(i, part), photo(i), clues[i].parts[part][1])
         for i in clues
         for part in sorted(known[i])
         if clues[i].parts[part][1] and clues[i].parts[part][1].useful
@@ -137,14 +139,14 @@ def _place(coverage, code: str, clues: dict, known: dict, titles: dict, lessons:
             continue
         stain = clues[clue_id].parts[part][1]
         cross = []
-        for name, other in seen:
+        for name, shown, other in seen:
             a, b = sorted((stain, other), key=lambda s: -s.precision)
             point = coverage.pair(a, b)[2]
             if point is not None:
                 area = shape(shapely.intersection(a.geometry, b.geometry))
-                cross.append({"with": name, "point": list(point), "area": area})
+                cross.append({"with": name, "point": list(point), "area": area, **shown})
         lesson["map"] = {"area": shape(stain.geometry), "point": list(stain.point), "cross": cross[:CROSSINGS]}
-        seen.append((label(clue_id, part), stain))
+        seen.append((label(clue_id, part), photo(clue_id), stain))
     return {"outline": shapely.geometry.mapping(shapely.simplify(outline, 0.05)), "point": list(coverage.default)}
 
 
@@ -329,18 +331,18 @@ async def _make_week(ctx, plan: "PlanBody") -> None:
         found.append([lesson | {"code": code, "country": name} for lesson in result["lessons"]])
         places[code] = result["place"] | {"name": name}
     taken = coach_week.split(found, needed)
-    lessons = coach_week.mix(taken)
+    lessons = [lesson for group in taken for lesson in group]  # country by country
     week = None
     if lessons:
         week = {
             "per_day": size,
-            "date": date.today().isoformat(),
-            "today": list(range(min(size, len(lessons)))),
-            "next": min(size, len(lessons)),
+            "today": [],
+            "next": 0,
             "lessons": lessons,
             "places": {lesson["code"]: places[lesson["code"]] for lesson in lessons},
             "countries": [{"code": c["code"], "name": c["name"], "lessons": len(t)} for c, t in zip(chosen, taken, strict=True)],
         }
+        coach_week.deal(week, learned.load())
     coach_week.save({"answers": plan.model_dump(), "week": week})
     if not week:
         _build["failed"] = True

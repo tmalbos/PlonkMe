@@ -135,7 +135,7 @@ export default function PolyMap({ features, fitKey, bounds, onPick, selected = n
         for (const [x, y] of sh.dots) {
           ctx.globalAlpha = sh.k;
           ctx.beginPath();
-          ctx.arc(x * S + ox, y * S + oy, 4, 0, 2 * Math.PI);
+          ctx.arc(x * S + ox, y * S + oy, sh.props.r ?? 4, 0, 2 * Math.PI);
           ctx.fill();
           ctx.stroke();
         }

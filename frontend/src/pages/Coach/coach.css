@@ -22,7 +22,7 @@
 .tile span, .picked-card span { color: var(--mute); font-size: 13px; }
 .mode:hover, .tile:hover { background: var(--raise); }
 .mode[aria-pressed="true"], .tile[aria-pressed="true"] { border-color: var(--sand); background: var(--raise); }
-.tile .flag, .picked-card .flag, .intro .flag, .week-countries .flag { border-radius: 4px; }
+.tile .flag, .picked-card .flag, .intro .flag, .day-title .flag { border-radius: 4px; }
 .tiles-block { display: grid; gap: 12px; margin-top: 12px; }
 .tiles-search { justify-self: center; width: min(280px, 100%); }
 .tiles-more { justify-self: center; padding: 4px 0; background: none; border: 0; color: var(--sea-hi); font-weight: 600; cursor: pointer; }
@@ -51,16 +51,27 @@
 @keyframes coach-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .progress-list li.now span { animation: none; } }
 
-.week-countries { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; margin: 12px 0; padding: 0; list-style: none; }
-.week-countries li { display: flex; align-items: center; gap: 8px; }
+.week { position: relative; width: fit-content; margin-left: auto; }
+.week summary { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--mute); list-style: none; cursor: pointer; }
+.week summary::-webkit-details-marker { display: none; }
+.week summary::after { content: "▾"; }
+.week[open] summary::after { content: "▴"; }
+.week progress { width: 90px; height: 8px; accent-color: var(--sand); }
+.week-panel { position: absolute; right: 0; z-index: 20; display: grid; gap: 10px; width: max-content; max-width: min(300px, 90vw); padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.week-panel ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.week-panel li { display: flex; align-items: center; gap: 8px; }
+.week-panel li span:last-child { margin-left: auto; padding-left: 12px; }
+.week-countries .flag { border-radius: 4px; }
+.day-title { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; font-size: 32px; }
 .today-lesson { padding: 16px 0 24px; border-bottom: 1px solid var(--line); }
-.clue-map { margin-top: 14px; }
-.clue-map .tp-map { height: 340px; min-height: 0; }
-.clue-map ul { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
-.clue-map li { display: flex; align-items: center; gap: 8px; }
-.clue-map a { color: var(--ink); }
-.clue-map li span { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-.coach-mode { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.day-map { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
+.day-map .tp-map { flex: 1 1 420px; max-width: 560px; height: 420px; min-height: 0; }
+.day-map ul { flex: 1 1 240px; display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.day-map a { display: flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.day-map a:hover { color: var(--sea-hi); }
+.day-map i { flex: none; width: 16px; height: 16px; border-radius: 50%; }
+.day-map img { width: 72px; height: 48px; object-fit: cover; border-radius: 6px; }
+.practice { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 24px 0; }
 .coach-full summary { cursor: pointer; padding: 8px 0; color: var(--sea-hi); font-weight: 600; }
 
 .check h3 { margin: 0 0 6px; font-size: 28px; line-height: 1.15; text-align: center; }

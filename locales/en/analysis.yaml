@@ -102,9 +102,6 @@ diag:
 
 coachPage:
   title: "Coach"
-  byCountry: "Plan by country"
-  country: "Country"
-  choose: "Choose a country…"
 
 setup:
   more: "Add more countries"
@@ -135,10 +132,10 @@ check:
   none: "Not yet, show them again"
 
 today:
-  see: "If you see it"
-  also: "If you also see {name}"
-  nothing: "If you see none"
-  title: "Today's clues"
+  see: "Only this"
+  where: "Where to pin"
+  week: "Your week"
+  practice: "Practice {country}"
   progress: "{n} of {total} learned"
   preparing: "Preparing your week… This can take a few minutes."
   none: "There are no clues to suggest yet."
