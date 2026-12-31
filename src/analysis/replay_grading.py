@@ -37,8 +37,10 @@ Three families of events are graded:
 
 import math
 from collections import Counter
+from itertools import groupby
+from operator import itemgetter
 
-from src.analysis.replay_behavior import REVISITS, _parse, km_between  # noqa: PLC2701
+from src.analysis.replay_behavior import REVISITS, _parse, _viewport_bbox, km_between  # noqa: PLC2701
 from src.analysis.replay_stages import PINPOINT_KM, is_5k
 from src.analysis.scoring import SCORE_CUTOFFS, dist_to_score
 
@@ -47,6 +49,7 @@ WRONG_COUNTRY_FACTOR = (
     2  # distances are multiplied by this when the position is in the wrong country
 )
 MISS_MIN_ZOOM = 10  # zoom needed to say the player was looking AT the real spot
+SEEN_MS = 1000  # ...and for how long: less is a glimpse while zooming or panning past
 BRILLIANT_MS = 45_000  # a 5K pinned faster than this is brilliant
 GREAT_MS = 90_000  # ...faster than this is great
 GREAT_MOVES = 10  # ...or with fewer moves than this is great
@@ -151,7 +154,35 @@ def _near_point(box_, center, pin) -> bool:
     return km_between(center[0], center[1], pin[0], pin[1]) <= 0.5 * half_w_km
 
 
-def _grade_map(phases: list[dict], panos: list, t0: float, real: dict, locate) -> None:
+def _seen(events: list[dict], real: dict, until: float) -> bool:
+    """Before `until`, was the real spot on the map, zoomed in, long enough to be noticed?"""
+    lat = lng = zoom = since = None
+    active = False
+    for t, batch in groupby(events, key=itemgetter("time")):
+        if t > until:
+            break
+        for e in batch:
+            p = e.get("payload") or {}
+            if e["type"] == "MapPosition" and p.get("lat") is not None:
+                lat, lng = p["lat"], p["lng"]
+            elif e["type"] == "MapZoom" and p.get("zoom") is not None:
+                zoom = p["zoom"]
+            elif e["type"] == "MapDisplay":
+                active = bool(p.get("isActive"))
+        on = (
+            active
+            and lat is not None
+            and (zoom or 0) >= MISS_MIN_ZOOM
+            and _view_extent([_viewport_bbox(lat, lng, zoom)], real)[0][0] <= HIT_KM
+        )
+        if since is not None and t - since >= SEEN_MS:
+            return True
+        since = (t if since is None else since) if on else None
+    return since is not None and until - since >= SEEN_MS
+
+
+def _grade_map(phases: list[dict], panos: list, events: list, real: dict, locate) -> None:
+    t0 = events[0]["time"]
     def score_at(km: float, point) -> int:
         a = locate(*point)
         code = a.get("country_code") if a else None
@@ -183,7 +214,7 @@ def _grade_map(phases: list[dict], panos: list, t0: float, real: dict, locate) -
             point = (p["lat"], p["lng"])
             km = p["dist_km"]
             s = score_at(km, point)
-            miss = (prev_view_hit and km > PINPOINT_KM) or (
+            miss = (prev_view_hit and km > PINPOINT_KM and _seen(events, real, p["t"])) or (
                 prev_pin is not None and prev_pin["km"] <= PINPOINT_KM and s < prev_pin["score"]
             )
             grade = ""
@@ -289,7 +320,7 @@ def grade_phases(phases: list[dict], events: list[dict], real: dict, locate) -> 
         return
     s = _parse(events)
     _grade_efficiency(phases)
-    _grade_map(phases, s["panos"], events[0]["time"], real, locate)
+    _grade_map(phases, s["panos"], events, real, locate)
     _grade_guess(phases)
 
 

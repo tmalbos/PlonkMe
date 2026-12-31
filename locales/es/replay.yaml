@@ -12,6 +12,7 @@ stepsMany: "{n} pasos"
 and: y
 couldHaveSaved: "{time} se podría haber ahorrado"
 savedSuffix: se podría haber ahorrado
+bestPins: "{n} puntos con tus mejores marcas (+{gain})"
 coverage: "Los pasos y el tiempo cubren {withReplay} de {total} rondas (el resto no tiene repetición)."
 hideDetails: Ocultar detalles
 moreDetails: Más detalles
@@ -78,7 +79,6 @@ line:
   saved: "Podrías haber ahorrado {time}."
   saved_step: "Podrías haber ahorrado {steps} paso y {time}."
   saved_steps: "Podrías haber ahorrado {steps} pasos y {time}."
-  best_pin: "Tu mejor marca de la ronda valía {score} puntos."
   found_zoom: "Te diste cuenta de que estabas en {country}."
   search_country: "Empezaste a buscar en {country}, el país correcto."
   straight: "Fuiste directo a {state}, {country}."

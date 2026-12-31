@@ -107,7 +107,7 @@ function Actions({ list, onLearned, onShow }) {
     <h3>{t("replay.whatToWorkOn")}</h3>
     {list.map((a, i) => <div className="rr-act" key={i}>
       <p className="rr-act-text">{a.round != null && <button type="button" className="btn ghost" title={t("replay.showMoment")} onClick={() => onShow(a.round)}>
-        {t("replay.round", { n: a.round })} ↓</button>} {fiveK(a.text)}</p>
+        {t("replay.round", { n: a.round })}</button>} {fiveK(a.text)}</p>
       {a.clues.length > 0 && <ul className="rr-act-clues">{a.clues.map((c) => <ClueItem key={c.id} c={c} onLearned={onLearned} />)}</ul>}
       {a.link && <a className="btn ghost" href={a.link}>{a.link_label}</a>}
     </div>)}
@@ -115,13 +115,17 @@ function Actions({ list, onLearned, onShow }) {
 }
 
 function Summary({ s }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   if (!s.rounds_with_replay) return null;
   return <section className="card rr-sum">
     <StageBars steps={s.steps} timeMs={s.time_ms} size="lg" />
     {s.grades.length > 0 && <div className="rr-grades">{s.grades.map((g) => <Grade key={g.grade} id={g.grade} count={g.count} />)}</div>}
-    {hasSaved(s) && <p className="rr-save" style={{ margin: 0 }} title={savedTitle(t, s.saved_parts)}>
-      <span style={SAVE_STYLE}>⏱ {savedText(t, s.time_saved_ms, s.steps_saved)}</span> <span className="muted">{t("replay.savedSuffix")}</span></p>}
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 24px" }}>
+      {hasSaved(s) && <p className="rr-save" style={{ margin: 0 }} title={savedTitle(t, s.saved_parts)}>
+        <span style={SAVE_STYLE}>⏱ {savedText(t, s.time_saved_ms, s.steps_saved)}</span> <span className="muted">{t("replay.savedSuffix")}</span></p>}
+      {s.best_score > s.score && <p style={{ ...SAVE_STYLE, margin: 0 }}>
+        📍 {t("replay.bestPins", { n: num(s.best_score, lang), gain: num(s.best_score - s.score, lang) })}</p>}
+    </div>
     {s.rounds_with_replay < s.rounds_total && <p className="muted" style={{ margin: 0 }}>
       {t("replay.coverage", { withReplay: s.rounds_with_replay, total: s.rounds_total })}</p>}
   </section>;
@@ -148,7 +152,7 @@ function Round({ r, show }) {
       <b>{t("replay.round", { n: r.round_number })}</b>
       <span className="rr-score" style={{ color: tone(r.score) }}>{r.score >= 5000 ? <Mark5K /> : t("replay.pts", { n: num(r.score, lang) })}</span>
       <span className="muted">{dist(r.distance_km, lang)} · {time(r.time_sec)} · {stepsText(t, r.steps)}</span>
-      {clean && events.map((e, i) => <GradeIcon key={i} id={e.grade} size={18} />)}
+      {!open && <div className="rr-grades">{r.grades.map((g) => <Grade key={g.grade} id={g.grade} count={g.count} />)}</div>}
       <button type="button" className="btn ghost rr-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}
         aria-label={t(open ? "replay.hideDetails" : "replay.moreDetails")} title={t(open ? "replay.hideDetails" : "replay.moreDetails")}>
         <Chevron open={open} /></button>

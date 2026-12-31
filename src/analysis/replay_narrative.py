@@ -992,24 +992,6 @@ def marked_timeline(
             key = {"never_region": "never_close", "searched_more": "searched_far"}.get(_key(e))
             if key:
                 e["msg"] = key, e["msg"][1]
-    if facts.pins and facts.final_km is not None:
-        best = min(facts.pins, key=lambda p: p.km)
-        gain = dist_to_score(best.km) - dist_to_score(facts.final_km)
-        if gain > 0:  # what the best pin of the round would have scored
-            phase = min(
-                (p for p in phases if p["kind"] == "pin"),
-                key=lambda p: abs(p["t"] - best.t),
-                default={},
-            )
-            summary.append({
-                "kind": "pin",
-                "grade": "",
-                "count": 1,
-                "saved_ms": 0.0,
-                "msg": ("best_pin", {"score": 5000 if is_5k(best.km) else min(5000, score + gain)}),
-                "focus": phase.get("focus"),
-                "view": None,
-            })
     if out and _key(out[-1]) in _ENDINGS and (more := _missing(out, summary, facts, got_5k)):
         out[-1]["more"] = more
     return out, summary

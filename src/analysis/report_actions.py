@@ -178,7 +178,7 @@ def _real_area(src, cc: str, clue: dict, real_pt) -> str | None:
 
 def _area_label(state: str, city: str, cc: str, country: str) -> str:
     name = with_term(state, cc) if state else city
-    return ", ".join(p for p in (name, country) if p)
+    return name or country
 
 
 # ── clue selection ─────────────────────────────────────────────────────────

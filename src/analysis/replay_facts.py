@@ -7,7 +7,9 @@ round's own record ("Northern Territory" / "Northern"), so the round's spelling 
 import unicodedata
 from dataclasses import dataclass
 
-from src.analysis.replay_behavior import km_between
+from src.analysis.replay_behavior import PIN_MERGE_MS, km_between
+from src.analysis.replay_stages import is_5k
+from src.analysis.scoring import dist_to_score
 
 
 def plain(name: str) -> str:
@@ -80,5 +82,19 @@ class RoundFacts:
             if e["type"] == "PinPosition":
                 lat, lng = e["payload"]["lat"], e["payload"]["lng"]
                 km = km_between(lat, lng, self.real["lat"], self.real["lng"])
+                if out and e["time"] - out[-1].t <= PIN_MERGE_MS:
+                    out.pop()  # moved right away: the grades count these as one pin
                 out.append(Pin(e["time"], km, [lat, lng]))
         return out
+
+    @property
+    def best_score(self) -> int:
+        """What the round would have scored, had its best pin been the one sent."""
+        pins = self.pins
+        if not pins or self.final_km is None:
+            return self.score
+        best = min(pins, key=lambda p: p.km)
+        gain = dist_to_score(best.km) - dist_to_score(self.final_km)
+        if gain <= 0:
+            return self.score
+        return 5000 if is_5k(best.km) else min(5000, self.score + gain)

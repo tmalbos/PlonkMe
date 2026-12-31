@@ -12,6 +12,7 @@ stepsMany: "{n} steps"
 and: and
 couldHaveSaved: "{time} could have been saved"
 savedSuffix: could have been saved
+bestPins: "{n} points with your best pins (+{gain})"
 coverage: "Steps and time cover {withReplay} of {total} rounds (the rest have no replay)."
 hideDetails: Hide details
 moreDetails: More details
@@ -78,7 +79,6 @@ line:
   saved: "You could have saved {time}."
   saved_step: "You could have saved {steps} step and {time}."
   saved_steps: "You could have saved {steps} steps and {time}."
-  best_pin: "Your best pin of the round was worth {score} points."
   found_zoom: "You figured out you were in {country}."
   search_country: "You started searching {country}, the right country."
   straight: "You went straight to {state}, {country}."

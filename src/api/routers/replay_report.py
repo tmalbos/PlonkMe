@@ -136,7 +136,7 @@ def _round_payload(row: dict, locate, countries_in, region_bounds) -> dict:
     stages = stage_breakdown(events, real)
     # The stored distance is rounded to 0.1 km; with a guess, use the exact one (the UI shows meters under 1 km).
     exact_km = km_between(real["lat"], real["lng"], guess["lat"], guess["lng"]) if guess else dist
-    timeline, round_lines = [], []
+    timeline, round_lines, best_score = [], [], row["score"]
     savings = round_savings(events, stages, phases)
     if events:
         # Walking only, with the same accounting as the "could have saved" totals.
@@ -150,6 +150,7 @@ def _round_payload(row: dict, locate, countries_in, region_bounds) -> dict:
             locate=locate,
         )
         timeline, round_lines = marked_timeline(phases, facts, walking["parts"], savings, stages)
+        best_score = facts.best_score
     # A stored time at the limit is wrong when the replay shows the guess was confirmed before it.
     time_sec = row["time_sec"]
     confirmed = next((p for p in phases if p["kind"] == "guess" and p.get("timed_out") is False), None)
@@ -158,6 +159,7 @@ def _round_payload(row: dict, locate, countries_in, region_bounds) -> dict:
     return {
         "round_number": row["round_number"],
         "score": row["score"],
+        "best_score": best_score,
         "distance_km": exact_km,
         "steps": row["steps"],
         "time_sec": time_sec,
@@ -220,16 +222,21 @@ async def _build(ctx, request: Request, local, challenge_token: str, game_id: st
             await run_in_threadpool(_round_payload, r, locate, countries_in, region_bounds)
         )
     facts = [r.pop("_facts") for r in rounds]
-    grades = [
-        it["grade"]
-        for r in rounds
-        for it in r["timeline"] + r["summary"]
-        for _ in range(it["count"])
-        if it["grade"]
-    ]
+    for r in rounds:
+        r["grades"] = summarize_grades(
+            [
+                it["grade"]
+                for it in r["timeline"] + r["summary"]
+                for _ in range(it["count"])
+                if it["grade"]
+            ]
+        )
+    grades = [g["grade"] for r in rounds for g in r["grades"] for _ in range(g["count"])]
     summary = {
         **summarize_stages([r["stages"] for r in rounds]),
         "grades": summarize_grades(grades),
+        "score": sum(r["score"] for r in rounds),
+        "best_score": sum(r["best_score"] for r in rounds),
         "time_saved_ms": sum(r["time_saved_ms"] for r in rounds),
         "steps_saved": sum(r["steps_saved"] for r in rounds),
         "saved_parts": merge_parts([r["saved_parts"] for r in rounds]),
