@@ -11,6 +11,8 @@ from src.analysis.replay_behavior import PIN_MERGE_MS, km_between
 from src.analysis.replay_stages import is_5k
 from src.analysis.scoring import dist_to_score
 
+REGION_SCORE = 4000  # where the map data has no regions, this close counts as the right one
+
 
 def plain(name: str) -> str:
     """A name for comparing: no case, no accents."""
@@ -66,6 +68,16 @@ class RoundFacts:
 
     def is_real_region(self, name: str) -> bool:
         return bool(name) and plain(name) == plain(self.real["state"])
+
+    def in_real_region(self, lat: float, lng: float) -> bool:
+        """The real country and, in it, the real region (by distance where there are no regions)."""
+        at = self.pin_where([lat, lng])
+        if at.get("country_code") != self.real["country_code"]:
+            return False
+        if self.real["state"] and at.get("state"):
+            return self.is_real_region(at["state"])
+        km = km_between(lat, lng, self.real["lat"], self.real["lng"])
+        return dist_to_score(km) >= REGION_SCORE
 
     @property
     def start(self) -> float:

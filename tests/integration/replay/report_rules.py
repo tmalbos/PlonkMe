@@ -26,7 +26,7 @@ _FOUND = {
     "narrowed",
     "narrowed_region",
 }
-_NOT_FOUND = {"searched_more", "never_region"}
+_NOT_FOUND = {"never_region"}
 _ENDINGS = {"confirmed", "sent_right", "time_out", "no_guess"}
 _PIN_STARTS = (
     "first_pin",
@@ -59,12 +59,8 @@ def real_region_is_never_called_wrong(r):
     real = _plain(r.row["real_state"])
     for line in r.lines:
         named = ""
-        if line.key in {"wrong", "but_wrong"}:
+        if line.key == "wrong":
             named = line.params["region"]
-        elif line.key in {"regionguess", "then_regionguess"}:
-            region, _, country = line.params["place"].rpartition(", ")
-            if country == r.row["real_country"]:
-                named = region
         elif line.key.startswith("wrong_region") and line.key.endswith("_in"):
             named = line.params["state"]
         if real and _plain(named) == real:
@@ -173,7 +169,7 @@ def then_follows_an_earlier_guess(r):
     for line in r.lines:
         if line.text.startswith("Then you") and not guessed:
             return line.text
-        guessed = guessed or "regionguess" in line.key or line.key in {"wrong", "but_wrong"}
+        guessed = guessed or line.key in {"searched_wrong_country", "wrong"}
         guessed = guessed or line.key.startswith(_PIN_STARTS)
     return None
 

@@ -9,7 +9,7 @@ Look events carry a `view`; the UI shows it as a Street View photo when the even
 import re
 
 from src.analysis.replay_behavior import km_between
-from src.analysis.replay_facts import RoundFacts
+from src.analysis.replay_facts import REGION_SCORE, RoundFacts
 from src.analysis.replay_grading import BRILLIANT_MS
 from src.analysis.replay_look import STARE_DRIFT_DEG, ZOOM_IN_MIN, view_of
 from src.analysis.replay_stages import is_5k
@@ -230,7 +230,7 @@ def mistakes(phases: list[dict]) -> list[dict]:
 
 # ── Marks ───────────────────────────────────────────────────────────────────
 _NEEDS_THE = re.compile(
-    r"\b(in|into|of|to|searching) "
+    r"\b(in|into|of|to|searching|searched) "
     r"(United States|United Kingdom|United Arab Emirates|Netherlands|Philippines|Dominican Republic"
     r"|Czech Republic|Central African Republic|Isle of Man|Faroe Islands|Falkland Islands)\b"
 )
@@ -254,20 +254,20 @@ _STARE_MS = 4_000  # staring at the panorama for this long is worth a line
 _CONTINUE_MS = 60_000  # time after the first pin that has to pay off
 _WORTH_POINTS = 100  # what that time has to add to have been worth it
 _PINPOINT_AREA_KM = 10  # the area from which pinpointing starts
-_REGION_SCORE = 4000  # "the right region": roughly, what is looked at would score this
 _SEARCH_MS = 30_000  # map time before reaching the right region that is too much
 _PINPOINT_MS = 30_000  # time from reaching the right region to the last pin that is too long
 
 
-def _around_real(p: dict, real: dict) -> bool:
-    """A pin, or a zoomed-in view centered, roughly where it would score _REGION_SCORE."""
-    if p["kind"] == "pin" and p.get("grade") not in _ERRORS:
+def _around_real(p: dict, facts: RoundFacts, close: bool = False) -> bool:
+    """A pin, or a zoomed-in view centered, in the real region. `close`: and near the spot."""
+    if p["kind"] == "pin":
         point = (p["lat"], p["lng"])
     elif p.get("level") in {"region", "city", "point"} and p.get("center"):
         point = p["center"]
     else:
         return False
-    return dist_to_score(km_between(point[0], point[1], real["lat"], real["lng"])) >= _REGION_SCORE
+    km = km_between(point[0], point[1], facts.real["lat"], facts.real["lng"])
+    return facts.in_real_region(*point) and (not close or dist_to_score(km) >= REGION_SCORE)
 
 
 def _in_pinpoint_area(p: dict, real: dict) -> bool:
@@ -439,7 +439,7 @@ def _named(place: str, country: str) -> str:
 
 
 def _search_lines(items: list[dict], phases: list[dict], facts: RoundFacts) -> list[dict]:
-    """One line per place searched in vain and per grade: different readings stay apart."""
+    """One line per wrong country, and one per region searched in vain and per grade."""
     real, locate = facts.real, facts.where
     in_real = {
         (p["t"], p["kind"]) for p in phases if p.get("in_real_country") or p.get("to_real")
@@ -455,11 +455,12 @@ def _search_lines(items: list[dict], phases: list[dict], facts: RoundFacts) -> l
         t = e["t_ms"] - e.get("dt", 0)
         bbox = (e.get("focus") or {}).get("bbox")
         if "lat" in e:
-            a = locate(e["lat"], e["lng"])
+            point = (e["lat"], e["lng"])
         elif bbox:
-            a = locate((bbox[1] + bbox[3]) / 2, (bbox[0] + bbox[2]) / 2)
+            point = ((bbox[1] + bbox[3]) / 2, (bbox[0] + bbox[2]) / 2)
         else:
-            a = None
+            point = None
+        a = locate(*point) if point else None
         state = (a or {}).get("state", "")
         if (t, e["kind"]) in in_real:
             a = {"country_code": real["country_code"]}
@@ -478,15 +479,22 @@ def _search_lines(items: list[dict], phases: list[dict], facts: RoundFacts) -> l
             continue  # nothing to say which region was guessed
         # Looking at the right region is never called the wrong region.
         shown = _PLACE_WORDS.sub(r"\2", region)
-        right = not where and (facts.is_real_region(shown) or facts.is_real_region(state))
+        right = (
+            not where
+            and bool(real["state"])
+            and (facts.is_real_region(shown) or facts.in_real_region(*point))
+        )
+        if where:
+            region = ""  # a wrong country is told as such, whatever part of it was searched
         line = {**e, "count": 1, "searched": where, "region": region, "right_region": right}
-        key, same = (where, e["grade"]), (t, where, region)
+        key, same = (where, "" if where else e["grade"]), (t, where, region)
         if old := told.get(same):
             if _SEVERITY.index(e["grade"]) >= _SEVERITY.index(old[1]):
                 continue
-            lines.pop(old, None)
-        told[same] = key
-        lines.setdefault(key, line)
+            lines.pop(old[0], None)
+        told[same] = key, e["grade"]
+        first = lines.setdefault(key, line)
+        first["grade"] = min(first["grade"], e["grade"], key=_SEVERITY.index)
     return list(lines.values())
 
 
@@ -495,13 +503,7 @@ _PIN_KEYS = (
     "first_pin", "a_pin", "moved", "wrong_", "same_region", "although", "another_to_pin", "k5",
 )
 # Lines that tell the player has been somewhere: after one of these, a next one starts with "Then".
-_GUESS_KEYS = ("regionguess", "then_regionguess", "wrong", "but_wrong", "wrong_part")
 _ENDINGS = {"confirmed", "sent_right", "time_out", "no_guess"}
-# Lines whose distance is where a pin was (in "moved_worse" it is how much further).
-_DISTANCE_KEYS = (
-    "a_pin", "first_pin", "moved_still_far", "moved", "wrong_country", "wrong_region",
-    "same_region", "although",
-)
 
 
 def _key(e: dict) -> str:
@@ -522,14 +524,13 @@ def _weave(items: list[dict], real: dict) -> list[dict]:
             region = e.pop("region", "")
             right_region = e.pop("right_region", False)
             if where:
-                e["msg"] = "regionguess", {"place": f"{region}, {where}" if region else where}
+                e["msg"] = "searched_wrong_country", {"country": where}
             elif right_region:
                 e["msg"] = "wrong_part", {"region": real["state"]}
             elif area_known:
                 e["msg"] = "drifted", {}
             else:
-                key = "but_wrong" if previous in {"found_zoom", "search_country"} else "wrong"
-                e["msg"] = key, {"region": region}
+                e["msg"] = "wrong", {"region": region}
             if not where:
                 if drift:
                     drift["grade"] = min(drift["grade"], e["grade"], key=_SEVERITY.index)
@@ -537,7 +538,7 @@ def _weave(items: list[dict], real: dict) -> list[dict]:
                 else:
                     drift = e
         previous = _key(e)
-        guessed = guessed or "regionguess" in previous or previous.startswith(_PIN_KEYS)
+        guessed = guessed or previous == "searched_wrong_country" or previous.startswith(_PIN_KEYS)
         # "Although" says where the round ended up: only the last pin can.
         if area_known and e.pop("final", False) and previous in final_pin_told_as_wrong:
             params = e["msg"][1]
@@ -550,14 +551,41 @@ def _weave(items: list[dict], real: dict) -> list[dict]:
     return sorted((x for x in items if x not in repeats), key=lambda x: x["t_ms"])
 
 
-_NOT_YOU = {"then_regionguess", "but_wrong", "drifted"}  # lines that don't open with "You"
+_NOT_YOU = {"drifted"}  # lines that don't open with "You"
 
 
-def _scores(spot: dict, real: dict) -> int:
-    return dist_to_score(km_between(spot["lat"], spot["lng"], real["lat"], real["lng"]))
+def _pin_verdict(facts: RoundFacts, reached: bool) -> dict | None:
+    """The one line on what searching for the spot came to, when no 5K was found."""
+    events, real, end = facts.events, facts.real, facts.end
+    pins = facts.pins
+    kind, limit, params, focus = "pin", _SEARCH_MS, {}, None
+    if not reached and (spent := _map_time(events, end)) >= _SEARCH_MS:
+        kind, key, params = "map", "never_region", {"region": real["state"] or real["country"]}
+    elif not pins or is_5k((best := min(pins, key=lambda p: p.km)).km):
+        return None
+    elif best.km > _PINPOINT_AREA_KM:
+        key, focus = "searched_far", {"points": [pins[0].spot]}
+        spent = _map_time(events, end) - _map_time(events, pins[0].t)
+    elif facts.score < _EXACT_SCORE:
+        near = next(p for p in pins if p.km <= _PINPOINT_AREA_KM)
+        key, focus, limit = "couldnt_pinpoint", {"points": [near.spot]}, _PINPOINT_MS
+        spent = end - near.t
+    else:
+        return None
+    if spent < limit:
+        return None
+    return {
+        "kind": kind,
+        "grade": "mistake" if spent >= 2 * limit else "inaccuracy",
+        "count": 1,
+        "saved_ms": 0.0,
+        "msg": (key, {"time": _dur(spent), **params}),
+        "focus": focus,
+        "view": None,
+    }
 
 
-def _missing(lines: list[dict], summary: list[dict], facts: RoundFacts, got_5k: bool) -> list:
+def _missing(lines: list[dict], summary: list[dict], facts: RoundFacts) -> list:
     """What the ending still has to add, because no line has said it."""
     guess, real = facts.guess, facts.real
     if not guess or facts.final_km is None:
@@ -570,15 +598,6 @@ def _missing(lines: list[dict], summary: list[dict], facts: RoundFacts, got_5k: 
         for key, params in said
     ):
         more.append(("end_country", {"country": country}))
-    dist = _dist(facts.final_km)
-    stale = False  # is the last thing said about the pin out of date?
-    for key, params in said:
-        if key.startswith("moved_worse"):
-            stale = False  # "X further away" says where the pin ended
-        elif key.startswith(_DISTANCE_KEYS):
-            stale = params["dist"] != dist
-    if stale and not (got_5k and any(key.startswith("k5") for key, _ in said)):
-        more.append(("end_dist", {"dist": dist}))
     if any(key.startswith("wrong_region") for key, _ in said) and real["state"] and not any(
         facts.is_real_region(params.get(name, ""))
         for _, params in said
@@ -603,7 +622,7 @@ def marked_timeline(
     bad = mistakes(phases)
     moves = [e for e in bad if e["kind"] == "move"]
     zoom_outs = {p["t"] for p in phases if p["key"] == "zoom_out"}
-    near = {(p["t"], p["kind"]) for p in phases if _around_real(p, real)}
+    near = {(p["t"], p["kind"]) for p in phases if _around_real(p, facts, close=True)}
     # Zooming out is not a mistake just because the real spot left the screen.
     searches = [
         e
@@ -661,7 +680,7 @@ def marked_timeline(
     found = None  # first phase around the real location
     for p in phases:
         in_country, how = False, ""
-        in_region = _around_real(p, real)
+        in_region = _around_real(p, facts)
         if p["kind"] == "pin":
             found = found or (p if in_region else None)
             continue  # pins get their own "You placed a pin" lines
@@ -683,7 +702,7 @@ def marked_timeline(
             suffix = "" if state else "_region"
             # found only after pinning, and the pin never went there
             unused = any(e["time"] < p["t"] for e in pin_events) and not any(
-                _scores(e["payload"], real) >= _REGION_SCORE for e in pin_events
+                facts.in_real_region(e["payload"]["lat"], e["payload"]["lng"]) for e in pin_events
             )
             if unused:
                 key = "later_found" if state else "later_found_region"
@@ -701,19 +720,6 @@ def marked_timeline(
             add(p, "best", key, {"country": country}, names_country=True)
             country_done = True
 
-    if found is None and (searched := _map_time(events, end)) >= _SEARCH_MS:
-        summary.append({
-            "kind": "map",
-            "grade": "mistake" if searched >= 2 * _SEARCH_MS else "inaccuracy",
-            "count": 1,
-            "saved_ms": 0.0,
-            "msg": (
-                "never_region",
-                {"time": _dur(searched), "region": real["state"] or real["country"]},
-            ),
-            "focus": None,
-            "view": None,
-        })
     close = next((p for p in phases if _in_pinpoint_area(p, real)), None)
     last_pin = next((p for p in reversed(phases) if p["kind"] == "pin"), None)
     spots = [e for e in events if e["type"] == "PinPosition"]
@@ -726,13 +732,6 @@ def marked_timeline(
     took = 0.0  # from the area to the 5K pin, or to the end of the round
     if close and last_pin:
         took = (on_5k[0] if got_5k else end) - close["t"]
-        if took >= _PINPOINT_MS and not got_5k:
-            grade = "mistake" if took >= 2 * _PINPOINT_MS else "inaccuracy"
-            # "at": the pin the line is about; it is told when that time is over
-            add(
-                {**last_pin, "t": end}, grade, "even_after", {"time": _dur(took)},
-                at=last_pin["t"],
-            )
     verified = sum(
         g["t1"] - g["t0"] for g in (stages or {}).get("segments", []) if g["stage"] == "verify"
     )
@@ -824,8 +823,6 @@ def marked_timeline(
         best_t, best_km, _ = min(placed, key=lambda x: x[1])
         # Against the round's own score, so the numbers match what GeoGuessr showed.
         lost = dist_to_score(best_km) - score if best_km < final_km else 0
-        searched = _map_time(events, end) - _map_time(events, first_t)
-        searching = final_km > _PINPOINT_AREA_KM and searched >= _SEARCH_MS
         near = next((x for x in placed if x[1] <= _PINPOINT_AREA_KM), None)
         unexact = bool(near) and score < _EXACT_SCORE and end - near[0] >= _PINPOINT_MS
 
@@ -840,6 +837,11 @@ def marked_timeline(
             told.add(first_t)
         told |= {best_t} if lost > 0 and not is_5k(best_km) else set()
         told |= {near[0]} if unexact else set()
+        # The last pin is always told (by "moved further away" when it lost points).
+        if not got_5k and lost <= 0:
+            told.add(final_t)
+        said = None  # distance of the pin line before
+        pinned_in: set = set()  # wrong countries a pin line names
         for i, (t, km, spot) in enumerate(placed):
             if t not in told:
                 continue
@@ -851,18 +853,22 @@ def marked_timeline(
                 or not (e["kind"] == "pin" and abs(e.get("at", e["t_ms"]) - t) <= 1000)
             ]
             more = lost > 0 or len(told) > 1
-            if t != first_t and first_t in told and _dist(km) == _dist(first_km):
-                continue  # it would repeat the first pin's line word for word
+            last = t == final_t
+            dist = _dist(facts.final_km if last and facts.final_km is not None else km)
+            if t != first_t and dist == said:
+                continue  # it would repeat the line before word for word
+            said = dist
             phase = min(pins, key=lambda p: abs(p["t"] - t))
             admin = facts.pin_where(spot)
             code, state = admin.get("country_code"), admin.get("state")
-            last = t == final_t
-            params = {"dist": _dist(facts.final_km if last and facts.final_km is not None else km)}
+            params = {"dist": dist}
             wrong = (
                 "country"
                 if code and code != real["country_code"]
-                else "region" if code and dist_to_score(km) < _REGION_SCORE else ""
+                else "region" if code and not facts.in_real_region(*spot) else ""
             )
+            if not wrong and state and dist_to_score(km) < REGION_SCORE:
+                wrong = "far"  # the right region, but a big one
             if t != first_t:
                 closer = i and km < placed[i - 1][1]
                 key = "moved_still_far" if closer and phase["earned"] in _ERRORS else "moved"
@@ -873,13 +879,14 @@ def marked_timeline(
                 key = f"wrong_{wrong}_{whose}"
                 if wrong == "country":
                     params["country"] = admin.get("country")
-                if wrong == "region" and state:
+                    pinned_in |= {admin.get("country"), (locate(*spot) or {}).get("country")}
+                if wrong in {"region", "far"} and state:
                     params["state"] = state
-                    where = "same_region" if state == real["state"] else "wrong_region"
+                    where = "same_region" if wrong == "far" else "wrong_region"
                     key = f"{where}_{whose}_in"
             at_pin(
                 t, spot, phase["earned"], key, params, pin_line=True, final=last,
-                names_area=dist_to_score(km) >= _REGION_SCORE,
+                names_area=facts.in_real_region(*spot),
                 names_country=code == real["country_code"],
             )
         # A later line counts from the best pin, so that pin has to have been told.
@@ -887,25 +894,6 @@ def marked_timeline(
             phase = min(pins, key=lambda p: abs(p["t"] - best_t))
             spot = next(s for t, _, s in placed if t == best_t)
             at_pin(best_t, spot, phase["earned"], "k5_off", {}, pin_line=True, names_area=True)
-        if searching:
-            at_pin(
-                end,
-                placed[0][2],
-                "mistake" if searched >= 2 * _SEARCH_MS else "inaccuracy",
-                # with the area found, it is the pin that never got there
-                "searched_more" if found is None else "searched_far",
-                {"time": _dur(searched)},
-            )
-        if unexact:
-            spent = end - near[0]
-            out = [e for e in out if _key(e) != "even_after"]
-            at_pin(
-                end,
-                near[2],
-                "mistake" if spent >= 2 * _PINPOINT_MS else "inaccuracy",
-                "couldnt_pinpoint",
-                {"time": _dur(spent)},
-            )
         if lost > 0:
             further = _dist(final_km - best_km)
             one = "_one" if lost == 1 else ""
@@ -915,6 +903,8 @@ def marked_timeline(
                 now.get("country_code") not in {None, real["country_code"]}
                 and now.get("country_code") != (locate(*best_at) or {}).get("country_code")
             )
+            if left:
+                pinned_in.add(now.get("country"))
             at_pin(
                 final_t,
                 final_at,
@@ -922,6 +912,8 @@ def marked_timeline(
                 f"hesitated_country{one}" if left else f"moved_worse{one}",
                 {"country": now.get("country"), "dist": further, "points": lost},
             )
+        # Pinned there: the pin's line already says it was the wrong country.
+        out = [e for e in out if e.get("searched") not in pinned_in]
 
     # a round as short as a brilliant pin was not played slowly
     if end - events[0]["time"] >= BRILLIANT_MS and _idle_share(events) >= _SLOW_IDLE_SHARE:
@@ -977,21 +969,9 @@ def marked_timeline(
 
     # The line that ends the round goes last.
     out.sort(key=lambda e: (_key(e) in _ENDINGS, e["t_ms"]))
-    guessed = False  # "Then" needs something before it, in the order the lines are read
-    for e in out:
-        if guessed and _key(e) == "regionguess":
-            e["msg"] = "then_regionguess", e["msg"][1]
-            if e.get("prefix") == "after_seeing":
-                del e["prefix"]
-        guessed = guessed or _key(e) in _GUESS_KEYS or _key(e).startswith(_PIN_KEYS)
-    # A big region can be reached by name and still be far off: then it is the spot that was missed.
-    if facts.is_real_region((facts.guess or {}).get("state", "")) or any(
-        _key(e) == "wrong_part" or _key(e).startswith("same_region") for e in out
-    ):
-        for e in out + summary:
-            key = {"never_region": "never_close", "searched_more": "searched_far"}.get(_key(e))
-            if key:
-                e["msg"] = key, e["msg"][1]
-    if out and _key(out[-1]) in _ENDINGS and (more := _missing(out, summary, facts, got_5k)):
+    reached = found is not None or any(_key(e) == "wrong_part" for e in out)
+    if verdict := _pin_verdict(facts, reached):
+        summary.append(verdict)
+    if out and _key(out[-1]) in _ENDINGS and (more := _missing(out, summary, facts)):
         out[-1]["more"] = more
     return out, summary
