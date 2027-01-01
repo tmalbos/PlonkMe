@@ -19,6 +19,7 @@ CN
 EG
 FK
 GS
+IO
 IQ
 
 [unofficial]

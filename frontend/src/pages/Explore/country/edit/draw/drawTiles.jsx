@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { attribution, maxTileZoom, tileUrl } from "../../../../../lib/mapProviders.js";
+import { attribution, tileUrl, tileZoomFor, tilesBilled } from "../../../../../lib/mapProviders.js";
 
 // Shared by DrawMap and ShadeDraw. The draw maps use a Web Mercator projection (the same one the map tiles use),
 // so the real map can be switched on behind the drawing and both stay aligned at any zoom.
@@ -33,6 +33,20 @@ export function makeProjection(bb) {
 export const TilesIcon = () => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" /><path d="M9 4v14M15 6v14" /></svg>;
 
+const SETTLE_MS = 300;
+
+/** The view tiles are requested for. Billed tiles wait until the view stops moving, so levels and places
+ *  only passed through are never downloaded. */
+function useTileView(view) {
+  const [settled, setSettled] = useState(view);
+  useEffect(() => {
+    if (!tilesBilled()) return undefined;
+    const id = setTimeout(() => setSettled(view), SETTLE_MS);
+    return () => clearTimeout(id);
+  }, [view]);
+  return tilesBilled() ? settled : view;
+}
+
 /** The map chosen in Settings, drawn behind the (transparent) drawing SVG. Must be the first child of the `.dm` box:
  *  it fills it, and the box has the same shape as the SVG's view, so tiles are placed in % of the box. */
 export function TileBackdrop({ proj, view }) {
@@ -48,17 +62,20 @@ export function TileBackdrop({ proj, view }) {
     return () => ro.disconnect();
   }, []);
 
+  const want = useTileView(view);
   const [fx0, fy0] = proj.toWorld(view.x, view.y);
   const [fx1, fy1] = proj.toWorld(view.x + view.w, view.y + (view.w * proj.H) / W);
   const spanX = fx1 - fx0;
   const spanY = fy1 - fy0;
+  const [wx0, wy0] = proj.toWorld(want.x, want.y); // which tiles to load; they are placed on the current view
+  const [wx1, wy1] = proj.toWorld(want.x + want.w, want.y + (want.w * proj.H) / W);
   const tiles = [];
   if (px > 0 && spanX > 0 && spanY > 0) {
-    const z = Math.max(0, Math.min(maxTileZoom(), Math.round(Math.log2(px / (256 * spanX)))));
+    const z = tileZoomFor(Math.log2(px / (256 * (wx1 - wx0))));
     const n = 2 ** z;
-    const ya = Math.max(0, Math.floor(fy0 * n));
-    const yb = Math.min(n - 1, Math.floor(fy1 * n));
-    for (let x = Math.floor(fx0 * n); x <= Math.floor(fx1 * n); x++) {
+    const ya = Math.max(0, Math.floor(wy0 * n));
+    const yb = Math.min(n - 1, Math.floor(wy1 * n));
+    for (let x = Math.floor(wx0 * n); x <= Math.floor(wx1 * n); x++) {
       for (let y = ya; y <= yb; y++) {
         const url = tileUrl(x, y, z);
         if (!url || tiles.length >= MAX_TILES) continue;
@@ -100,9 +117,10 @@ function affineOf([p0, p1, p2], [q0, q1, q2]) {
   return [a, b, c, d, q0[0] - a * p0[0] - c * p0[1], q0[1] - b * p0[0] - d * p0[1]];
 }
 
-function tileImage(url, onLoad) {
+function tileImage(url, onLoad, load) {
   let img = tileImgs.get(url);
   if (!img) {
+    if (!load) return null;
     if (tileImgs.size > 400) tileImgs.clear();
     img = new Image();
     img.src = url;
@@ -119,6 +137,7 @@ export function WarpedBackdrop({ proj, view }) {
   const cv = useRef(null);
   const [px, setPx] = useState(0);
   const [tick, setTick] = useState(0); // a tile finished loading: draw again
+  const want = useTileView(view); // new tiles are only requested once this catches up with the view
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver !== "function") return undefined;
@@ -146,7 +165,7 @@ export function WarpedBackdrop({ proj, view }) {
     };
     const a = world(0, 0), b = world(w, h), c2 = world(w, 0), d = world(0, h);
     const span = Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c2[0] - d[0], c2[1] - d[1]), 1e-9);
-    const z = Math.max(0, Math.min(maxTileZoom(), Math.round(Math.log2(Math.hypot(w, h) / dpr / (TILE_PX * span)))));
+    const z = tileZoomFor(Math.log2(Math.hypot(w, h) / dpr / (TILE_PX * span * (want.w / view.w))));
     const n = 2 ** z;
     const S = TILE_PX * n;
     const src = []; // the same grid of points on the tile world (in pixels at zoom z) ...
@@ -171,7 +190,7 @@ export function WarpedBackdrop({ proj, view }) {
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const url = tileUrl(tx, ty, z);
-        const img = url ? tileImage(url, onLoad) : null;
+        const img = url ? tileImage(url, onLoad, want === view) : null;
         if (img) tiles.set(`${tx},${ty}`, img);
       }
     }
@@ -209,7 +228,7 @@ export function WarpedBackdrop({ proj, view }) {
         triangle(at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
       }
     }
-  }, [px, proj, view, tick]);
+  }, [px, proj, view, want, tick]);
 
   return <div className="dm-tiles" ref={box} aria-hidden="true">
     <canvas ref={cv} style={{ display: "block", width: "100%", height: "100%" }} />

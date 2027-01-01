@@ -11,7 +11,7 @@
 // (so a bbox fits exactly); the next step snaps to the next whole level. Past the tile source's own max zoom
 // the last tile level is simply scaled up.
 
-import { maxTileZoom, tileMargin, tileUrl } from "./mapProviders.js";
+import { tileMargin, tileUrl, tileZoomFor, tilesBilled } from "./mapProviders.js";
 
 export const TILE = 256;
 export const MAX_ZOOM = 24;
@@ -64,10 +64,20 @@ export function createMapEngine({ box, tiles, layer, tileClass = "map-tile", lay
     return limit(z1, anchor.fx - (anchor.px - size.w / 2) / S, anchor.fy - (anchor.py - size.h / 2) / S);
   };
 
+  const followView = () => { // every layer follows the view
+    for (const [z, M] of layers) {
+      const kk = 2 ** (v.z - z);
+      const SS = TILE * 2 ** z;
+      M.el.style.transform = `translate(${size.w / 2 - (v.cx * SS - M.ox) * kk}px,${size.h / 2 - (v.cy * SS - M.oy) * kk}px) scale(${kk})`;
+    }
+  };
+
   const syncTiles = () => {
+    // Billed tiles wait for a wheel / button zoom to end: scrolling through several levels only loads the last one.
+    if (anim?.anchor && tilesBilled()) return followView();
     // Mid-animation only the destination's tiles are requested: the levels flown through are never downloaded.
     const goal = anim ? destination(anim) : v;
-    tileZoom = clamp(Math.round(goal.z), 0, Math.min(MAX_ZOOM, maxTileZoom()));
+    tileZoom = tileZoomFor(goal.z);
     let L = layers.get(tileZoom);
     if (!L) {
       const S = TILE * 2 ** tileZoom;
@@ -122,11 +132,7 @@ export function createMapEngine({ box, tiles, layer, tileClass = "map-tile", lay
         L.imgs.delete(key);
       }
     }
-    for (const [z, M] of layers) { // every layer follows the view
-      const kk = 2 ** (v.z - z);
-      const SS = TILE * 2 ** z;
-      M.el.style.transform = `translate(${size.w / 2 - (v.cx * SS - M.ox) * kk}px,${size.h / 2 - (v.cy * SS - M.oy) * kk}px) scale(${kk})`;
-    }
+    followView();
     prune(); // tiles that loaded mid-animation
   };
 
