@@ -1,7 +1,6 @@
 .learned-btn { position: absolute; top: 20px; right: 0; z-index: 3; display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
   background: var(--raise); color: var(--mute); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 .learned-btn:hover { border-color: var(--sea-hi); }
-.learned-text { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 14px; }
 .learned-btn.on { background: var(--sea); border-color: var(--sea); color: #fff; }
 .anki-btn ~ .learned-btn { right: 38px; }
 .clue:has(> .learned-btn) > .clue-body { padding-right: 44px; }

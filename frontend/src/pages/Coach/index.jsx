@@ -55,7 +55,7 @@ function CoachContent({ query }) {
   if (!modesOf(options).length) return <>{head}<div className="empty"><p className="muted">{t("analysis.empty.noGames")}</p><button type="button" className="btn" onClick={start}>{t("analysis.empty.sync")}</button></div></>;
 
   const { building, week } = state;
-  if (building) return <>{head}<Progress names={building.names} done={building.done} /></>;
+  if (building) return <>{head}<Progress names={building.names} codes={building.codes} done={building.done} /></>;
   if (/^[A-Z]{2}$/.test(code) && mode) return <>
     <a className="btn ghost" href="#/coach">← {t("analysis.coachPage.title")}</a>
     <h2><Flag code={code} width={28} /> {new Intl.DisplayNames([lang], { type: "region" }).of(code)}</h2>

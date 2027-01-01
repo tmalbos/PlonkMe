@@ -41,15 +41,18 @@
 .intro-flags { display: flex; justify-content: center; min-height: 100px; padding-left: 28px; }
 .intro-flags span { margin-left: -28px; transform: rotate(var(--turn)); transform-origin: 50% 160%; filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.5)); }
 
-.progress-list { display: grid; justify-content: center; gap: 10px; margin: 16px 0; padding: 0; list-style: none; text-align: left; }
-.progress-list li { display: flex; align-items: center; gap: 12px; color: var(--mute); }
-.progress-list span { display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--line); border-radius: 50%; font-size: 12px; }
-.progress-list li.done { color: var(--ink); }
-.progress-list li.done span { border-color: var(--ok); color: var(--ok); }
-.progress-list li.now { color: var(--ink); font-weight: 700; }
-.progress-list li.now span { border-color: var(--sand) transparent var(--sand) var(--sand); animation: coach-spin 0.9s linear infinite; }
-@keyframes coach-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .progress-list li.now span { animation: none; } }
+.building { display: grid; justify-items: center; gap: 24px; padding: 64px 16px; text-align: center; }
+.building h3 { margin: 0; font-size: 28px; line-height: 1.15; }
+.building progress { width: min(360px, 100%); height: 8px; accent-color: var(--sand); }
+.building ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.building li { position: relative; display: grid; justify-items: center; gap: 10px; width: 150px; padding: 18px 12px; background: var(--card); border: 2px solid var(--line); border-radius: 12px; color: var(--mute); font-weight: 600; }
+.building li .flag { border-radius: 4px; opacity: 0.35; }
+.building li.done, .building li.now { color: var(--ink); }
+.building li.done .flag, .building li.now .flag { opacity: 1; }
+.building li.done::after { content: "✓"; position: absolute; top: 6px; right: 10px; color: var(--ok); }
+.building li.now { border-color: var(--sand); animation: coach-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes coach-pulse { to { background: var(--raise); } }
+@media (prefers-reduced-motion: reduce) { .building li.now { animation: none; } }
 
 .week { position: relative; width: fit-content; margin-left: auto; }
 .week summary { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--mute); list-style: none; cursor: pointer; }
@@ -65,10 +68,11 @@
 .day-title { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; font-size: 32px; }
 .today-lesson { padding: 16px 0 24px; border-bottom: 1px solid var(--line); }
 .day-map { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
-.day-map .tp-map { flex: 1 1 420px; max-width: 560px; height: 420px; min-height: 0; }
-.day-map ul { flex: 1 1 240px; display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
-.day-map a { display: flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 600; text-decoration: none; }
-.day-map a:hover { color: var(--sea-hi); }
+.day-map .tp-map { flex: 1 1 420px; max-width: 660px; height: 540px; min-height: 0; }
+.day-map ul { flex: 1 1 220px; display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.day-map li button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; background: none; border: 1px solid transparent; border-radius: 10px; font-weight: 600; text-align: left; cursor: pointer; }
+.day-map li button:hover { background: var(--raise); }
+.day-map li button[aria-pressed="true"] { background: var(--card); border-color: var(--sea-hi); }
 .day-map i { flex: none; width: 16px; height: 16px; border-radius: 50%; }
 .day-map img { width: 72px; height: 48px; object-fit: cover; border-radius: 6px; }
 .practice { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 24px 0; }

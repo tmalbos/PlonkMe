@@ -1,6 +1,5 @@
 import Flag from "../../components/Flag.jsx";
 import { useI18n } from "../../lib/i18n.jsx";
-import LearnedButton from "../Explore/country/learned/LearnedButton.jsx";
 import { ClueItem } from "../ReplayReport/index.jsx";
 import ClueMap from "./ClueMap.jsx";
 import practiceMaps from "./practiceMaps.js";
@@ -40,8 +39,7 @@ function Day({ place, lessons, onLearned }) {
     <h2 className="day-title"><Flag code={code} width={36} />{country}</h2>
     {lessons.map((l) => <article className="today-lesson" key={keyOf(l)}>
       <ul className="rr-act-clues">
-        <ClueItem c={{ ...l.clue, note: l.clue.parts && t("analysis.coach.only", { parts: l.clue.parts.join(", ") }) }}
-          action={<LearnedButton text cc={l.clue.cc} clue={l.clue} parts={l.clue.parts} onChange={onLearned} />} />
+        <ClueItem c={{ ...l.clue, note: l.clue.parts && t("analysis.coach.only", { parts: l.clue.parts.join(", ") }) }} onLearned={onLearned} />
       </ul>
     </article>)}
     <ClueMap id={lessons.map(keyOf).join("|")} place={place} lessons={lessons} />

@@ -29,10 +29,11 @@ from src.shared.paths import DATA_DIR
 ROUNDS = 100
 CROSSINGS = 2  # overlaps shown under a clue
 NOTABLE = 1.15  # an area or region losing 15% more than usual is worth mentioning
+REDUNDANT = 0.8  # an overlap covering this much of its smaller area says nothing new
 
 router = APIRouter()
 CACHE = DATA_DIR / "coach_cache"
-_build = {"task": None, "done": 0, "names": [], "failed": False}
+_build = {"task": None, "done": 0, "names": [], "codes": [], "failed": False}
 
 
 def _known(clue_id: str, parts: list, marks: set) -> set:
@@ -142,8 +143,9 @@ def _place(coverage, code: str, clues: dict, known: dict, titles: dict, lessons:
         for name, shown, other in seen:
             a, b = sorted((stain, other), key=lambda s: -s.precision)
             point = coverage.pair(a, b)[2]
-            if point is not None:
-                area = shape(shapely.intersection(a.geometry, b.geometry))
+            both = shapely.intersection(a.geometry, b.geometry)
+            if point is not None and both.area < REDUNDANT * min(a.geometry.area, b.geometry.area):
+                area = shape(both)
                 cross.append({"with": name, "point": list(point), "area": area, **shown})
         lesson["map"] = {"area": shape(stain.geometry), "point": list(stain.point), "cross": cross[:CROSSINGS]}
         seen.append((label(clue_id, part), photo(clue_id), stain))
@@ -318,6 +320,7 @@ async def _make_week(ctx, plan: "PlanBody") -> None:
     by_code = {c["code"]: c for c in ranked}
     chosen = [by_code[code] for code in plan.countries if code in by_code]
     _build["names"] = [c["name"] for c in chosen]
+    _build["codes"] = [c["code"] for c in chosen]
     found, places = [], {}
     for i, country in enumerate(chosen):
         _build["done"] = i
@@ -375,7 +378,7 @@ async def coach_state():
     week = None if building else coach_week.current(coach_week.per_day(), marks)
     out = {
         "answers": coach_week.read().get("answers"),
-        "building": {"done": _build["done"], "names": _build["names"]} if building else None,
+        "building": {"done": _build["done"], "names": _build["names"], "codes": _build["codes"]} if building else None,
         "failed": _build["failed"] and not building,
         "week": None,
     }
@@ -428,7 +431,7 @@ async def coach_make_plan(request: Request, plan: PlanBody):
     if not SNAPSHOT_FILE.is_file():
         raise LocalizedHTTPException(409, "coverage_missing")
     if not _building():
-        _build.update(done=0, names=[], failed=False)
+        _build.update(done=0, names=[], codes=[], failed=False)
         _build["task"] = asyncio.create_task(_build_week(get_ctx(request), plan))
     return {"ok": True}
 

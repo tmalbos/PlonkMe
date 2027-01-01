@@ -29,9 +29,8 @@ function useLearnedIds(cc) {
   return ids;
 }
 
-/** Marks a clue (or only its `parts`) as learned or not. `onChange` runs once the change is saved.
- *  `text`: a regular app button with its label, instead of the corner icon. */
-export default function LearnedButton({ cc: code, clue, parts, onChange, text }) {
+/** Marks a clue (or only its `parts`) as learned or not. `onChange` runs once the change is saved. */
+export default function LearnedButton({ cc: code, clue, parts, onChange }) {
   const cc = code.toUpperCase();
   const toast = useToast();
   const { t } = useI18n();
@@ -100,12 +99,10 @@ export default function LearnedButton({ cc: code, clue, parts, onChange, text })
   };
 
   return <>
-    <button ref={button} type="button" className={text ? `btn learned-text${on ? "" : " ghost"}` : `learned-btn${on ? " on" : some ? " some" : ""}`}
-      aria-pressed={on} aria-label={text ? undefined : label} title={label}
+    <button ref={button} type="button" className={`learned-btn${on ? " on" : some ? " some" : ""}`} aria-pressed={on} aria-label={label} title={label}
       aria-expanded={choices ? true : undefined} disabled={!ids || (busy && !choices)} onClick={click}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
-      {text && t(on ? "analysis.check.learned" : "analysis.check.mark")}
     </button>
     {choices && <PartsMenu anchor={button.current} levels={choices} onChange={pick} onClose={close}
       marked={new Set(ids.has(clue.id) ? every() : every().filter((part) => ids.has(prefix + part)))} />}

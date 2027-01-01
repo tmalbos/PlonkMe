@@ -55,7 +55,7 @@ const CLICK_PX = 4; // a press that moves less than this is a click, not a pan
 /** features: GeoJSON FeatureCollection | null. fitKey: refit the view to the features when it changes.
  *  A feature with properties.shade > 0 is a rarer part of its tag: drawn lighter. Lines are stroked, points are dots.
  *  onPick(properties | null): called when a shape (or empty map) is clicked. selected: tag to highlight. */
-export default function PolyMap({ features, fitKey, bounds, onPick, selected = null, marked = null, focus = null }) {
+export default function PolyMap({ features, fitKey, bounds, onPick, selected = null, marked = null, focus = null, view }) {
   const { t } = useI18n();
   const box = useRef(null);
   const tiles = useRef(null);
@@ -168,7 +168,7 @@ export default function PolyMap({ features, fitKey, bounds, onPick, selected = n
       const r = el.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
       const hit = hitAt(x, y);
-      if (!hit) return hide();
+      if (!hit?.tag) return hide();
       tip.current.hidden = false;
       tip.current.textContent = hit.tag;
       tip.current.style.left = `${x + 12}px`;
@@ -234,6 +234,13 @@ export default function PolyMap({ features, fitKey, bounds, onPick, selected = n
     const b = latest.current.bounds ?? featureBounds(latest.current.features);
     if (b) api.current.engine.fit(b, 30, 10, true);
   }, [fitKey]);
+
+  // view: {w, s, e, n} to move to, or null to go back to all the features.
+  useEffect(() => {
+    if (!api.current || view === undefined) return;
+    const b = view ?? latest.current.bounds ?? featureBounds(latest.current.features);
+    if (b) api.current.engine.fit(b, 30, 10, true);
+  }, [view]);
 
   useEffect(() => {
     if (!api.current || !focus) return;

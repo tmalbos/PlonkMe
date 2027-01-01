@@ -1,6 +1,6 @@
 /* ── Clue cards ── */
 .clue-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.clue { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 24px; align-items: start; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.clue { display: grid; grid-template-columns: minmax(0, 560px) minmax(320px, 1fr); gap: 24px; align-items: start; padding: 20px 0; border-bottom: 1px solid var(--line); }
 .clue-media { position: relative; background: var(--paper); border-radius: 8px; overflow: hidden; }
 .clue-photo { position: relative; }
 .clue-media img { display: block; width: 100%; height: auto; }
