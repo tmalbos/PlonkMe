@@ -136,7 +136,8 @@ class LocalGeo:
         self.dir = self.root / self.resolution
         self.biomes = None
         self.urban = None
-        self.countries = None
+        self._countries = None
+        self._countries_stamp = None
         self._admin: dict[
             str, tuple[tuple | None, gpd.GeoDataFrame | None]
         ] = {}  # code -> (file stamp, rows)
@@ -163,11 +164,33 @@ class LocalGeo:
         self.urban = self._read("urban.parquet", shared=True)
         self.countries = self._read("countries.parquet", required=False)
 
+    def _countries_stamp_now(self):
+        path = self.dir / "countries.parquet"
+        return (path.stat().st_mtime_ns, path.stat().st_size) if path.exists() else None
+
+    @property
+    def countries(self):
+        """The country outlines. Read again as soon as the file changes (a regenerated map shows up without restarting)."""
+        stamp = self._countries_stamp_now()
+        with self._lock:
+            if stamp != self._countries_stamp:
+                self._countries = (
+                    self._read("countries.parquet", required=False) if stamp is not None else None
+                )
+                self._countries_stamp = stamp
+            return self._countries
+
+    @countries.setter
+    def countries(self, gdf) -> None:
+        self._countries = gdf
+        self._countries_stamp = self._countries_stamp_now() if gdf is not None else None
+
     def outline(self, code: str):
         """The country outline at this resolution (one geometry), or None when it isn't stored."""
-        if self.countries is None or self.countries.empty:
+        countries = self.countries
+        if countries is None or countries.empty:
             return None
-        sel = self.countries[self.countries["code"] == code]
+        sel = countries[countries["code"] == code]
         return sel.geometry.iat[0] if len(sel) else None
 
     @staticmethod
@@ -229,12 +252,13 @@ class LocalGeo:
 
     def _locate_admin(self, point: Point) -> dict | None:
         """State / subregion / city from local files, or None if this point isn't covered."""
-        if self.countries is None or self.countries.empty:
+        countries = self.countries
+        if countries is None or countries.empty:
             return None
-        ci = _hit_idx(self.countries, point, COUNTRY_TOL_DEG)
+        ci = _hit_idx(countries, point, COUNTRY_TOL_DEG)
         if ci is None:
             return None
-        code = self.countries["code"].iat[ci]
+        code = countries["code"].iat[ci]
         layer = self._admin_layer(code)
         if layer is None:
             return None
@@ -244,7 +268,7 @@ class LocalGeo:
         sub = _s(layer["subregion"].iat[ai]) if "subregion" in layer.columns else None
         return {
             "country_code": code,
-            "country": _s(self.countries["name"].iat[ci]) or code,
+            "country": _s(countries["name"].iat[ci]) or code,
             "state": _s(layer["state"].iat[ai]) or "",
             "subregion": sub,
             "city": _s(layer["city"].iat[ai]) or "",
@@ -290,18 +314,19 @@ class LocalGeo:
 
     def countries_in_bbox(self, west: float, south: float, east: float, north: float) -> list:
         """[(country code, outline)] for the locally-known countries touching the box."""
-        if self.countries is None or self.countries.empty:
+        countries = self.countries
+        if countries is None or countries.empty:
             return []
         found: dict[int, float] = {}
         for d in _TURNS:
-            for i in self.countries.sindex.query(
+            for i in countries.sindex.query(
                 box(west + d, south, east + d, north), predicate="intersects"
             ):
                 found.setdefault(int(i), d)
-        geoms = self.countries.geometry
+        geoms = countries.geometry
         # a country stored past +-180 comes back moved into the frame of the box that was asked for
         return [
-            (self.countries["code"].iat[i], translate(geoms.iat[i], xoff=-d) if d else geoms.iat[i])
+            (countries["code"].iat[i], translate(geoms.iat[i], xoff=-d) if d else geoms.iat[i])
             for i, d in sorted(found.items())
         ]
 

@@ -534,7 +534,7 @@ class ClueSource:
         return shapely.union_all(shapely.make_valid(sel.geometry.to_numpy()))
 
 
-_BASE: dict[str, dict] = {}
+_BASE: dict[str, tuple] = {}
 
 
 def _geojson(g):
@@ -543,14 +543,24 @@ def _geojson(g):
     return json.loads(shapely.to_geojson(g))
 
 
+def _borders_stamp(local, cc: str):
+    path = local.dir / "borders" / f"{cc}.parquet"
+    return (path.stat().st_mtime_ns, path.stat().st_size) if path.exists() else None
+
+
 def base(cc: str, local) -> dict:
-    """{outline, borders} of a country, both lon/lat GeoJSON, cached for the life of the server."""
+    """{outline, borders} of a country, both lon/lat GeoJSON, cached while its files stay the same."""
     cc = cc.upper()
-    if cc in _BASE:
-        return _BASE[cc]
     if local is None:
         raise LocalizedHTTPException(503, "geo_layers_dashboard")
     outline = _outline(local, cc)
-    borders = _borders(local, cc) if outline is not None else None
-    _BASE[cc] = {"outline": _geojson(outline), "borders": _geojson(borders)}
-    return _BASE[cc]
+    if outline is None:
+        return {"outline": None, "borders": None}
+    stamp = _borders_stamp(local, cc)
+    hit = _BASE.get(cc)
+    if hit is not None and hit[0] is outline and hit[1] == stamp:
+        return hit[2]
+    borders = _borders(local, cc)
+    result = {"outline": _geojson(outline), "borders": _geojson(borders)}
+    _BASE[cc] = (outline, stamp, result)
+    return result

@@ -21,8 +21,8 @@ COUNTRY_SLACK_DEG = (
 
 _COMPUTE = threading.Lock()  # one polygon computation at a time (they are CPU-bound)
 _WIDE: dict[
-    str, object
-] = {}  # country code -> outline widened by COUNTRY_SLACK_DEG (for "is this point inside")
+    str, tuple
+] = {}  # country code -> (outline, outline widened by COUNTRY_SLACK_DEG) for "is this point inside"
 
 
 # ── parsing ────────────────────────────────────────────────────────────────
@@ -139,9 +139,12 @@ def _parse_in_country(raw: bytes, local, code: str) -> dict:
         geom = _country_geom(local, code)
         if geom is None:
             raise LocalizedHTTPException(422, "no_local_outline", code=code)
-        wide = _WIDE.get(code)
-        if wide is None:
-            wide = _WIDE[code] = shapely.buffer(shapely.simplify(geom, 0.002), COUNTRY_SLACK_DEG)
+        hit = _WIDE.get(code)
+        if hit is not None and hit[0] is geom:
+            wide = hit[1]
+        else:
+            wide = shapely.buffer(shapely.simplify(geom, 0.002), COUNTRY_SLACK_DEG)
+            _WIDE[code] = (geom, wide)
         return shapely.contains_xy(wide, lng, lat)
 
     def frame(lng):
