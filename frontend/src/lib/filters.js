@@ -2,26 +2,26 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api, errorText } from "./api.js";
 import { tlKey } from "./format.js";
 
-// Filters shared by History, Analysis and the Explore stats. Remembered per tab in sessionStorage.
+// History and Analysis each keep their own filters ("history" | "analysis"). Remembered per tab in sessionStorage.
 export const MAX_TOTAL = 25000; // 5 rounds x 5000
 const KEY = "ggt.filters.v1";
 export const DEFAULTS = { matchType: "", moveType: "", timeLimit: "any", minScore: 0, maxScore: MAX_TOTAL };
 const FIELDS = ["matchType", "moveType", "timeLimit"];
 
-const read = () => {
-  try { return { ...DEFAULTS, ...JSON.parse(sessionStorage.getItem(KEY) || "{}") }; } catch { return { ...DEFAULTS }; }
+const read = (scope) => {
+  try { return { ...DEFAULTS, ...JSON.parse(sessionStorage.getItem(`${KEY}.${scope}`) || "{}") }; } catch { return { ...DEFAULTS }; }
 };
-let state = read();
+const state = { history: read("history"), analysis: read("analysis") };
 const subs = new Set();
 const subscribe = (cb) => { subs.add(cb); return () => subs.delete(cb); };
 
-export function setFilters(patch) {
-  state = { ...state, ...patch };
-  try { sessionStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ }
+export function setFilters(scope, patch) {
+  state[scope] = { ...state[scope], ...patch };
+  try { sessionStorage.setItem(`${KEY}.${scope}`, JSON.stringify(state[scope])); } catch { /* storage unavailable */ }
   subs.forEach((cb) => cb());
 }
-export const resetFilters = () => setFilters({ ...DEFAULTS });
-export const useFilters = () => useSyncExternalStore(subscribe, () => state);
+export const resetFilters = (scope) => setFilters(scope, { ...DEFAULTS });
+export const useFilters = (scope) => useSyncExternalStore(subscribe, () => state[scope]);
 
 // ── Which combinations actually have games (fetched once, refreshed after a sync) ──
 let options = null;
@@ -76,13 +76,14 @@ export function repair(opts, f, exact) {
   return next;
 }
 
-/** Shared filters, repaired against the real data. With persist, a repaired value is written back. */
-export function useAppFilters(exact = false, { persist = true } = {}) {
-  const stored = useFilters();
+/** A page's filters, repaired against the real data. With persist, a repaired value is written back. */
+export function useAppFilters(scope, { persist = true } = {}) {
+  const exact = scope === "analysis"; // Analysis needs one exact combination
+  const stored = useFilters(scope);
   const { options: opts, error, reload } = useFilterOptions();
   const f = useMemo(() => (opts ? repair(opts, stored, exact) : stored), [opts, stored, exact]);
   useEffect(() => {
-    if (persist && opts && FIELDS.some((k) => f[k] !== stored[k])) setFilters(Object.fromEntries(FIELDS.map((k) => [k, f[k]])));
-  }, [persist, opts, f, stored]);
+    if (persist && opts && FIELDS.some((k) => f[k] !== stored[k])) setFilters(scope, Object.fromEntries(FIELDS.map((k) => [k, f[k]])));
+  }, [scope, persist, opts, f, stored]);
   return { f, options: opts, error, reload, ready: !!opts };
 }

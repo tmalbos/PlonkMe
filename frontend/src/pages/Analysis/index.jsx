@@ -19,7 +19,7 @@ const SORTS = {
 export default function Analysis({ seg, query }) {
   const { t } = useI18n();
   useNamespace("analysis");
-  const { f, options, error: optError, reload: reloadOptions, ready } = useAppFilters(true);
+  const { f, options, error: optError, reload: reloadOptions, ready } = useAppFilters("analysis");
   const { start } = useSync();
   const [levels, setLevels] = useState(null);
   const [data, setData] = useState(null);
@@ -76,7 +76,7 @@ export default function Analysis({ seg, query }) {
   if (!options.combos.length) return <>{head}<div className="empty"><p className="muted">{t("analysis.empty.noGames")}</p><button type="button" className="btn" onClick={start}>{t("analysis.empty.sync")}</button></div></>;
 
   return <>{head}
-    <FilterBar f={f} options={options} exact />
+    <FilterBar f={f} options={options} scope="analysis" />
     {err ? <ErrorBox message={err} onRetry={retry} /> :
      !levels ? <SkeletonRows n={2} h={34} /> :
      !levels.length ? <p className="muted">{t("analysis.empty.noCombination")}</p> : <>

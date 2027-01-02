@@ -27,7 +27,7 @@ function CoachContent({ query }) {
   useNamespace("replay");
   useNamespace("country");
   useNamespace("history");
-  const { options, error: optError, reload, ready } = useAppFilters(false, { persist: false });
+  const { options, error: optError, reload, ready } = useAppFilters("history", { persist: false });
   const [state, setState] = useState(null);
   const [asking, setAsking] = useState(false);
   const [poll, setPoll] = useState(0);

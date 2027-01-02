@@ -3,11 +3,12 @@ import { MATCH_TYPE_LABELS, MOVE_TYPE_LABELS, tlLabel } from "../lib/format.js";
 import { useI18n } from "../lib/i18n.jsx";
 
 /** The one filter bar for History and Analysis. Only offers combinations that have games.
- *  exact = no "All" option (Analysis needs one exact combination). Extra controls go in children. */
-export default function FilterBar({ f, options, exact = false, children }) {
+ *  scope = whose filters these are; Analysis has no "All" option. Extra controls go in children. */
+export default function FilterBar({ f, options, scope, children }) {
   const { t } = useI18n();
+  const exact = scope === "analysis";
   const c = choices(options, f);
-  const change = (patch) => setFilters(repair(options, { ...f, ...patch }, exact));
+  const change = (patch) => setFilters(scope, repair(options, { ...f, ...patch }, exact));
   return <div className="filter-bar">
     <div><label htmlFor="f-match">{t("common.filters.game_type")}</label>
       <select id="f-match" value={f.matchType} onChange={(e) => change({ matchType: e.target.value })}>

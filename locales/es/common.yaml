@@ -69,6 +69,7 @@ matchTypes:
 timeLimit:
   none: Sin límite
   minutes: "{n} min"
+  seconds: "{n} s"
 
 areas:
   urban: Urbano

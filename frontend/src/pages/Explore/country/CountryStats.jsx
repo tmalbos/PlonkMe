@@ -27,7 +27,7 @@ export default function CountryStats({ code, name }) {
   if (!d || !d.total || !options) return null;
   const z = d.zone;
   return <a className="card cs" href={`#/analysis/country?q=${encodeURIComponent(name)}`} title={t("country.stats.open")}
-    onClick={() => d.mode && setFilters({ matchType: d.mode.match_type, moveType: d.mode.move_type, timeLimit: d.mode.time_limit })}>
+    onClick={() => d.mode && setFilters("analysis", { matchType: d.mode.match_type, moveType: d.mode.move_type, timeLimit: d.mode.time_limit })}>
     {z ? <>
       <div className="cs-row"><TierChip tiers={options.tiers} label={z.level_label} /><TrendBadge arrow={z.level_arrow} />
         <span className="muted">{t("country.stats.rounds", { n: d.total })}</span></div>

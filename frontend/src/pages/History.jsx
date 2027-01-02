@@ -9,7 +9,7 @@ import UserData from "./UserData.jsx";
 import { api, errorText } from "../lib/api.js";
 import { MAX_TOTAL, resetFilters, setFilters, useAppFilters } from "../lib/filters.js";
 import { useI18n, useNamespace } from "../lib/i18n.jsx";
-import { MOVE_TYPE_LABELS, areaHue, num, time, tone } from "../lib/format.js";
+import { MOVE_TYPE_LABELS, areaHue, num, time, tlLabel, tone } from "../lib/format.js";
 import { useSync, useSyncEvents } from "../lib/sync.jsx";
 import ReplayReport from "./ReplayReport/index.jsx";
 import "./history.css";
@@ -32,7 +32,7 @@ const gameName = (g, t) =>
   : t("history.challenge");
 // Only challenges get the extra line.
 const modeSub = (g, t) => g.match_type !== "challenge" ? "" :
-  [moveLabel(t, g.move_type), g.time_limit_sec != null ? t("history.minutes", { n: Math.round(g.time_limit_sec / 60) }) : null].filter(Boolean).join(" · ");
+  [moveLabel(t, g.move_type), g.time_limit_sec != null ? tlLabel(g.time_limit_sec, t) : null].filter(Boolean).join(" · ");
 const fmtDate = (iso, lang) => iso ? new Date(iso).toLocaleDateString(lang, { year: "numeric", month: "short", day: "numeric" }) : "—";
 const fmtK = (v, isMax) => (isMax && v >= MAX_TOTAL ? `${MAX_TOTAL / 1000}k+` : v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : String(v));
 
@@ -140,7 +140,7 @@ function Detail({ g, onReport }) {
 export default function History({ seg = [] }) {
   const { t, lang } = useI18n();
   useNamespace("history");
-  const { f, options, error: optError, reload: reloadOptions, ready } = useAppFilters(false);
+  const { f, options, error: optError, reload: reloadOptions, ready } = useAppFilters("history");
   const { start } = useSync();
   const [sort, setSort] = useState({ by: "date", dir: "desc" });
   const [pageSize, setPageSize] = useState(20);
@@ -216,17 +216,17 @@ export default function History({ seg = [] }) {
 
   return <>
     {head}
-    <FilterBar f={f} options={options}>
+    <FilterBar f={f} options={options} scope="history">
       <div><label>{t("history.totalScoreLabel")}</label>
         <RangeSlider label={t("history.totalScoreLabel")} min={0} max={MAX_TOTAL} step={500} value={[f.minScore, f.maxScore]} format={fmtK}
-          onChange={([a, b]) => setFilters({ minScore: a, maxScore: b })} /></div>
-      {active && <button type="button" className="btn ghost filter-clear" onClick={resetFilters}>{t("history.clearFilters")}</button>}
+          onChange={([a, b]) => setFilters("history", { minScore: a, maxScore: b })} /></div>
+      {active && <button type="button" className="btn ghost filter-clear" onClick={() => resetFilters("history")}>{t("history.clearFilters")}</button>}
     </FilterBar>
     {err && <ErrorBox message={err} onRetry={refresh} />}
     {!data && !err ? <SkeletonRows n={6} /> : !items.length && !err ?
       <div className="empty">
         <p className="muted">{active ? t("history.noMatch") : t("history.noGames")}</p>
-        {active ? <button type="button" className="btn" onClick={resetFilters}>{t("history.clearFilters")}</button>
+        {active ? <button type="button" className="btn" onClick={() => resetFilters("history")}>{t("history.clearFilters")}</button>
           : <button type="button" className="btn" onClick={start}>{t("history.sync")}</button>}
       </div> : items.length > 0 &&
       <div className={`tbl-wrap ${busy ? "busy" : ""}`}><table className="tbl">

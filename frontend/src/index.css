@@ -66,6 +66,7 @@ label { display: block; font-weight: 600; margin: 14px 0 6px; }
 .tbl tr.g.open { background: #ffffff0d; }
 .tbl td.chev-cell { width: 32px; padding-right: 0; }
 .chev { display: inline-block; color: var(--mute); transition: transform .15s; }
+.tbl tr.g .chev { color: var(--sea-hi); }
 tr.open .chev { transform: rotate(90deg); color: var(--sea-hi); }
 .sort { background: none; border: 0; color: var(--mute); cursor: pointer; padding: 2px 6px; margin-left: 2px; border-radius: 4px; font-size: 14px; line-height: 1; }
 .sort:hover { color: var(--ink); background: #ffffff14; }
