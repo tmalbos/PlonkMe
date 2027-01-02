@@ -48,9 +48,7 @@ export function usePlonkitImport({ id, toast, reload, setForm }) {
           return;
         }
       }
-      const needsImage = d.zone || !sv; // before the Regional sections the Street View link is enough
-      set({ index, clue: { ...d, spotlight: false, scope: d.zone && sv ? "reg" : "nat", street_view_url: sv ? d.link : null }, spots: null, file: null, aspect: null, pending: needsImage });
-      if (!needsImage) return;
+      set({ index, clue: { ...d, spotlight: false, scope: d.zone && sv ? "reg" : "nat", street_view_url: sv ? d.link : null }, spots: null, file: null, aspect: null, pending: true });
       const file = await plonkitImage(token, index, (w, h) => { if (mine()) set({ aspect: [w, h] }); });
       if (mine()) set({ file, pending: false });
     } catch (e) {
@@ -111,5 +109,5 @@ export function usePlonkitImport({ id, toast, reload, setForm }) {
     skipItems.push({ key: `c-${c.index}`, label: c.title, category: c.category, go: () => skipTo(c) });
   }
 
-  return { imp, plonkitImage, startImport, advance, skipTo, stopImport, skipItems, loadImport, importSaved, leaveSpotlight };
+  return { imp, startImport, advance, skipTo, stopImport, skipItems, loadImport, importSaved, leaveSpotlight };
 }

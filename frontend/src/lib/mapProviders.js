@@ -56,10 +56,10 @@ export async function initMapProvider() {
 export const tileUrl = (x, y, z) => current.tileUrl(x, y, z);
 export const maxTileZoom = () => current.maxZoom ?? 21;
 export const tilesBilled = () => current.id === "google";
+/** Billed tiles of a zoom level are requested this long after the last zoom input, so levels only passed through aren't. */
+export const ZOOM_SETTLE_MS = 200;
 /** Ring of off-screen tiles loaded ahead. None when every tile is billed. */
 export const tileMargin = () => (tilesBilled() ? 0 : 1);
-/** Tile level for a fractional zoom. Billed tiles round down: slightly upscaled, about half as many. */
-export const tileZoomFor = (z) => Math.max(0, Math.min(maxTileZoom(), tilesBilled() ? Math.floor(z + 1e-6) : Math.round(z)));
 export const attribution = () => current.attribution;
 export const streetViewAvailable = () => !!config.street_view;
 export const mapConfig = () => config;

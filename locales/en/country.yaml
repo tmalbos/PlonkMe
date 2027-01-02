@@ -183,6 +183,7 @@ edit:
     scope: Scope
     showCategories: Show categories
     colorByPrefix: Color by prefix
+    useStreetView: Use Street View
     infoLabel: Info
     infoPlaceholder: What does this clue teach?
     formatting: Text formatting

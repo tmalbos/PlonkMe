@@ -38,7 +38,7 @@ const LinkIcon = () => <svg {...ico}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0
 
 /** `clue` set = editing that clue; otherwise adding a new one.
  *  `prefill` (import) = a new clue with its fields already filled in: { scope, info, general, location, source,
- *  image (a staged image), mediaText (a Street View link for the media slot), mediaError, areaFile (picture of the
+ *  image (a staged image), mediaText (a Street View link for the media slot), streetViewLink (one offered by a button instead), mediaError, areaFile (picture of the
  *  map for the region slot), spots ([{ lat, lng }]: the region opens as one point each) with onNormal (gives the picture
  *  back to the stain tool), progress }. `onSkip` adds a Skip button next to Save; `skipTo` ([{ key, label, go }])
  *  turns it into a split button (Skip | ▾) whose caret opens one "Skip to <label>" entry each (import: the guide's later sections).
@@ -376,6 +376,8 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
             onOtherFile={(f) => takeMedia({ file: f })} onOtherText={(t) => takeMedia({ text: t })} onRemove={removeMedia}
             blur={blur} onBlur={setBlur} maxH={maxH} onMaxH={setMaxH} trailing={modeToggle}
             onState={(h, sig) => setImg((p) => (p.has === h && p.sig === sig ? p : { has: h, sig }))} />}
+          {prefill?.streetViewLink && !drawing && <button type="button" className="btn ghost" disabled={prefill.pending || mediaBusy}
+            onClick={() => takeMedia({ text: prefill.streetViewLink })}>{t("country.edit.editor.useStreetView")}</button>}
           {mediaErr && <p className="err">{mediaErr}</p>}
           {/* A mapmaking export has no region of its own until a tag is picked; that tag becomes the clue's geometry. */}
           {mm && <MapmakingPicker key={mm.token} cc={cc} mm={mm} stage={stageInput} onPick={takeDrawn} onClose={() => setMm(null)} />}

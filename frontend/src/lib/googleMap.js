@@ -11,7 +11,7 @@
 // (so a bbox fits exactly); the next step snaps to the next whole level. Past the tile source's own max zoom
 // the last tile level is simply scaled up.
 
-import { tileMargin, tileUrl, tileZoomFor, tilesBilled } from "./mapProviders.js";
+import { ZOOM_SETTLE_MS, maxTileZoom, tileMargin, tileUrl, tilesBilled } from "./mapProviders.js";
 
 export const TILE = 256;
 export const MAX_ZOOM = 24;
@@ -39,6 +39,7 @@ export function createMapEngine({ box, tiles, layer, tileClass = "map-tile", lay
   let tilesOn = true;
   let anim = null;
   let raf = 0;
+  let zoomedAt = 0; // last wheel / button zoom
   let relayout = null;
   let onScreen = typeof IntersectionObserver !== "function"; // tiles are only requested for a map in view
 
@@ -73,11 +74,10 @@ export function createMapEngine({ box, tiles, layer, tileClass = "map-tile", lay
   };
 
   const syncTiles = () => {
-    // Billed tiles wait for a wheel / button zoom to end: scrolling through several levels only loads the last one.
-    if (anim?.anchor && tilesBilled()) return followView();
+    if (anim?.anchor && tilesBilled() && performance.now() - zoomedAt < ZOOM_SETTLE_MS) return followView();
     // Mid-animation only the destination's tiles are requested: the levels flown through are never downloaded.
     const goal = anim ? destination(anim) : v;
-    tileZoom = tileZoomFor(goal.z);
+    tileZoom = clamp(Math.round(goal.z), 0, Math.min(MAX_ZOOM, maxTileZoom()));
     let L = layers.get(tileZoom);
     if (!L) {
       const S = TILE * 2 ** tileZoom;
@@ -175,6 +175,7 @@ export function createMapEngine({ box, tiles, layer, tileClass = "map-tile", lay
     const z1 = clamp(dir > 0 ? Math.floor(base + 1e-6) + 1 : Math.ceil(base - 1e-6) - 1, MIN_ZOOM, MAX_ZOOM);
     if (Math.abs(z1 - base) < 1e-6) return;
     const S = TILE * 2 ** v.z;
+    zoomedAt = performance.now();
     start({ z0: v.z, z1, dur: ZOOM_MS, anchor: { fx: v.cx + (px - size.w / 2) / S, fy: v.cy + (py - size.h / 2) / S, px, py } });
   }
 

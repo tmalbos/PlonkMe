@@ -183,6 +183,7 @@ edit:
     scope: Ámbito
     showCategories: Mostrar categorías
     colorByPrefix: Color por prefijo
+    useStreetView: Usar Street View
     infoLabel: Información
     infoPlaceholder: ¿Qué enseña esta pista?
     formatting: Formato del texto

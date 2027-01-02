@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { attribution, tileUrl, tileZoomFor, tilesBilled } from "../../../../../lib/mapProviders.js";
+import { ZOOM_SETTLE_MS, attribution, maxTileZoom, tileUrl, tilesBilled } from "../../../../../lib/mapProviders.js";
 
 // Shared by DrawMap and ShadeDraw. The draw maps use a Web Mercator projection (the same one the map tiles use),
 // so the real map can be switched on behind the drawing and both stay aligned at any zoom.
@@ -33,18 +33,15 @@ export function makeProjection(bb) {
 export const TilesIcon = () => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" /><path d="M9 4v14M15 6v14" /></svg>;
 
-const SETTLE_MS = 300;
-
-/** The view tiles are requested for. Billed tiles wait until the view stops moving, so levels and places
- *  only passed through are never downloaded. */
+/** The view tiles are requested for: with billed tiles it lags behind while zooming, so levels only passed through
+ *  are never downloaded. Panning is followed at once. */
 function useTileView(view) {
   const [settled, setSettled] = useState(view);
   useEffect(() => {
-    if (!tilesBilled()) return undefined;
-    const id = setTimeout(() => setSettled(view), SETTLE_MS);
+    const id = setTimeout(() => setSettled(view), ZOOM_SETTLE_MS);
     return () => clearTimeout(id);
   }, [view]);
-  return tilesBilled() ? settled : view;
+  return tilesBilled() && settled.w !== view.w ? settled : view;
 }
 
 /** The map chosen in Settings, drawn behind the (transparent) drawing SVG. Must be the first child of the `.dm` box:
@@ -71,7 +68,7 @@ export function TileBackdrop({ proj, view }) {
   const [wx1, wy1] = proj.toWorld(want.x + want.w, want.y + (want.w * proj.H) / W);
   const tiles = [];
   if (px > 0 && spanX > 0 && spanY > 0) {
-    const z = tileZoomFor(Math.log2(px / (256 * (wx1 - wx0))));
+    const z = Math.max(0, Math.min(maxTileZoom(), Math.round(Math.log2(px / (256 * (wx1 - wx0))))));
     const n = 2 ** z;
     const ya = Math.max(0, Math.floor(wy0 * n));
     const yb = Math.min(n - 1, Math.floor(wy1 * n));
@@ -165,7 +162,7 @@ export function WarpedBackdrop({ proj, view }) {
     };
     const a = world(0, 0), b = world(w, h), c2 = world(w, 0), d = world(0, h);
     const span = Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c2[0] - d[0], c2[1] - d[1]), 1e-9);
-    const z = tileZoomFor(Math.log2(Math.hypot(w, h) / dpr / (TILE_PX * span * (want.w / view.w))));
+    const z = Math.max(0, Math.min(maxTileZoom(), Math.round(Math.log2(Math.hypot(w, h) / dpr / (TILE_PX * span * (want.w / view.w))))));
     const n = 2 ** z;
     const S = TILE_PX * n;
     const src = []; // the same grid of points on the tile world (in pixels at zoom z) ...

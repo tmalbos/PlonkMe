@@ -61,12 +61,12 @@ export default function useMediaStage({ cc, clue, prefill }) {
     return { ...up, kind: up.kind ?? kind };
   };
 
-  const takeMedia = async (input, { quiet = false } = {}) => {
+  const takeMedia = async (input) => {
     setMediaErr(""); setMediaBusy(true);
     try {
       setMm(null);
       const up = await stageInput({ ...input, named: true });
-      if (up.kind === "mapmaking") { setMm(up.mm); return true; }
+      if (up.kind === "mapmaking") { setMm(up.mm); return; }
       if (up.kind === "image") {
         setIncoming(up);
         setImageGone(false);
@@ -77,8 +77,7 @@ export default function useMediaStage({ cc, clue, prefill }) {
         if (area.upload) { discardStaged(area.upload.token); setArea({ kind: null, upload: null }); }
         setMedia({ kind: uiKind(up.kind), upload: up });
       }
-    } catch (e) { if (!quiet) setMediaErr(e.message); return false; } finally { if (!quiet) setMediaBusy(false); }
-    return true;
+    } catch (e) { setMediaErr(e.message); } finally { setMediaBusy(false); }
   };
 
   const takeArea = (up) => {
@@ -92,25 +91,10 @@ export default function useMediaStage({ cc, clue, prefill }) {
     setMedia(up ? { kind: "geometry", upload: up } : { kind: null, upload: null });
   };
 
-  // Imported regional clue: the Street View picture goes into the media slot as soon as the editor opens;
-  // if it can't be loaded, the clue's Plonkit picture takes its place.
-  useEffect(() => {
-    if (!prefill?.mediaText) return;
-    (async () => {
-      try {
-        const ok = await takeMedia({ text: prefill.mediaText }, { quiet: !!prefill?.fallbackImage });
-        if (ok || !prefill?.fallbackImage) return;
-        const file = await prefill.fallbackImage();
-        if (file) await takeMedia({ file });
-      } catch (e) {
-        setMediaErr(e.message);
-      } finally {
-        setMediaBusy(false);
-      }
-    })();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Imported regional clue: the Street View picture goes into the media slot as soon as the editor opens.
+  useEffect(() => { if (prefill?.mediaText) takeMedia({ text: prefill.mediaText }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The Plonkit picture of a clue without a usable Street View link arrives after the editor opened.
+  // The Plonkit picture of a national clue arrives after the editor opened.
   useEffect(() => { if (prefill?.imageFile) takeMedia({ file: prefill.imageFile }); }, [prefill?.imageFile]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Removing the photo leaves its region: that becomes the clue's media instead of losing it.
