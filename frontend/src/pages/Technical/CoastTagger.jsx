@@ -419,6 +419,7 @@ export default function CoastTagger() {
     setDone("");
     try {
       const res = await api(`${API}/save`, { method: "POST", body: { code } });
+      setSt((s) => ({ ...s, stored: res.lines > 0 }));
       setDone(t("technical.coast.saved", { n: res.lines }));
     } catch (e) {
       fail(e);
@@ -455,7 +456,7 @@ export default function CoastTagger() {
         {info.unmatched > 0 && <p className="tp-stats">{t("technical.coast.unmatched", { n: info.unmatched.toLocaleString(lang) })}</p>}
         <p className="ctag-legend"><i className="ctag-sw on" /> {t("technical.coast.legendOn")} <i className="ctag-sw off" /> {t("technical.coast.legendOff")}</p>
         <div className="tp-row">
-          <button type="button" className="btn" disabled={!!busy || !st.tagged} onClick={save}>{busy === "save" ? t("technical.coast.saving") : t("technical.coast.save")}</button>
+          <button type="button" className="btn" disabled={!!busy || (!st.tagged && !(st.stored && st.undo))} onClick={save}>{busy === "save" ? t("technical.coast.saving") : t("technical.coast.save")}</button>
           <button type="button" className="btn ghost" onClick={fitAll}>{t("technical.coast.fit")}</button>
         </div>
         {done && <p className="tp-stats">{done}</p>}

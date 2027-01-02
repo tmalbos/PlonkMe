@@ -310,14 +310,21 @@ class Outline:
         return shapely.MultiLineString(out)
 
     def save(self) -> int:
-        """Write the coast at every resolution, simplified in the same mapshaper run as the stored full admin."""
+        """Write the coast at every resolution, simplified in the same mapshaper run as the stored full admin.
+
+        When the user removed the whole coast, the country's coast files are deleted instead."""
         from scripts import (
             convert_geo as cg,
         )
 
         raw = self.lines()
         if raw.is_empty:
-            raise LocalizedHTTPException(400, "nothing_tagged")
+            # Without an edit, nothing tagged can just mean the stored coast didn't match the outline.
+            if not (self.undo and _stored(self.code)):
+                raise LocalizedHTTPException(400, "nothing_tagged")
+            for res in cg.RESOLUTIONS:
+                (GEO / res / "coast" / f"{self.code}.parquet").unlink(missing_ok=True)
+            return 0
         full = gpd.read_parquet(GEO / "full" / "admin" / f"{self.code}.parquet")
         bounds = cg._mainland_bounds(full.geometry.values)  # noqa: SLF001
         for res, side in cg.RESOLUTIONS.items():
@@ -368,8 +375,18 @@ def _get(code: str) -> Outline:
     return _cur
 
 
+def _stored(code: str) -> bool:
+    return (GEO / "full" / "coast" / f"{code}.parquet").is_file()
+
+
 def _state(o: Outline, changed: int = 0) -> dict:
-    return {"changed": changed, "tagged": o.n_tagged, "undo": len(o.undo), "redo": len(o.redo)}
+    return {
+        "changed": changed,
+        "tagged": o.n_tagged,
+        "undo": len(o.undo),
+        "redo": len(o.redo),
+        "stored": _stored(o.code),
+    }
 
 
 def _oneline(e: Exception) -> str:
