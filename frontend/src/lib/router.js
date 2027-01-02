@@ -12,6 +12,17 @@ let origin = null;
 export const getOrigin = () => origin;
 export const clearOrigin = () => { origin = null; };
 
+// A page with something to lose can hold back a URL change: its guard gets the new URL and the old one stays.
+// This listener is registered first, so no other one sees a held change.
+let guard = null;
+export const setLeaveGuard = (fn) => { guard = fn; };
+window.addEventListener("hashchange", (e) => {
+  if (!guard) return;
+  e.stopImmediatePropagation();
+  window.history.pushState(null, "", e.oldURL);
+  guard(e.newURL);
+});
+
 window.addEventListener("hashchange", (e) => {
   const next = current();
   const prev = (e.oldURL.split("#")[1] ?? "");

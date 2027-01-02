@@ -6,6 +6,8 @@ regional_question: "Where in {country}: {info}"
 
 title: Add to Anki
 deck: Deck
+connected: Anki connected
+connecting: Connecting to Anki…
 highlight: Highlight
 invert: Invert
 question: Question

@@ -6,6 +6,8 @@ regional_question: "¿Dónde en {country}? {info}"
 
 title: Añadir a Anki
 deck: Mazo
+connected: Anki conectado
+connecting: Conectando con Anki…
 highlight: Resaltar
 invert: Invertir
 question: Pregunta

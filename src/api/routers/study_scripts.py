@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import tempfile
+import threading
 import urllib.request
 import zipfile
 from datetime import datetime
@@ -23,6 +24,7 @@ SESSIONS_FILE = SCRIPTS_DIR / "sessions.json"
 GEONAMES_URL = "https://download.geonames.org/export/dump"
 
 router = APIRouter()
+_sessions_lock = threading.Lock()
 
 
 class SessionBody(BaseModel):
@@ -127,11 +129,12 @@ def list_sessions(script: str | None = None):
 
 @router.post("/study/scripts/sessions", status_code=201)
 def add_session(body: SessionBody):
-    sessions = _read_sessions()
-    record = {"date": datetime.now().isoformat(timespec="seconds"), **body.model_dump()}
-    sessions.append(record)
-    SESSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = SESSIONS_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(sessions, indent=2), encoding="utf-8")
-    tmp.replace(SESSIONS_FILE)
+    with _sessions_lock:  # two saves at once would each drop the other's session
+        sessions = _read_sessions()
+        record = {"date": datetime.now().isoformat(timespec="seconds"), **body.model_dump()}
+        sessions.append(record)
+        SESSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = SESSIONS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(sessions, indent=2), encoding="utf-8")
+        tmp.replace(SESSIONS_FILE)
     return record

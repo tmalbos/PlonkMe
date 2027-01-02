@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import ConfirmDialog from "../../../components/ConfirmDialog.jsx";
+import ErrorBox from "../../../components/ErrorBox.jsx";
 import Flag from "../../../components/Flag.jsx";
 import { Skeleton } from "../../../components/Skeleton.jsx";
 import { api, errorText } from "../../../lib/api.js";
 import { time, tlLabel } from "../../../lib/format.js";
 import { useI18n } from "../../../lib/i18n.jsx";
+import { setLeaveGuard } from "../../../lib/router.js";
 import { defaultNormalizeAnswer, loadPlaces } from "./geonames.js";
 import LANGUAGES from "./languages/index.js";
 import "./scripts.css";
@@ -16,7 +18,7 @@ const limitLabel = (t, s) => (s ? tlLabel(s, t) : t("study.scripts.noTimer"));
 const txt = (t, key, literal) => (key ? t(key) : literal);
 const reading = (t, value) => (value.startsWith("study.") ? t(value) : value);
 const mb = (n) => `${Math.max(1, Math.round(n / 1048576))} MB`;
-const fmtDate = (d) => d.replace("T", " ").slice(0, 16);
+const fmtDate = (d, locale) => new Date(d).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 const accuracy = (s) => (s.good + s.bad ? Math.round((s.good / (s.good + s.bad)) * 100) : 0);
 
 const shuffle = (arr) => {
@@ -63,7 +65,7 @@ function AccuracyChart({ sessions }) {
 }
 
 export default function ScriptsTrainer({ onExit }) {
-  const { t } = useI18n();
+  const { t, lang: locale } = useI18n();
   const [screen, setScreen] = useState("lang"); // lang | menu | game | ref | summary
   const [lang, setLang] = useState(null);
   const [status, setStatus] = useState("idle"); // idle | loading | ready | error
@@ -79,8 +81,8 @@ export default function ScriptsTrainer({ onExit }) {
   const [summary, setSummary] = useState(null);
   const [saveErr, setSaveErr] = useState("");
   const [history, setHistory] = useState(null);
-  const [confirmLeave, setConfirmLeave] = useState(false);
-  const [files, setFiles] = useState(null); // null = checking | { missing: [codes], bytes }
+  const [confirmLeave, setConfirmLeave] = useState(false); // false | true (to the menu) | URL being left for
+  const [files, setFiles] = useState(null); // null = checking | { missing: [codes], bytes, error? }
   const [dl, setDl] = useState({ busy: false, error: "" });
   const cache = useRef({});
   const queue = useRef([]);
@@ -157,8 +159,9 @@ export default function ScriptsTrainer({ onExit }) {
   };
 
   // Leaving a timed session throws it away, so ask first (unless nothing was answered yet).
+  const atRisk = screen === "game" && limit > 0 && status === "ready" && stats.total + stats.skipped > 0;
   const leave = () => {
-    if (limit > 0 && status === "ready" && stats.total + stats.skipped > 0) setConfirmLeave(true);
+    if (atRisk) setConfirmLeave(true);
     else setScreen("menu");
   };
   const leaveRef = useRef(leave);
@@ -170,6 +173,18 @@ export default function ScriptsTrainer({ onExit }) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [screen]);
+
+  // The other ways out (side menu, browser back, reload, closing the tab) ask too.
+  useEffect(() => {
+    if (!atRisk) return;
+    setLeaveGuard(setConfirmLeave);
+    const onUnload = (e) => e.preventDefault();
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      setLeaveGuard(null);
+      window.removeEventListener("beforeunload", onUnload);
+    };
+  }, [atRisk]);
 
   // Countdown: starts once the places are loaded; leaving the game screen cancels it.
   useEffect(() => {
@@ -203,7 +218,7 @@ export default function ScriptsTrainer({ onExit }) {
     setFiles(null);
     api(`/study/scripts/geonames-status?codes=${l.countries.join(",")}`)
       .then(setFiles)
-      .catch(() => setFiles({ missing: [], bytes: null })); // can't tell: let the game report any problem
+      .catch((e) => setFiles({ missing: [], error: errorText(e) }));
   };
 
   const download = async () => {
@@ -261,8 +276,9 @@ export default function ScriptsTrainer({ onExit }) {
       </div>
       {files?.missing.length > 0 && <p className="muted">{t("study.scripts.needFiles")}</p>}
       {dl.error && <p className="err">{dl.error}</p>}
+      {files?.error && <ErrorBox message={files.error} onRetry={() => checkFiles(lang)} />}
       <div className="sc-list">
-        {files && !files.missing.length && <button className="btn" onClick={start}>{t("study.scripts.start")}</button>}
+        {files && !files.error && !files.missing.length && <button className="btn" onClick={start}>{t("study.scripts.start")}</button>}
         {files?.missing.length > 0 && <button className="btn" disabled={dl.busy} onClick={download}>
           {dl.busy ? t("study.scripts.downloading") : files.bytes ? t("study.scripts.downloadSize", { size: mb(files.bytes) }) : t("study.scripts.download")}
         </button>}
@@ -275,7 +291,7 @@ export default function ScriptsTrainer({ onExit }) {
           <table>
             <thead><tr><th>{t("study.scripts.columns.date")}</th><th>{t("study.scripts.columns.limit")}</th><th>{t("study.scripts.columns.good")}</th><th>{t("study.scripts.columns.bad")}</th><th>{t("study.scripts.columns.skipped")}</th><th>{t("study.scripts.columns.accuracy")}</th></tr></thead>
             <tbody>{history.map((h) => <tr key={h.date}>
-              <td>{fmtDate(h.date)}</td><td>{limitLabel(t, h.time_limit_sec)}</td>
+              <td>{fmtDate(h.date, locale)}</td><td>{limitLabel(t, h.time_limit_sec)}</td>
               <td>{h.good}{h.good > 0 && h.good === bestFor[h.time_limit_sec] && <span title={t("study.scripts.bestHint")} aria-label={t("study.scripts.bestHint")}> ★</span>}</td>
               <td>{h.bad}</td><td>{h.skipped}</td>
               <td><span className="acc"><span className="bar"><i style={{ width: `${accuracy(h)}%` }} /></span>{accuracy(h)}%</span></td>
@@ -289,14 +305,14 @@ export default function ScriptsTrainer({ onExit }) {
     <button className="btn ghost" onClick={() => setScreen("menu")}>{t("study.scripts.backMenu")}</button>
     <h2>{t("study.scripts.reference")}</h2>
     <p className="muted">{txt(t, lang.refLeadKey, lang.refLead)}</p>
-    <table>
+    <table className="sc-ref">
       <thead><tr><th>{t("study.scripts.referenceColumns.letter")}</th><th>{t("study.scripts.referenceColumns.reads")}</th><th>{t("study.scripts.referenceColumns.letter")}</th><th>{t("study.scripts.referenceColumns.reads")}</th></tr></thead>
       <tbody>{pairRows(lang.pairs)}</tbody>
     </table>
     <div ref={extraRef} className="sc-extra" />
     {lang.extra.length > 0 && <>
       <h3>{txt(t, lang.extraTitleKey, lang.extraTitle)}</h3>
-      <table><tbody>{pairRows(lang.extra)}</tbody></table>
+      <table className="sc-ref"><tbody>{pairRows(lang.extra)}</tbody></table>
     </>}
   </div>;
 
@@ -352,14 +368,18 @@ export default function ScriptsTrainer({ onExit }) {
         </>}
       </div>
       <div className="sc-row">
-        <button className="btn" onClick={check}>{result === "bad" ? t("study.scripts.game.next") : t("study.scripts.game.check")}</button>
-        <button className="btn ghost" onClick={skip}>{t("study.scripts.game.skip")}</button>
+        <button className="btn" disabled={!result && !answer.trim()} onClick={check}>{result === "bad" ? t("study.scripts.game.next") : t("study.scripts.game.check")}</button>
+        {result !== "bad" && <button className="btn ghost" onClick={skip}>{t("study.scripts.game.skip")}</button>}
       </div>
-      <p className="muted sc-keys"><span><kbd>Enter</kbd> {t("study.scripts.game.keysCheck")}</span><span><kbd>Esc</kbd> {t("study.scripts.game.keysMenu")}</span></p>
+      <p className="muted sc-keys"><span><kbd>Enter</kbd> {t(result === "bad" ? "study.scripts.game.keysNext" : "study.scripts.game.keysCheck")}</span><span><kbd>Esc</kbd> {t("study.scripts.game.keysMenu")}</span></p>
     </div>}
     {confirmLeave && <ConfirmDialog title={t("study.scripts.confirm.title")} body={t("study.scripts.confirm.body")}
       confirmLabel={t("study.scripts.confirm.confirm")} cancelLabel={t("study.scripts.confirm.cancel")} danger
-      onConfirm={() => { setConfirmLeave(false); setScreen("menu"); }}
+      onConfirm={() => {
+        setConfirmLeave(false);
+        setScreen("menu");
+        if (confirmLeave !== true) setTimeout(() => window.location.assign(confirmLeave)); // once the guard is gone
+      }}
       onCancel={() => { setConfirmLeave(false); setTimeout(() => inputRef.current?.focus(), 0); }} />}
   </div>;
 }

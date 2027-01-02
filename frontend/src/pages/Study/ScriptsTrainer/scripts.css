@@ -21,7 +21,9 @@
 .sc-answer.bad { border-color: var(--coral); }
 .sc-feedback { min-height: 2.6em; margin-top: 12px; font-size: 18px; text-align: center; }
 .sc-row { display: flex; gap: 10px; justify-content: center; margin: 12px 0; }
-.sc table { border-collapse: collapse; width: 100%; background: var(--card); margin-bottom: 16px; }
+.sc table { border-collapse: collapse; width: 100%; max-width: 720px; background: var(--card); margin-bottom: 16px; font-variant-numeric: tabular-nums; }
+.sc tbody tr:nth-child(even) { background: var(--raise); }
+.sc-ref th:nth-child(2), .sc-ref td:nth-child(2) { border-right: 3px solid var(--line); }
 .sc th, .sc td { padding: 8px; border-bottom: 1px solid var(--line); text-align: center; }
 .sc th { color: var(--mute); font-size: 13px; }
 .sc td.g { font-family: var(--gfont); font-size: 1.9rem; line-height: 1.3; }
@@ -40,6 +42,7 @@
 .sc-hist { margin-top: 28px; max-width: 560px; }
 .sc-hist h3 { margin: 0 0 8px; }
 .sc-hist table { margin-bottom: 0; }
+.sc-hist td:first-child { text-align: left; white-space: nowrap; }
 
 /* Loading places */
 .sc-loading { display: grid; justify-items: center; gap: 14px; padding: 32px 0; }

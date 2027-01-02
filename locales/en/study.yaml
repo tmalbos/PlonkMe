@@ -96,6 +96,7 @@ scripts:
     loading: Loading places
     progress: "{ok} of {total} correct"
     keysCheck: check
+    keysNext: next
     keysMenu: menu
   confirm:
     title: Leave this session?

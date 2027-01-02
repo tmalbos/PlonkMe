@@ -10,6 +10,7 @@ import geopandas as gpd
 import shapely
 from fastapi import HTTPException
 
+from src.explore.country_clues.anki.cards.national import img_tag
 from src.explore.country_clues.anki.svg_creator.base_map import BaseMapError, ensure_base_svg
 from src.explore.country_clues.anki.svg_map import _polygons, hide_regions
 from src.explore.country_clues.anki.templates import note_type, sides
@@ -64,7 +65,7 @@ class Areas:
     area: str | None = None  # the named area a map-only clue's card is about
 
 
-def _read(cc: str, clue: dict, no_polygons: str) -> tuple[dict, dict[int, object], dict[str, str]]:
+def _read(cc: str, clue: dict, no_polygons: str) -> tuple[dict, dict[int, object], dict[str, tuple]]:
     """({name: lon/lat geometry}, {shade: lon/lat geometry}, {name: extra}): named areas, stains, the areas' extras."""
     thin = clue.get("lines") or clue.get("points")
     if thin and not clue.get("polygons"):
@@ -77,11 +78,12 @@ def _read(cc: str, clue: dict, no_polygons: str) -> tuple[dict, dict[int, object
     geoms = shapely.make_valid(gdf.geometry.to_numpy())
     if "name" in gdf.columns:
         names = gdf["name"].fillna("").astype(str).str.strip().to_numpy()
-        extras: dict[str, str] = {}
+        extras: dict[str, tuple] = {}  # name -> (image file, blurred)
         if "extra" in gdf.columns:
-            for n, e in zip(names, gdf["extra"].fillna("").astype(str), strict=True):
+            blurs = gdf["extra_blur"].eq(True) if "extra_blur" in gdf.columns else [False] * len(gdf)
+            for n, e, b in zip(names, gdf["extra"].fillna("").astype(str), blurs, strict=True):
                 if e and n not in extras:
-                    extras[n] = e
+                    extras[n] = (e, bool(b))
         return {n: shapely.union_all(geoms[names == n]) for n in dict.fromkeys(names)}, {}, extras
     if "shade" in gdf.columns:
         shades = gdf["shade"].fillna(0).astype(int).to_numpy()
@@ -143,12 +145,13 @@ def regional_card(
     except (BaseMapError, ValueError) as e:
         raise LocalizedHTTPException(422, "anki_map_failed", diagnostic=str(e)) from e
     image = clue.get("image")
+    blur = bool(clue.get("blur"))
     label = None
     if by_area:
         if area not in info["named"]:
             raise HTTPException(422, area_missing)
         ids = [info["named"][area]]
-        file = extras.get(area, "")
+        file, blur = extras.get(area, ("", False))
         image = (
             file if CATEGORY_IMG_RE.fullmatch(file) and (CLUES_DIR / cc / file).is_file() else None
         )
@@ -177,6 +180,7 @@ def regional_card(
         "question": question,
         "answer": "\n".join(ids),
         "image": image,
+        "blur": blur,
         "label": label,
         "svg": svg,
         "stem": stem,
@@ -200,7 +204,7 @@ def regional_fields(card: dict, question: str, svg_name: str, highlight: str) ->
 def question_html(card: dict, text: str, image_name: str) -> str:
     """The Question field: the question (already HTML), and the clue's picture (or its area's name) under it."""
     if card["image"]:
-        return f'{text}<br><img src="{image_name}">'
+        return f'{text}<br>{img_tag(image_name, card["blur"])}'
     if card.get("label"):
         return f"{text}<br><b>{html.escape(card['label'])}</b>"
     return text

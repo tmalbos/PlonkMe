@@ -12,7 +12,11 @@ from starlette.concurrency import run_in_threadpool
 
 from src.api.deps import get_ctx
 from src.explore.country_clues.anki.anki_connect import AnkiNotRunningError
-from src.explore.country_clues.anki.cards.national import national_card, national_preview
+from src.explore.country_clues.anki.cards.national import (
+    img_tag,
+    national_card,
+    national_preview,
+)
 from src.explore.country_clues.anki.cards.regional import (
     MODELS,
     Areas,
@@ -250,7 +254,7 @@ async def anki_export(body: ExportBody, request: Request):
             name = f"{card['stem']}{Path(card['image']).suffix}"
             data = (CLUES_DIR / card["cc"] / card["image"]).read_bytes()
             await anki.store_media(name, base64.b64encode(data).decode())
-            front += f'<br><img src="{name}">'
+            front += "<br>" + img_tag(name, card["blur"])
         await anki.add_note(
             deck,
             model,

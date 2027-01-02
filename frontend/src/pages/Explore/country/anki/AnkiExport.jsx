@@ -72,7 +72,8 @@ export default function AnkiExport({ cc, clue, area: startArea = null }) {
   const [a, setA] = useState("");
   const [decks, setDecks] = useState(null);
   const [deck, setDeck] = useState("");
-  const [err, setErr] = useState("");
+  const [deckErr, setDeckErr] = useState(""); // the connection with Anki
+  const [err, setErr] = useState(""); // the preview and the export
   const [busy, setBusy] = useState(false);
   const [back, setBack] = useState(false); // which side of the card the preview shows
   const seen = useRef(null); // the `invert` the question and answer texts were taken from
@@ -80,11 +81,11 @@ export default function AnkiExport({ cc, clue, area: startArea = null }) {
   useEffect(() => {
     if (!open) return undefined;
     let off = false;
-    setErr(""); setDecks(null); setTags(null);
+    setErr(""); setDeckErr(""); setDecks(null); setTags(null);
     setArea(startArea); setPicking(false);
     seen.current = null;
     api("/anki/decks").then((d) => { if (!off) { setDecks(d.decks); setDeck(d.default); } })
-      .catch((e) => !off && setErr(errorText(e)));
+      .catch((e) => !off && setDeckErr(errorText(e)));
     const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("keydown", onKey);
     return () => { off = true; document.removeEventListener("keydown", onKey); };
@@ -177,6 +178,9 @@ export default function AnkiExport({ cc, clue, area: startArea = null }) {
         </div>
         {tags && <TagEditor tags={tags} onChange={setTags} />}
         <footer className="anki-foot">
+          <span className={`anki-status${decks ? " ok" : deckErr ? " bad" : ""}`} role="status">
+            ● {decks ? t("anki.connected") : deckErr || t("anki.connecting")}
+          </span>
           {err && <p className="err">{err}</p>}
           <button type="button" className="btn ghost" onClick={() => setOpen(false)}>{t("anki.cancel")}</button>
           <button type="button" className="btn" disabled={busy || !card || !decks || pending} onClick={send}>{busy ? t("anki.adding") : t("anki.add")}</button>
