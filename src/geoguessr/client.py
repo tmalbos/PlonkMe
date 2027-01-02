@@ -1,11 +1,14 @@
 import asyncio
 import json
 import time
+from collections.abc import Awaitable, Callable
+from datetime import datetime
 
 import httpx
 
 BASE_URL_V3 = "https://www.geoguessr.com/api/v3"
 BASE_URL_V4 = "https://www.geoguessr.com/api/v4"
+BASE_URL_GAME_SERVER = "https://game-server.geoguessr.com/api"
 
 # Seconds to wait between requests to GeoGuessr (it answers 429 when asked too fast). Tweak here.
 GAME_REQUEST_DELAY = 0.2
@@ -78,12 +81,45 @@ class GeoguessrClient:
         r.raise_for_status()
         return r.json()
 
-    async def fetch_feed_entries(self, count: int = 26) -> list[dict]:
-        r = await self._get(f"{BASE_URL_V4}/feed/private?count={count}")
-        r.raise_for_status()
+    async def fetch_feed(
+        self,
+        since: datetime,
+        is_caught_up: Callable[[list[dict], list[dict]], Awaitable[bool]],
+    ) -> tuple[list[dict], list[dict]]:
+        """(daily/challenge games, duels), newest first.
 
-        entries = []
-        for entry in r.json().get("entries", []):
+        Pages are followed until one reaches past `since` or `is_caught_up` says so for its content.
+        """
+        games, duels, token = {}, {}, None
+        while True:
+            url = httpx.URL(f"{BASE_URL_V4}/feed/private?count=26")
+            if token:
+                url = url.copy_add_param("paginationToken", token)
+            r = await self._get(str(url))
+            r.raise_for_status()
+            body = r.json()
+            page = body.get("entries", [])
+            recent = [e for e in page if datetime.fromisoformat(e["time"]) >= since]
+            page_games, page_duels = self._parse_feed(recent)
+            for game in page_games:
+                games.setdefault(game["challenge_token"], game)
+            for duel in page_duels:
+                duels.setdefault(duel["gameId"], duel)
+            next_token = body.get("paginationToken")
+            if (
+                len(recent) < len(page)
+                or not page
+                or not next_token
+                or next_token == token
+                or await is_caught_up(page_games, page_duels)
+            ):
+                return list(games.values()), list(duels.values())
+            token = next_token
+
+    @staticmethod
+    def _parse_feed(raw: list[dict]) -> tuple[list[dict], list[dict]]:
+        entries, duels = [], {}
+        for entry in raw:
             try:
                 parsed = json.loads(entry.get("payload", ""))
             except (json.JSONDecodeError, TypeError):
@@ -93,7 +129,15 @@ class GeoguessrClient:
             for item in items:
                 payload = item.get("payload", item)
 
-                # The only place game types are filtered: Standard only (drops Streak, etc.).
+                if payload.get("gameMode") == "Duels" and payload.get("gameId"):
+                    duels[payload["gameId"]] = {
+                        "gameId": payload["gameId"],
+                        "gameMode": payload.get("competitiveGameMode"),
+                        "time": item.get("time") or entry.get("time", ""),
+                    }
+                    continue
+
+                # Besides duels, Standard only (drops Streak, TeamDuels, etc.).
                 if payload.get("gameMode") != "Standard":
                     continue
 
@@ -114,7 +158,13 @@ class GeoguessrClient:
                     },
                 )
 
-        return entries
+        return entries, list(duels.values())
+
+    async def fetch_duel(self, game_id: str) -> dict:
+        """A single duel, in the game server's shape (not the match history's)."""
+        r = await self._get(f"{BASE_URL_GAME_SERVER}/duels/{game_id}")
+        r.raise_for_status()
+        return r.json()
 
     async def fetch_duel_history(self) -> list[dict]:
         """Return raw duel objects from the match-history endpoint."""

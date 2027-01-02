@@ -76,6 +76,28 @@ def _seconds_between(start: str, end: str | None) -> int:
     return max(0, round(delta.total_seconds()))
 
 
+def duel_from_detail(detail: dict, game_mode: str) -> dict:
+    """A game-server duel in the match-history shape, so both sources are processed alike."""
+    players = [p for team in detail["teams"] for p in team["players"]]
+    rounds = [
+        {
+            "roundNumber": r["roundNumber"],
+            "startTime": r["startTime"],
+            "correctLat": r["panorama"]["lat"],
+            "correctLng": r["panorama"]["lng"],
+            "guesses": [
+                {**g, "playerId": p["playerId"]}
+                for p in players
+                for g in p.get("guesses", [])
+                if g["roundNumber"] == r["roundNumber"]
+            ],
+        }
+        for r in detail["rounds"]
+        if r["roundNumber"] <= detail["currentRoundNumber"]
+    ]
+    return {"gameId": detail["gameId"], "gameMode": game_mode, "rounds": rounds}
+
+
 def normalize_duel_rounds(duel: dict, user_id: str) -> list[dict]:
     normalized = []
     for r in duel.get("rounds", []):

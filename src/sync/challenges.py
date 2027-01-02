@@ -35,9 +35,13 @@ async def fetch_challenge_worker(
                 continue
             try:
                 game_data = await client.fetch_game(game_token)
-            except Exception as e:  # noqa: BLE001
+            except ValueError as e:  # the game is gone
                 await log(emit, f"[{game_token}] {e}", "error")
                 continue
+            except Exception as e:  # noqa: BLE001
+                # Saving newer ones would hide this one from the next sync.
+                await log(emit, f"[{game_token}] {e}", "error")
+                break
 
             match_type = "daily" if entry["is_daily"] else "challenge"
             await queue.put((token, game_token, match_type, game_data))
