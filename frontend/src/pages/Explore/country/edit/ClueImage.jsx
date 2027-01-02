@@ -27,6 +27,7 @@ const Check = () => <I><path d="M5 12.5l4.5 4.5L19 7.5" /></I>;
 const X = () => <I><path d="M6 6l12 12M18 6 6 18" /></I>;
 const Unlimit = () => <I><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4" /></I>;
 const Trash = () => <I><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /></I>;
+const GoogleMaps = () => <img src="https://www.google.com/s2/favicons?domain=maps.google.com&sz=64" alt="" width="19" height="19" />;
 const Pic = () => <I width="44" height="44" strokeWidth="1.5"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="m21 16-5-5-8 8" /></I>;
 
 const Tool = ({ icon, label, cls = "", ...p }) =>
@@ -41,13 +42,14 @@ const isTextField = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA)$
  *  onState(has, sig): has = there is an image; sig changes whenever the image does (dirty tracking).
  *  `preview` (SVG / CSV / geometry) takes the picture's place; `incoming` is a staged image to adopt;
  *  anything that is not an image is handed to onOtherFile / onOtherText.
+ *  `onStreetView` adds a button that swaps the picture for a Street View one, gone while that one is shown.
  *  `regionSlot` = draw the (empty) map overlay box on the photo, like the card does; `onOverlay(el)` hands that element
  *  to the editor, which renders the region map into it. If the map is taller than the height limit, the photo box
  *  grows to fit it and the image stays centred.
  *  Height: any image that is loaded is capped at IMG_MAX_H (it gets narrower instead of taller). Cropping an image
  *  that was already there caps the result at the height the original had. */
 const ClueImage = forwardRef(function ClueImage({ current, blur, onBlur, maxH, onMaxH, colRef, onState, overlay: badges,
-  preview, incoming, onOtherFile, onOtherText, onRemove, regionSlot, onOverlay, trailing, loading, reserve }, ref) {
+  preview, incoming, onOtherFile, onOtherText, onStreetView, onRemove, regionSlot, onOverlay, trailing, loading, reserve }, ref) {
   const toast = useToast();
   const { t } = useI18n();
   const [src, setSrc] = useState(null);      // { token, url }: a staged upload that replaces `current`
@@ -355,6 +357,8 @@ const ClueImage = forwardRef(function ClueImage({ current, blur, onBlur, maxH, o
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); pickPath(path); } }}
           onBlur={() => { if (path.trim() && path.trim() !== tried.current && !busy) pickPath(path); }} />
         <Tool icon={<Upload />} label={has ? t("country.edit.image.replace") : t("country.edit.image.chooseFile")} disabled={off} onClick={() => picker.current.click()} />
+        {onStreetView && !(incoming?.streetView && src?.token === incoming.token) &&
+          <Tool icon={<GoogleMaps />} label={t("country.edit.editor.useStreetView")} disabled={off || loading} onClick={onStreetView} />}
         {trailing}
       </>}
     </div>

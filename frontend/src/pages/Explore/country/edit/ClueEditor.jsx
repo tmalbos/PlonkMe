@@ -374,10 +374,9 @@ export default function ClueEditor({ cc, name, clue, prefill, onClose, onSaved, 
             preview={mediaPreview} incoming={incoming}
             regionSlot={showArea} onOverlay={setOvEl} loading={mediaBusy || (!!prefill?.pending && !mainKind)} reserve={reserve}
             onOtherFile={(f) => takeMedia({ file: f })} onOtherText={(t) => takeMedia({ text: t })} onRemove={removeMedia}
+            onStreetView={prefill?.streetViewLink ? () => takeMedia({ text: prefill.streetViewLink }) : null}
             blur={blur} onBlur={setBlur} maxH={maxH} onMaxH={setMaxH} trailing={modeToggle}
             onState={(h, sig) => setImg((p) => (p.has === h && p.sig === sig ? p : { has: h, sig }))} />}
-          {prefill?.streetViewLink && !drawing && <button type="button" className="btn ghost" disabled={prefill.pending || mediaBusy}
-            onClick={() => takeMedia({ text: prefill.streetViewLink })}>{t("country.edit.editor.useStreetView")}</button>}
           {mediaErr && <p className="err">{mediaErr}</p>}
           {/* A mapmaking export has no region of its own until a tag is picked; that tag becomes the clue's geometry. */}
           {mm && <MapmakingPicker key={mm.token} cc={cc} mm={mm} stage={stageInput} onPick={takeDrawn} onClose={() => setMm(null)} />}

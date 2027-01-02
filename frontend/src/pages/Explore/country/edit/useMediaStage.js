@@ -46,7 +46,7 @@ export default function useMediaStage({ cc, clue, prefill }) {
     if (link) {
       if (!streetViewAvailable()) throw new Error(translateError("country.edit.image.streetViewUnavailable", "Street View isn't available with the current map source. Pick one in Settings."));
       const up = await stageFile(await streetViewShot(link));
-      return { ...up, kind: "image" };
+      return { ...up, kind: "image", streetView: true };
     }
     const kind = input.file ? kindOfFile(input.file) : kindOfName(raw);
     if (!kind) throw new Error(translateError("country.edit.image.unsupportedFile", "That file isn't an image, SVG, CSV or geometry file."));
